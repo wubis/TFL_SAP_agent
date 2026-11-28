@@ -1,0 +1,88 @@
+"""The decision rule every system shares: two recorded findings, and the status code derives from them.
+
+A system does not pick a status. It records whether the component's own claim is established and
+whether the SAP provides for the item the claim applies to. `derive_status` turns the pair into one of
+the four statuses, so the same findings always give the same status and a reviewer can see which
+finding drove it.
+"""
+
+CLAIM_FINDINGS = ["established", "partly_established", "not_established", "conflicting", "undetermined"]
+APPLIES_TO_FINDINGS = ["established", "not_established", "conflicting", "not_applicable"]
+CHECK_FIELDS = ("claim", "claim_finding", "applies_to", "applies_to_finding")
+CHECK_PROPERTIES = {
+    "claim": {"type": "string", "description": "One sentence: what this component's own label says will be shown."},
+    "claim_finding": {"type": "string", "enum": CLAIM_FINDINGS},
+    "applies_to": {"type": "string",
+                   "description": "The item the claim describes or belongs to in the shell, or 'not applicable'."},
+    "applies_to_finding": {"type": "string", "enum": APPLIES_TO_FINDINGS},
+}
+
+RUBRIC = """Decide in two steps and record both. Code turns the two findings into the status.
+
+Step 1, the claim. State what this component's own label says will be shown: one thing, such as a statistic,
+a column, a visit, a population, a parameter, an axis, or a footnote rule. Judge only what this label states.
+A neighbouring row, a header, and a footnote each have their own record, so do not hold this component
+responsible for what they state. Record claim_finding:
+- established: a passage prescribes it for this kind of output, specifically or through a general rule that
+  covers it. A rule that continuous variables are summarized with n, mean, SD, median, minimum and maximum
+  covers a Median row.
+- partly_established: a passage prescribes part of what the label states, and a detail the label itself states
+  has no support, such as a unit, a time window, or one of two statistics named together.
+- not_established: no passage prescribes it. This includes a label that names a measure, visit, or rule the
+  SAP never provides for, and a value derived from something the SAP never provides for, such as its change
+  from baseline. The same words under a different population, visit, or analysis are a mention, not support.
+  Silence is an absence, also when a general rule lists other items and leaves this one out.
+- conflicting: a passage prescribes something incompatible with the label for this same output, or two
+  applicable passages disagree, or the SAP can be read two ways that give different answers for this
+  component. Cite both sides and state the question. Do not settle it yourself.
+- undetermined: the lookups ran out before the evidence could settle it.
+
+Step 2, what the claim applies to. Name the item this label describes or belongs to in the shell, using the
+context and the surrounding labels. For a statistic row it is the parameter and visit being summarized. For a
+visit row it is the parameter. For a column or legend entry it is the analysis shown. When the label itself
+names the item, as a population label, a parameter row, a title, or a footnote does, record not_applicable.
+Record applies_to_finding:
+- established: the SAP provides for that item in this population and analysis.
+- not_established: the SAP never provides for it. A general rule does not establish the thing it is applied
+  to. A rule for summarizing continuous variables covers a Median row and says nothing about whether the
+  parameter above that row is planned.
+- conflicting: the SAP prescribes something incompatible for that item. Cite both sides.
+- not_applicable.
+
+How the findings become the status:
+- conflicting on either finding, or an undetermined claim: needs_review.
+- claim not_established: not_found_in_supplied_sap. Evidence must be empty. Say in the rationale what support
+  you looked for. This status records an absence. It is not a finding against the shell.
+- claim established and the item established or not_applicable: supported.
+- anything else: partially_supported. Name what is missing in an open question.
+
+Cite the passages that establish the claim and, where one exists, the passage that provides for the item it
+applies to. Do not cite passages that only describe other context. A component that rests only on a supplied
+display convention takes claim_finding not_established with the convention ID and no SAP passage. Apply a
+display convention only when its scope matches, and never cite a SAP passage for a convention.
+"""
+
+
+def derive_status(claim_finding, applies_to_finding):
+    """The status that follows from the two findings."""
+    if claim_finding not in CLAIM_FINDINGS or applies_to_finding not in APPLIES_TO_FINDINGS:
+        raise ValueError(f"Unknown findings: {claim_finding!r}, {applies_to_finding!r}")
+    if "conflicting" in (claim_finding, applies_to_finding) or claim_finding == "undetermined":
+        return "needs_review"
+    if claim_finding == "not_established":
+        return "not_found_in_supplied_sap"
+    if claim_finding == "established" and applies_to_finding in ("established", "not_applicable"):
+        return "supported"
+    return "partially_supported"
+
+
+def split_checks(answer):
+    """Separate the recorded findings from the rest of an answer and add the derived status.
+
+    Returns (decision, checks). `decision` has the record fields plus `status`. `checks` holds the two
+    findings and their statements, for the run trace.
+    """
+    checks = {key: answer[key] for key in CHECK_FIELDS}
+    decision = {key: value for key, value in answer.items() if key not in CHECK_FIELDS}
+    decision["status"] = derive_status(checks["claim_finding"], checks["applies_to_finding"])
+    return decision, checks

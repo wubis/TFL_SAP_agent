@@ -7,7 +7,7 @@ import pytest
 from traceability.agent import TOOLS, run_agent, summarize
 from traceability.review import load_run
 
-from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry
+from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry, findings
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = json.loads((ROOT / "schemas/traceability.schema.json").read_text())
@@ -26,7 +26,7 @@ def use(name, **arguments):
 
 
 def submit(status, evidence=(), questions=(), conventions=()):
-    return use("submit_assessment", status=status, rationale="Checked population, endpoint, visit, and statistic.",
+    return use("submit_assessment", **findings(status), rationale="Checked population, endpoint, visit, and statistic.",
                evidence=[{"passage_id": pid, "quote": quote} for pid, quote in evidence],
                open_questions=list(questions), convention_ids=list(conventions))
 
@@ -64,7 +64,7 @@ def test_tools_are_strict_and_first_turn_carries_code_retrieved_candidates():
     payload = json.loads(first["messages"][0]["content"])
     assert METHOD[0] in [passage["passage_id"] for passage in payload["candidates"]]
     assert result["mapping"]["assessment"]["status"] == "supported"
-    assert result["agent"] == {"lookups": [], "model_calls": 1, "handed_off": False,
+    assert result["agent"] == {"lookups": [], "model_calls": 1, "handed_off": False, "checks": findings("supported"),
                                "usage": {"input_tokens": 100, "output_tokens": 10}, "served_models": ["claude-opus-5-5"]}
 
 

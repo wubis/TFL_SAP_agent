@@ -29,9 +29,10 @@ from jsonschema import Draft202012Validator
 
 from traceability import budget
 from traceability.provenance import run_settings
-from traceability.claude_assessor import DEFAULT_MODEL, STATUSES, clean, handoff, problems, with_searches
+from traceability.claude_assessor import DEFAULT_MODEL, clean, handoff, problems, with_searches
 from traceability.mapping import assessment_for
 from traceability.parallel import LOG_LOCK, ordered_map
+from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
 from traceability.retrieval import (BM25, ROOT, component_query, extract_pages, read_components, segment_pages,
                                     select_family, tokens)
 
@@ -47,30 +48,11 @@ rules, the endpoint-specific method, and any exception that overrides a general 
 evidence settles the question.
 
 Judge whether the evidence applies in this component's context: population, endpoint, visit, treatment group,
-and statistic. The same words under a different population, visit, or analysis are a relevant mention, not
-support. Combine passages when one passage cannot establish the whole claim.
+and statistic. Combine passages when one passage cannot establish the whole claim.
 
-Judge the component's own claim: what its label says will be shown, such as a statistic, a column, a visit,
-a population, or a footnote rule. Support for the surrounding context alone, such as the shell's population or
-endpoint, is not support for the component. If no passage supports the claim itself, the status is
-not_found_in_supplied_sap, even when the context is well supported. Cite the passages that establish the claim.
-Do not add passages that only describe the context.
-
-Finish by calling submit_assessment exactly once.
-- supported: applicable evidence covers the component's claim in context.
-- partially_supported: a passage supports part of the claim itself and a stated detail of that claim remains
-  unsupported. Say what is missing in an open question. Supported context with an unsupported claim is not
-  partial support.
-- not_found_in_supplied_sap: after searching for the definitions, rules, and methods the component would rest
-  on, no passage supports it. Evidence must be empty. Run at least one lookup before you conclude this, and say
-  in the rationale what support you looked for. Code adds the list of searches to the record. This status
-  records an absence. It is not a finding against the shell.
-- A component that rests only on a supplied display convention takes not_found_in_supplied_sap with the
-  convention ID and no SAP passage. Never cite a SAP passage for a convention.
-- needs_review: applicable passages disagree, or the SAP can be read two ways that give different answers for
-  this component, for example a general rule and a specific statement that conflict, or a shell label that
-  differs from what the SAP prescribes. Cite both passages and state the question. Do not settle the conflict
-  yourself. Also use it when you ran out of lookups before the evidence was sufficient.
+""" + RUBRIC + """
+Finish by calling submit_assessment exactly once. Run at least one lookup before you record the claim as
+not_established. Code adds the list of searches to the record.
 
 Quotations are verified by exact string match. Copy each quote character for character from the text of the
 passage whose passage_id you cite, as one continuous stretch. Quote the smallest span that carries the claim and
@@ -93,12 +75,13 @@ TOOLS = [
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["page"],
                       "properties": {"page": {"type": "integer"}}}},
     {"name": "submit_assessment", "strict": True,
-     "description": "Submit the final assessment for the component. Call it once, when the evidence is settled.",
+     "description": "Submit the two findings and the evidence for the component. Call it once, when the evidence "
+                    "is settled. Code derives the status from the findings.",
      "input_schema": {
          "type": "object", "additionalProperties": False,
-         "required": ["status", "rationale", "evidence", "open_questions", "convention_ids"],
+         "required": [*CHECK_FIELDS, "rationale", "evidence", "open_questions", "convention_ids"],
          "properties": {
-             "status": {"type": "string", "enum": STATUSES},
+             **CHECK_PROPERTIES,
              "rationale": {"type": "string"},
              "evidence": {"type": "array", "items": {
                  "type": "object", "additionalProperties": False, "required": ["passage_id", "quote"],
@@ -197,12 +180,14 @@ def trace_component(component, index, constructed, rules, client, model, effort,
         for call in calls:
             if call.name == "submit_assessment":
                 request = {"candidates": list(pool.values()), "display_conventions": conventions}
+                answer, checks = None, None
                 try:
-                    reasons = problems(call.input, request)
-                except (KeyError, TypeError, AttributeError):
+                    answer, checks = split_checks(call.input)
+                    reasons = problems(answer, request)
+                except (KeyError, TypeError, AttributeError, ValueError):
                     reasons = ["The assessment is missing a required field."]
-                unsearched = (not reasons and call.input["status"] == "not_found_in_supplied_sap"
-                              and not call.input["convention_ids"] and not trace["lookups"] and lookups_left > 0)
+                unsearched = (not reasons and answer["status"] == "not_found_in_supplied_sap"
+                              and not answer["convention_ids"] and not trace["lookups"] and lookups_left > 0)
                 if unsearched and not search_requested:
                     search_requested = True
                     results.append({"type": "tool_result", "tool_use_id": call.id, "is_error": True,
@@ -212,20 +197,23 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                     searches = [f"first keyword retrieval for the component ({top_k} passages)",
                                 *[f"{item['tool']} {json.dumps(next(iter(item['input'].values())), ensure_ascii=False)}"
                                   for item in trace["lookups"]]]
-                    decision = with_searches(clean(dict(call.input)), searches)
+                    decision = with_searches(clean(answer), searches)
+                    trace["checks"] = checks
                     results.append({"type": "tool_result", "tool_use_id": call.id, "content": "Recorded."})
                 else:
                     submissions += 1
                     results.append({"type": "tool_result", "tool_use_id": call.id, "is_error": True,
-                                    "content": "The assessment failed these checks:\n- " + "\n- ".join(reasons)
-                                               + "\nSubmit a corrected assessment. If the passages cannot support a "
-                                                 "compliant answer, use needs_review."})
+                                    "content": "The assessment failed these checks."
+                                               + (f" Your findings give the status {answer['status']}." if answer else "")
+                                               + "\n- " + "\n- ".join(reasons)
+                                               + "\nSubmit a corrected assessment. If the passages cannot settle the "
+                                                 "claim, record it as undetermined."})
             elif call.name not in LOOKUPS:
                 results.append({"type": "tool_result", "tool_use_id": call.id, "is_error": True, "content": "Unknown tool."})
             elif lookups_left <= 0:
                 results.append({"type": "tool_result", "tool_use_id": call.id, "is_error": True,
                                 "content": "No lookups remain. Submit your assessment from the passages you have. "
-                                           "Use needs_review if they are insufficient."})
+                                           "Record the claim as undetermined if they are insufficient."})
             else:
                 lookups_left -= 1
                 found = index.lookup(call.name, call.input)

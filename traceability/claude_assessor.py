@@ -21,6 +21,8 @@ from pathlib import Path
 
 import anthropic
 
+from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, split_checks
+
 
 DEFAULT_MODEL = "claude-opus-5-5"
 STATUSES = ["supported", "partially_supported", "not_found_in_supplied_sap", "needs_review"]
@@ -29,9 +31,9 @@ ASSESSMENT_FORMAT = {
     "schema": {
         "type": "object",
         "additionalProperties": False,
-        "required": ["status", "rationale", "evidence", "open_questions", "convention_ids"],
+        "required": [*CHECK_FIELDS, "rationale", "evidence", "open_questions", "convention_ids"],
         "properties": {
-            "status": {"type": "string", "enum": STATUSES},
+            **CHECK_PROPERTIES,
             "rationale": {"type": "string"},
             "evidence": {
                 "type": "array",
@@ -132,8 +134,11 @@ def assess(request, client, model, effort, attempts, log=None):
         elif response.stop_reason == "max_tokens" or text is None:
             reasons = ["The response was cut off before a complete answer."]
         else:
-            decision = json.loads(text)
-            reasons = problems(decision, request)
+            try:
+                decision, record["checks"] = split_checks(json.loads(text))
+                reasons = problems(decision, request)
+            except (KeyError, TypeError, ValueError):
+                decision, reasons = None, ["The answer is missing a required field."]
         record["check_failures"] = reasons
         if log is not None:
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +152,8 @@ def assess(request, client, model, effort, attempts, log=None):
         # Keep the full assistant turn, thinking blocks included, and name what failed.
         messages = [*messages, {"role": "assistant", "content": response.content},
                     {"role": "user", "content": "Your answer failed these checks:\n- " + "\n- ".join(reasons)
-                     + "\nReturn a corrected assessment. If the passages cannot support a compliant answer, use needs_review."}]
+                     + f"\nYour findings give the status {decision['status']}. Return a corrected assessment. "
+                       "If the passages cannot settle the claim, record it as undetermined."}]
     return handoff(reasons)
 
 

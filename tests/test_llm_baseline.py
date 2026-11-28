@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 from traceability.llm_baseline import NOT_FOUND_TEXT, run_baseline, summarize
 from traceability.review import load_run
 
-from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry
+from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry, findings
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILY = {"family_id": "TEST", "sap": {"document_id": SAP_ID, "version": SAP_VERSION},
@@ -20,7 +20,7 @@ RULES = [{"convention_id": "not-applicable-em-dash", "scope": "fixtures", "rule"
 
 
 def answer(status, evidence=(), questions=(), conventions=()):
-    return {"status": status, "rationale": "Read the whole SAP.", "open_questions": list(questions),
+    return {**findings(status), "rationale": "Read the whole SAP.", "open_questions": list(questions),
             "evidence": [{"page": page, "quote": quote} for page, quote in evidence], "convention_ids": list(conventions)}
 
 

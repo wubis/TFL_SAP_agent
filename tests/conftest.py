@@ -18,6 +18,17 @@ OTHER_VISIT = ("TEST-SAP-v1:p11:1", 11, "7.4 Secondary endpoint analysis",
                "Change from baseline at Week 24 will be summarized with means and standard deviations.")
 
 
+FINDINGS = {"supported": ("established", "not_applicable"), "partially_supported": ("partly_established", "not_applicable"),
+            "not_found_in_supplied_sap": ("not_established", "not_applicable"), "needs_review": ("conflicting", "not_applicable")}
+
+
+def findings(status):
+    """The two recorded findings that derive to the given status, for stand-in model answers."""
+    claim, item = FINDINGS[status]
+    return {"claim": "What the label states.", "claim_finding": claim,
+            "applies_to": "not applicable", "applies_to_finding": item}
+
+
 def passage(item, score=1.0):
     passage_id, page, section, text = item
     return {"passage_id": passage_id, "page": page, "pdf_page": page + 1, "section": section,
