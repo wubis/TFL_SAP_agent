@@ -17,7 +17,10 @@ CHECK_PROPERTIES = {
     "applies_to_finding": {"type": "string", "enum": APPLIES_TO_FINDINGS},
 }
 
-RUBRIC = """Decide in two steps and record both. Code turns the two findings into the status.
+RUBRIC = """The record gives the output_type of the shell: table, figure, or listing. The SAP's rules for that kind of
+output apply to the component, including its general rules about who and what such outputs include.
+
+Decide in two steps and record both. Code turns the two findings into the status.
 
 Step 1, the claim. State what this component's own label says will be shown: one thing, such as a statistic,
 a column, a visit, a population, a parameter, an axis, or a footnote rule. Judge only what this label states.

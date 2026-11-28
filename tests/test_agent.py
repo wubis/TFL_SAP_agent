@@ -239,3 +239,39 @@ def test_auto_context_uses_the_whole_sap_only_when_it_is_small_enough(monkeypatc
     assert index.context_for("auto") == "full" and index.context_for("retrieved") == "retrieved"
     monkeypatch.setattr(agent_module, "FULL_CONTEXT_CHARACTERS", 10)
     assert index.context_for("auto") == "retrieved"
+
+
+def test_first_message_names_the_output_type_from_the_shell():
+    family = {**FAMILY, "shells": [{**FAMILY["shells"][0], "type": "listing"}]}
+    components = [entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]]
+    client = FakeClient([submit("supported", [(METHOD[0], METHOD_QUOTE)])])
+    list(run_agent(family, components, PAGES, RULES, client, "claude-opus-5-5", "medium", SCHEMA))
+    assert json.loads(client.calls[0]["messages"][0]["content"])["output_type"] == "listing"
+
+
+def test_scanned_pages_are_sent_as_images_after_the_text_and_kept_out_of_the_log(tmp_path, monkeypatch):
+    import traceability.agent as agent_module
+    scanned = (30, 31, "Treatment Group For Tables Dummy1 1 Dummy2 2", "ocr")
+    rendered = []
+    monkeypatch.setattr(agent_module, "render_page", lambda pdf, pdf_page, dpi=110: rendered.append(pdf_page) or b"png-bytes")
+    index = agent_module.SapIndex(FAMILY["sap"], [*PAGES, scanned], pdf=tmp_path / "sap.pdf")
+    components = [entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]]
+    client, log = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])]), tmp_path / "log.jsonl"
+    list(run_agent(FAMILY, components, index, RULES, client, "claude-opus-5-5", "medium", SCHEMA, context="full", log=log))
+    list(run_agent(FAMILY, components, index, RULES, FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])]),
+                   "claude-opus-5-5", "medium", SCHEMA, context="full"))
+    assert rendered == [31]  # rendered once and reused
+    document, label, image, task = client.calls[0]["messages"][0]["content"]
+    assert "cache_control" not in document and "SAP page 30" in label["text"]
+    assert image["type"] == "image" and image["cache_control"] == {"type": "ephemeral"}
+    assert image["source"]["media_type"] == "image/png" and "candidates" in json.loads(task["text"])
+    logged = json.loads(log.read_text())["messages"][0]["content"]
+    assert logged[2]["type"] == "image" and "source" not in logged[2] and len(logged[2]["sha256"]) == 64
+
+
+def test_no_images_are_sent_without_a_pdf_or_in_retrieved_context():
+    scanned = (30, 31, "Treatment Group For Tables Dummy1 1 Dummy2 2", "ocr")
+    components = [entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]]
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])])
+    list(run_agent(FAMILY, components, [*PAGES, scanned], RULES, client, "claude-opus-5-5", "medium", SCHEMA, context="full"))
+    assert [block["type"] for block in client.calls[0]["messages"][0]["content"]] == ["text", "text"]

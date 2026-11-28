@@ -137,11 +137,11 @@ def to_entry(component, answer, sap, constructed, conventions, run_id):
     return entry
 
 
-def ask(client, model, effort, document, component, constructed, rules, log=None):
+def ask(client, model, effort, document, component, constructed, rules, log=None, output_type=None):
     """One call. The SAP sits in a cached system block so repeated calls reuse it."""
     system = [{"type": "text", "text": INSTRUCTIONS},
               {"type": "text", "text": document, "cache_control": {"type": "ephemeral"}}]
-    payload = {"component": {key: component[key] for key in ("kind", "label", "context")},
+    payload = {"component": {key: component[key] for key in ("kind", "label", "context")}, "output_type": output_type,
                "constructed_shell": constructed, "display_conventions": rules if constructed else []}
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False, indent=1)}]
     response = client.beta.messages.create(
@@ -174,7 +174,8 @@ def run_baseline(family, components, pages, rules, client, model, effort, log=No
         if component["family_id"] != family["family_id"] or shell is None or shell["linked_sap_id"] != sap.sap_id:
             raise ValueError(f"Component {component['component_id']} does not match the selected SAP")
         constructed = shell["authenticity"] == "constructed"
-        answer, usage, served = ask(client, model, effort, document, component, constructed, rules, log)
+        answer, usage, served = ask(client, model, effort, document, component, constructed, rules, log,
+                                    shell.get("type"))
         entry = to_entry(component, answer, sap, constructed, conventions if constructed else set(), run_id)
         entry["baseline"]["usage"] = usage
         entry["baseline"]["served_models"] = [served]

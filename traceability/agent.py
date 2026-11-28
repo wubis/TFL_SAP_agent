@@ -14,10 +14,13 @@ Credentials come from the environment (ANTHROPIC_API_KEY). Reference annotations
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from collections import Counter
@@ -80,7 +83,9 @@ Finish by calling submit_assessment exactly once.
 Quotations are verified by exact string match against the page text in the first message. Give the SAP page
 number from the page marker and copy each quote character for character from that page as one continuous
 stretch. Quote the smallest span that carries the claim and keep any qualifier it depends on. A page marked as
-recognized from a scanned page may contain recognition errors. Quote it as given.
+recognized from a scanned page may contain recognition errors. Quote it as given. When an image of a scanned
+page follows the text, use the image to read tables and layout that the recognized text flattens, and still
+quote from the recognized text.
 """
 SEARCH = {"name": "search_sap", "strict": True,
           "description": "Keyword search over the paired SAP. Returns the best-matching passages with passage_id, page, "
@@ -135,12 +140,37 @@ FULL_CONTEXT_CHARACTERS = 600_000
 class SapIndex:
     """The paired SAP as searchable passages and as whole-page text. Built only from the selected SAP pages."""
 
-    def __init__(self, sap, pages):
+    def __init__(self, sap, pages, pdf=None):
         pages = list(pages)
         self.sap_id, self.version = sap["document_id"], sap["version"]
         self.bm25 = BM25(segment_pages(self.sap_id, pages))
         self.passages = [{**asdict(passage), "score": 0.0} for passage in self.bm25.passages]
         self.sap = Sap(sap, pages)
+        self.pdf, self._images, self._lock = pdf, None, threading.Lock()
+
+    def scanned_page_images(self):
+        """PNG images of the pages that had no text layer, as (page, bytes). Empty when no PDF was given.
+
+        Recognized text loses the layout of a scanned table. The image lets the model read it, while
+        quotations are still checked against the recognized text.
+        """
+        with self._lock:
+            if self._images is None:
+                self._images = []
+                for page, pdf_page, _, method in self.sap.pages:
+                    if method == "ocr" and self.pdf is not None:
+                        self._images.append((page, render_page(self.pdf, pdf_page)))
+            return self._images
+
+    def document_blocks(self):
+        """The whole SAP as content blocks: the text, then an image of each scanned page. The last one is cached."""
+        blocks = [{"type": "text", "text": self.sap.document()}]
+        for page, image in self.scanned_page_images():
+            blocks.append({"type": "text", "text": f"Image of SAP page {page}, a scanned page. Its recognized text is above."})
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                       "data": base64.standard_b64encode(image).decode("ascii")}})
+        blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
+        return blocks
 
     def first_candidates(self, component, limit):
         return self.bm25.search(component_query(component), limit)
@@ -173,6 +203,24 @@ class SapIndex:
         return "full" if len(self.sap.document()) <= FULL_CONTEXT_CHARACTERS else "retrieved"
 
 
+def render_page(pdf, pdf_page, dpi=110):
+    """One PDF page as a greyscale PNG."""
+    return subprocess.check_output(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pnggray", f"-r{dpi}",
+                                    f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-",
+                                    str(Path(pdf).resolve())])
+
+
+def loggable(messages):
+    """The messages as sent, with each image replaced by its size and checksum so the log stays readable."""
+    def block(item):
+        if isinstance(item, dict) and item.get("type") == "image":
+            data = item["source"]["data"]
+            return {"type": "image", "base64_characters": len(data), "sha256": hashlib.sha256(data.encode()).hexdigest()}
+        return item
+    return [{**message, "content": [block(item) for item in message["content"]]}
+            if isinstance(message.get("content"), list) else message for message in messages]
+
+
 def locate_evidence(answer, sap, pool):
     """Turn page-and-quote citations into passage citations, adding each located passage to the pool.
 
@@ -194,7 +242,7 @@ def locate_evidence(answer, sap, pool):
     return reasons
 
 
-def trace_component(component, index, constructed, rules, client, model, effort, *,
+def trace_component(component, index, constructed, rules, client, model, effort, *, output_type=None,
                     top_k=8, max_lookups=6, max_submissions=2, context="retrieved", log=None, on_event=None):
     """Run the bounded loop for one component. Returns the decision, the passages shown, and a trace.
 
@@ -208,15 +256,14 @@ def trace_component(component, index, constructed, rules, client, model, effort,
     emit = on_event or (lambda event: None)
     conventions = rules if constructed else []
     pool = {passage["passage_id"]: passage for passage in index.first_candidates(component, top_k)}
-    payload = {"component": {key: component[key] for key in ("kind", "label", "context")},
+    payload = {"component": {key: component[key] for key in ("kind", "label", "context")}, "output_type": output_type,
                "sap_version": index.version, "constructed_shell": constructed, "display_conventions": conventions,
                "lookups_available": max_lookups,
                "candidates": [{key: passage[key] for key in SHOWN} for passage in pool.values()]}
     task = json.dumps(payload, ensure_ascii=False, indent=1)
     if full:
         # The SAP comes first and is cached, so every component of the run reuses it.
-        content = [{"type": "text", "text": index.sap.document(), "cache_control": {"type": "ephemeral"}},
-                   {"type": "text", "text": task}]
+        content = [*index.document_blocks(), {"type": "text", "text": task}]
         system, tools = FULL_INSTRUCTIONS, FULL_TOOLS
     else:
         content, system, tools = task, INSTRUCTIONS, TOOLS
@@ -248,7 +295,7 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                 handle.write(json.dumps({
                     "at": round(time.time(), 3), "component_id": component["component_id"], "requested_model": model,
                     "served_model": response.model, "effort": effort, "context": context, "system": system,
-                    "messages": messages, "stop_reason": response.stop_reason, "usage": usage,
+                    "messages": loggable(messages), "stop_reason": response.stop_reason, "usage": usage,
                     "output": [{"type": block.type, "text": getattr(block, "text", None),
                                 "name": getattr(block, "name", None), "input": getattr(block, "input", None)}
                                for block in response.content if block.type in ("text", "tool_use")],
@@ -351,7 +398,7 @@ def run_agent(family, components, pages, rules, client, model, effort, schema, *
             raise ValueError(f"Component {component['component_id']} does not match the selected SAP")
         constructed = shell["authenticity"] == "constructed"
         decision, shown, trace = trace_component(component, index, constructed, rules, client, model, effort,
-                                                 context=context, **limits)
+                                                 output_type=shell.get("type"), context=context, **limits)
         component_id = component["component_id"]
         retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
                      "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
@@ -412,11 +459,12 @@ def main():
         components = list(read_components(args.components))[:args.limit]
         if not components or not all(validator.is_valid(component) for component in components):
             raise ValueError("Expected schema-valid component records")
-        index = SapIndex(family["sap"], extract_pages(family["sap"], args.pdf, ocr=args.ocr))
+        index = SapIndex(family["sap"], extract_pages(family["sap"], args.pdf, ocr=args.ocr), pdf=args.pdf)
         context = index.context_for(args.context)
         settings = run_settings("agent", model=args.model, effort=args.effort, first_candidates=args.top_k,
                                 max_lookups=args.max_lookups, max_submissions=args.max_submissions,
-                                retrieval="BM25", context=context, ocr=args.ocr, limit=args.limit)
+                                retrieval="BM25", context=context,
+                                scanned_page_images=context == "full" and args.ocr, ocr=args.ocr, limit=args.limit)
         entries, spend, stopped = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok), False
         for entry in run_agent(family, components, index, rules, anthropic.Anthropic(), args.model, args.effort, schema,
                                workers=args.workers, context=context, top_k=args.top_k, max_lookups=args.max_lookups,
