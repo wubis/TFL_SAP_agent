@@ -34,6 +34,7 @@ from traceability import budget
 from traceability.provenance import run_settings
 from traceability.claude_assessor import DEFAULT_MODEL, clean, handoff, problems, with_searches
 from traceability.mapping import assessment_for
+from traceability.pages import page_png
 from traceability.parallel import LOG_LOCK, ordered_map
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
 from traceability.sap_text import Sap
@@ -205,9 +206,7 @@ class SapIndex:
 
 def render_page(pdf, pdf_page, dpi=110):
     """One PDF page as a greyscale PNG."""
-    return subprocess.check_output(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pnggray", f"-r{dpi}",
-                                    f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-",
-                                    str(Path(pdf).resolve())])
+    return page_png(pdf, pdf_page, dpi)
 
 
 def loggable(messages):
