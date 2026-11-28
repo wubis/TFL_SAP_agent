@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 from collections import Counter
@@ -40,10 +41,40 @@ def tokens(text):
     return [term for term in re.findall(r"[^\W_]+", text.casefold()) if term not in STOP_WORDS]
 
 
+# Bump when extraction changes, so cached page text from an older extractor is never reused.
+EXTRACTOR = "ghostscript-txtwrite+tesseract-psm3-200dpi/1"
+# One thread per Tesseract process. Its default threading stalls for minutes when several run at once.
+OCR_ENVIRONMENT = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+
+
 def extract_pages(sap, pdf, *, ocr=False):
+    """Yield (page, pdf_page, text, method) for the selected SAP pages.
+
+    Set TRACEABILITY_SAP_CACHE to a directory to reuse extracted page text between runs. The cache key
+    covers the PDF checksum, the page range, the OCR setting, and the extractor version. Leave it unset
+    for the final evaluation, so the text is extracted from the checksum-verified PDF in that run.
+    """
     if hashlib.sha256(pdf.read_bytes()).hexdigest() != sap["source_pdf_sha256"]:
         raise ValueError("SAP PDF checksum does not match the selected family")
     first, last = sap["pdf_pages"]
+    folder = os.environ.get("TRACEABILITY_SAP_CACHE")
+    if not folder:
+        yield from _extract(pdf, first, last, ocr)
+        return
+    key = hashlib.sha256(json.dumps([sap["source_pdf_sha256"], first, last, bool(ocr), EXTRACTOR]).encode()).hexdigest()
+    cached = Path(folder) / f"{key}.json"
+    if cached.is_file():
+        yield from (tuple(page) for page in json.loads(cached.read_text(encoding="utf-8")))
+        return
+    pages = list(_extract(pdf, first, last, ocr))
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    partial = cached.with_suffix(f".{os.getpid()}.tmp")
+    partial.write_text(json.dumps(pages, ensure_ascii=False), encoding="utf-8")
+    partial.replace(cached)
+    yield from pages
+
+
+def _extract(pdf, first, last, ocr):
     for pdf_page in range(first, last + 1):
         command = ["gs", "-q", "-dBATCH", "-dNOPAUSE"]
         page_args = [f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-", str(pdf.resolve())]
@@ -51,7 +82,8 @@ def extract_pages(sap, pdf, *, ocr=False):
         method = "pdf_text"
         if ocr and not any(tokens(line) for line in text.splitlines() if not PAGE_FURNITURE.match(line)):
             raster = subprocess.check_output([*command, "-sDEVICE=pnggray", "-r200", *page_args])
-            text = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "3"], input=raster).decode("utf-8")
+            text = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "3"], input=raster,
+                                           env=OCR_ENVIRONMENT).decode("utf-8")
             method = "ocr"
         yield pdf_page - first + 1, pdf_page, text, method
 

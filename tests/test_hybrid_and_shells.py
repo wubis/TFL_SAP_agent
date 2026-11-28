@@ -116,3 +116,36 @@ def test_readers_reproduce_the_benchmark_inventory(family_id, pdf, shell_file):
     key = lambda record: record["component_id"]
     strip = lambda record: {name: record[name] for name in ("component_id", "kind", "label", "context")}
     assert sorted(map(strip, parsed), key=key) == sorted(map(strip, inventory), key=key)
+
+
+def test_page_text_cache_is_keyed_by_checksum_range_ocr_and_extractor(tmp_path, monkeypatch):
+    import hashlib
+    from traceability import retrieval
+
+    pdf = tmp_path / "sap.pdf"
+    pdf.write_bytes(b"fictional pdf bytes")
+    sap = {"source_pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(), "pdf_pages": [2, 3]}
+    calls = []
+
+    def fake_extract(path, first, last, ocr):
+        calls.append((first, last, ocr))
+        return iter([(1, 2, "page one", "pdf_text"), (2, 3, "page two", "ocr")])
+
+    monkeypatch.setattr(retrieval, "_extract", fake_extract)
+    monkeypatch.delenv("TRACEABILITY_SAP_CACHE", raising=False)
+    assert len(list(retrieval.extract_pages(sap, pdf, ocr=True))) == 2 and len(calls) == 1
+    list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert len(calls) == 2  # no cache unless asked for
+
+    monkeypatch.setenv("TRACEABILITY_SAP_CACHE", str(tmp_path / "cache"))
+    first = list(retrieval.extract_pages(sap, pdf, ocr=True))
+    again = list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert first == again == [(1, 2, "page one", "pdf_text"), (2, 3, "page two", "ocr")] and len(calls) == 3
+    list(retrieval.extract_pages(sap, pdf, ocr=False))
+    assert len(calls) == 4  # the OCR setting is part of the key
+    monkeypatch.setattr(retrieval, "EXTRACTOR", "another-extractor/2")
+    list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert len(calls) == 5  # so is the extractor version
+    pdf.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="checksum"):
+        list(retrieval.extract_pages(sap, pdf, ocr=True))
