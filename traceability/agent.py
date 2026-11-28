@@ -31,6 +31,7 @@ from traceability import budget
 from traceability.provenance import run_settings
 from traceability.claude_assessor import DEFAULT_MODEL, STATUSES, clean, handoff, problems, with_searches
 from traceability.mapping import assessment_for
+from traceability.parallel import LOG_LOCK, ordered_map
 from traceability.retrieval import (BM25, ROOT, component_query, extract_pages, read_components, segment_pages,
                                     select_family, tokens)
 
@@ -171,7 +172,7 @@ def trace_component(component, index, constructed, rules, client, model, effort,
         calls = [block for block in response.content if block.type == "tool_use"]
         if log is not None:
             log.parent.mkdir(parents=True, exist_ok=True)
-            with log.open("a", encoding="utf-8") as handle:
+            with LOG_LOCK, log.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps({
                     "at": round(time.time(), 3), "component_id": component["component_id"], "requested_model": model,
                     "served_model": response.model, "effort": effort, "system": INSTRUCTIONS, "messages": messages,
@@ -246,14 +247,15 @@ def trace_component(component, index, constructed, rules, client, model, effort,
     return handoff(reasons or ["The loop limit was reached before an assessment was submitted."]), list(pool.values()), trace
 
 
-def run_agent(family, components, pages, rules, client, model, effort, schema, **limits):
-    """Yield one run-file entry per component."""
+def run_agent(family, components, pages, rules, client, model, effort, schema, *, workers=1, **limits):
+    """Yield one run-file entry per component, in input order. With workers > 1, components run concurrently."""
     index = SapIndex(family["sap"], list(pages))
     shells = {shell["document_id"]: shell for shell in family["shells"]}
     convention_ids = {rule["convention_id"] for rule in rules}
     validator = Draft202012Validator({"$ref": "#/$defs/mapping", "$defs": schema["$defs"]})
     run_id = "agent-" + uuid.uuid4().hex
-    for component in components:
+
+    def work(component):
         shell = shells.get(component["shell_id"])
         if component["family_id"] != family["family_id"] or shell is None or shell["linked_sap_id"] != index.sap_id:
             raise ValueError(f"Component {component['component_id']} does not match the selected SAP")
@@ -268,7 +270,9 @@ def run_agent(family, components, pages, rules, client, model, effort, schema, *
         error = next(validator.iter_errors(mapping), None)
         if error is not None:
             raise ValueError(f"{component_id}: {error.message}")
-        yield {"component": component, "retrieval": retrieval, "mapping": mapping, "agent": trace}
+        return {"component": component, "retrieval": retrieval, "mapping": mapping, "agent": trace}
+
+    yield from ordered_map(work, components, workers)
 
 
 def summarize(entries, model, effort):
@@ -298,11 +302,13 @@ def main():
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"))
     parser.add_argument("--limit", type=int, help="Only the first N components, for a trial run")
     parser.add_argument("--log", type=Path, help="Append the model, full prompt, output, and usage of every call")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Components processed at once. A spending cap can then be passed by up to workers - 1 components")
     budget.add_arguments(parser)
     parser.add_argument("--summary", type=Path, help="Write run totals to this JSON file")
     args = parser.parse_args()
-    if min(args.top_k, args.max_submissions) < 1 or args.max_lookups < 0:
-        parser.error("--top-k and --max-submissions must be positive and --max-lookups cannot be negative")
+    if min(args.top_k, args.max_submissions, args.workers) < 1 or args.max_lookups < 0:
+        parser.error("--top-k, --max-submissions, and --workers must be positive and --max-lookups cannot be negative")
     try:
         manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
         schema = json.loads((ROOT / "schemas/traceability.schema.json").read_text(encoding="utf-8"))
@@ -318,8 +324,8 @@ def main():
                                 retrieval="BM25", ocr=args.ocr, limit=args.limit)
         entries, spend, stopped = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok), False
         for entry in run_agent(family, components, pages, rules, anthropic.Anthropic(), args.model, args.effort, schema,
-                               top_k=args.top_k, max_lookups=args.max_lookups, max_submissions=args.max_submissions,
-                               log=args.log):
+                               workers=args.workers, top_k=args.top_k, max_lookups=args.max_lookups,
+                               max_submissions=args.max_submissions, log=args.log):
             entry["run_settings"] = settings
             entries.append(entry)
             print(json.dumps(entry, ensure_ascii=False), flush=True)
