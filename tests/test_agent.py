@@ -64,7 +64,8 @@ def test_tools_are_strict_and_first_turn_carries_code_retrieved_candidates():
     payload = json.loads(first["messages"][0]["content"])
     assert METHOD[0] in [passage["passage_id"] for passage in payload["candidates"]]
     assert result["mapping"]["assessment"]["status"] == "supported"
-    assert result["agent"] == {"lookups": [], "model_calls": 1, "handed_off": False, "checks": findings("supported"),
+    assert result["agent"] == {"context": "retrieved", "lookups": [], "model_calls": 1, "handed_off": False,
+                               "checks": findings("supported"),
                                "usage": {"input_tokens": 100, "output_tokens": 10}, "served_models": ["claude-opus-5-5"]}
 
 
@@ -163,3 +164,78 @@ def test_not_found_without_a_lookup_is_sent_back_once_and_costs_no_submission():
 def test_not_found_is_accepted_without_lookups_when_none_are_allowed():
     result = run(FakeClient([submit("not_found_in_supplied_sap")]), max_lookups=0)
     assert result["mapping"]["assessment"]["status"] == "not_found_in_supplied_sap"
+
+
+def cite(status, evidence=(), questions=()):
+    """A whole-SAP answer: page numbers and quotations, no passage IDs."""
+    return use("submit_assessment", **findings(status), rationale="Read the whole SAP.",
+               evidence=[{"page": page, "quote": quote} for page, quote in evidence],
+               open_questions=list(questions), convention_ids=[])
+
+
+def test_whole_sap_mode_sends_the_cached_document_first_and_locates_quotes_by_page():
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE), (POPULATION[1], POPULATION_QUOTE)])])
+    result = run(client, context="full")
+    first = client.calls[0]
+    document, task = first["messages"][0]["content"]
+    assert document["cache_control"] == {"type": "ephemeral"} and METHOD[3] in document["text"]
+    assert f"=== SAP page {METHOD[1]} ===" in document["text"] and "candidates" in json.loads(task["text"])
+    assert [tool["name"] for tool in first["tools"]] == ["search_sap", "submit_assessment"]
+    assert "whole supplied SAP is in the first message" in first["system"]
+    evidence = result["mapping"]["assessment"]["evidence"]
+    assert [(item["passage_id"], item["page"]) for item in evidence] == [(METHOD[0], METHOD[1]), (POPULATION[0], POPULATION[1])]
+    assert result["agent"]["context"] == "full" and result["agent"]["model_calls"] == 1
+
+
+def test_whole_sap_mode_rejects_a_quote_on_the_wrong_page_and_says_where_it_is():
+    client = FakeClient([cite("supported", [(POPULATION[1], METHOD_QUOTE)])],
+                        [cite("supported", [(METHOD[1], METHOD_QUOTE)])])
+    result = run(client, context="full")
+    message = results_sent(client, 1)[0]
+    assert message["is_error"] and f"It occurs on SAP page {METHOD[1]}." in message["content"]
+    assert result["mapping"]["assessment"]["status"] == "supported" and result["agent"]["model_calls"] == 2
+
+
+def test_whole_sap_mode_hands_off_after_two_unverifiable_answers():
+    invented = cite("supported", [(METHOD[1], "A sentence the SAP does not contain.")])
+    result = run(FakeClient([invented], [invented]), context="full")
+    assert result["agent"]["handed_off"] and result["mapping"]["assessment"]["status"] == "needs_review"
+    assert result["mapping"]["assessment"]["evidence"] == []
+
+
+def test_whole_sap_mode_accepts_an_absence_without_a_lookup_and_records_what_was_read():
+    client = FakeClient([cite("not_found_in_supplied_sap")])
+    result = run(client, context="full")
+    assert len(client.calls) == 1 and result["agent"]["lookups"] == []
+    assert result["mapping"]["assessment"]["rationale"].endswith(
+        f"Searches run: read of the whole supplied SAP text, pages {POPULATION[1]} to {EXTRA[1]}.")
+
+
+def test_whole_sap_mode_still_limits_searches_and_refuses_the_page_tools():
+    client = FakeClient([use("search_sap", query="decimal places"), use("read_page", page=9)],
+                        [use("search_sap", query="percentages")],
+                        [cite("not_found_in_supplied_sap")])
+    result = run(client, context="full", max_lookups=1)
+    first, second = results_sent(client, 1), results_sent(client, 2)
+    assert json.loads(first[0]["content"])["lookups_remaining"] == 0 and first[1]["content"] == "Unknown tool."
+    assert second[0]["is_error"] and "No lookups remain" in second[0]["content"]
+    assert [item["tool"] for item in result["agent"]["lookups"]] == ["search_sap"]
+
+
+def test_step_events_report_lookups_rejections_and_the_accepted_answer():
+    events = []
+    client = FakeClient([use("search_sap", query="least squares means")],
+                        [submit("supported", [(METHOD[0], "Change from baseline at Week 24")])],
+                        [submit("supported", [(METHOD[0], METHOD_QUOTE)])])
+    run(client, on_event=events.append)
+    kinds = [event["type"] for event in events]
+    assert kinds == ["started", "model_call", "lookup", "model_call", "answer_rejected", "model_call", "answer_accepted"]
+    assert events[2]["tool"] == "search_sap" and events[4]["attempt"] == 1 and events[-1]["status"] == "supported"
+
+
+def test_auto_context_uses_the_whole_sap_only_when_it_is_small_enough(monkeypatch):
+    import traceability.agent as agent_module
+    index = agent_module.SapIndex(FAMILY["sap"], PAGES)
+    assert index.context_for("auto") == "full" and index.context_for("retrieved") == "retrieved"
+    monkeypatch.setattr(agent_module, "FULL_CONTEXT_CHARACTERS", 10)
+    assert index.context_for("auto") == "retrieved"

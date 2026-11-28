@@ -31,7 +31,8 @@ from traceability.provenance import run_settings
 from traceability.claude_assessor import DEFAULT_MODEL
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
 from traceability.parallel import LOG_LOCK, ordered_map
-from traceability.retrieval import ROOT, extract_pages, read_components, segment_pages, select_family, tokens
+from traceability.retrieval import ROOT, extract_pages, read_components, select_family
+from traceability.sap_text import NOT_FOUND_TEXT, Sap  # noqa: F401
 
 
 INSTRUCTIONS = """Assess whether the supplied statistical analysis plan (SAP) supports one component of a
@@ -70,58 +71,6 @@ ANSWER_FORMAT = {
         },
     },
 }
-NOT_FOUND_TEXT = "Quotation not found in the text of the cited SAP page."
-
-
-class Sap:
-    """The selected SAP pages as the model sees them, plus the agent's passage windows for locating quotes."""
-
-    def __init__(self, sap, pages):
-        self.sap_id, self.version = sap["document_id"], sap["version"]
-        self.pages = [(page, pdf_page, " ".join(text.split()), method) for page, pdf_page, text, method in pages]
-        if not any(text for _, _, text, _ in self.pages):
-            raise ValueError("No SAP text was extracted")
-        self.text = {page: text for page, _, text, _ in self.pages}
-        self.pdf_page = {page: pdf_page for page, pdf_page, _, _ in self.pages}
-        self.windows = {}
-        for passage in segment_pages(self.sap_id, pages):
-            self.windows.setdefault(passage.page, []).append(passage)
-
-    def document(self):
-        parts = [f"SAP {self.sap_id}, version {self.version}. Pages are numbered within the SAP."]
-        for page, _, text, method in self.pages:
-            note = " (text recognized from a scanned page)" if method == "ocr" else ""
-            parts.append(f"=== SAP page {page}{note} ===\n{text}")
-        return "\n\n".join(parts)
-
-    def check(self, page, quote):
-        """Classify one citation. For a verified one, return a source passage that contains the quotation.
-
-        The passage is the agent's own window when the quotation sits inside one. A quotation that
-        crosses windows or paragraphs gets a span of the same size cut from the page around it, so it
-        is scored and adjudicated like any other verified link.
-        """
-        quote = " ".join(quote.split())
-        text = self.text.get(page, "")
-        if quote and quote in text:
-            inside = next((window for window in self.windows.get(page, []) if quote in window.text), None)
-            if inside is not None:
-                return "verified", {"passage_id": inside.passage_id, "section": inside.section, "text": inside.text,
-                                    "extraction": inside.extraction}
-            words, before = text.split(), len(text[:text.index(quote)].split())
-            room = max(0, 90 - len(quote.split())) // 2
-            # Whole words either side, then widen to the nearest word boundaries that still contain the quotation.
-            start, end = max(0, before - room - 1), min(len(words), before + len(quote.split()) + room + 1)
-            span = " ".join(words[start:end])
-            if quote not in span:
-                span = quote
-            method = next(m for number, _, _, m in self.pages if number == page)
-            return "verified", {"passage_id": f"{self.sap_id}:p{page}:span:{start}", "section": None, "text": span,
-                                "extraction": method}
-        elsewhere = sorted(other for other, other_text in self.text.items() if quote and quote in other_text)
-        return ("on_another_page" if elsewhere else "not_found"), None
-
-
 def rule_failures(answer, conventions):
     """Reasons the answer breaks the shared record rules. The baseline gets no chance to repair them."""
     found = []
@@ -160,19 +109,11 @@ def to_entry(component, answer, sap, constructed, conventions, run_id):
     else:
         for number, item in enumerate(answer["evidence"], 1):
             quote = " ".join(item["quote"].split())
-            outcome, window = sap.check(item["page"], quote)
+            outcome, passage = sap.cite(item["page"], quote, number)
             checks.append({"page": item["page"], "quote": quote, "outcome": outcome})
             if (item["page"], quote) in seen:
                 continue
             seen.add((item["page"], quote))
-            if window is not None:
-                passage = {**window, "page": item["page"], "pdf_page": sap.pdf_page[item["page"]], "score": 0.0}
-            else:
-                # An unverified quotation stays in the record, flagged, so it can be counted and reviewed.
-                method = next((m for page, _, _, m in sap.pages if page == item["page"]), "pdf_text")
-                passage = {"passage_id": f"{sap.sap_id}:p{item['page']}:unverified:{number}", "page": item["page"],
-                           "pdf_page": sap.pdf_page.get(item["page"], item["page"]), "section": None,
-                           "text": NOT_FOUND_TEXT, "extraction": method, "score": 0.0}
             if passage["passage_id"] not in {known["passage_id"] for known in candidates}:
                 candidates.append(passage)
             evidence.append({"passage_id": passage["passage_id"], "page": item["page"],
