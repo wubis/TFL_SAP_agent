@@ -40,6 +40,8 @@ def score_folder(folder, system, families, references, saps):
     for family_id in families:
         entries = load_run(folder / f"{system}-{family_id}-run.jsonl")
         scores.update(component_scores(entries, references[family_id], saps.get(family_id)))
+    for component_id, facts in scores.items():
+        facts["component_id"] = component_id
     return scores
 
 
@@ -126,6 +128,19 @@ def build(spec, runs_root, manifest, pdfs):
                           "complete": summary["complete"]})
 
     labels = {component["component_id"]: component for components in inventory.values() for component in components}
+    shell_types = {shell["document_id"]: shell.get("type") or "other" for family in families.values() for shell in family["shells"]}
+    type_of = {component_id: shell_types.get(component["shell_id"], "other") for component_id, component in labels.items()}
+    type_counts = Counter(type_of[component_id] for component_id in any_scores)
+    order = [name for name in ("table", "figure", "listing") if type_counts[name]] + sorted(type_counts.keys() - {"table", "figure", "listing"})
+
+    def of_type(name):
+        return lambda facts, name=name: type_of[facts["component_id"]] == name
+
+    by_type = {"types": [{"key": name, "components": type_counts[name]} for name in order],
+               "systems": [{"label": spec["systems"][key]["label"],
+                            "status": {name: summarize(repeats[key], of_type(name))["status"] for name in order},
+                            "anchors": {name: summarize(repeats[key], of_type(name))["anchors"] for name in order}}
+                           for key in spec["systems"]]}
     agent_runs = repeats.get("agent", [])
     failures = []
     for component_id in any_scores:
@@ -139,7 +154,8 @@ def build(spec, runs_root, manifest, pdfs):
     failures.sort(key=lambda item: (STATUSES.index(item["reference_status"]), item["component_id"]))
 
     return {"generated_on": spec["generated_on"], "summary": spec["summary"], "components": len(any_scores), "trials": len(families),
-            "headline": headline, "by_reference_status": by_status, "by_trial": by_trial, "ablations": ablations,
+            "headline": headline, "by_reference_status": by_status, "by_trial": by_trial, "by_output_type": by_type,
+            "ablations": ablations,
             "history": spec.get("history", []), "failures": failures, "notes": spec["notes"],
             "settings": spec.get("settings", {})}
 
@@ -175,7 +191,15 @@ def markdown(results):
     for trial in results["by_trial"]["trials"]:
         lines.append(f"| {trial['label']} | {trial['components']} | "
                      + " | ".join(show(system["cells"][trial["key"]]) for system in results["by_trial"]["systems"]) + " |")
-    lines += ["", results["notes"]["by_trial"], "", "## What each part of the agent contributes", "",
+    lines += ["", results["notes"]["by_trial"], "", "## By output type", "",
+              "| Output type | Components | " + " | ".join(f"{system['label']}: status | {system['label']}: passages"
+                                                          for system in results["by_output_type"]["systems"]) + " |",
+              "| --- | ---: | " + " | ".join("--- | ---" for _ in results["by_output_type"]["systems"]) + " |"]
+    for kind in results["by_output_type"]["types"]:
+        lines.append(f"| {kind['key']} | {kind['components']} | "
+                     + " | ".join(f"{show(system['status'][kind['key']])} | {show(system['anchors'][kind['key']])}"
+                                  for system in results["by_output_type"]["systems"]) + " |")
+    lines += ["", results["notes"].get("by_output_type", ""), "", "## What each part of the agent contributes", "",
               "| Configuration | Support statuses correct | Reference passages found | What it shows |", "| --- | --- | --- | --- |"]
     for item in results["ablations"]:
         lines.append(f"| {item['label']} | {show(item['status'])} | {show(item['anchors'])} | {item['note']} |")

@@ -56,3 +56,12 @@ def test_an_error_in_one_item_reaches_the_consumer():
     assert [next(results), next(results)] == [0, 1]
     with pytest.raises(ValueError, match="boom"):
         next(results)
+
+
+def test_tests_cannot_reach_an_outside_host():
+    import socket
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="Tests run offline"):
+        socket.create_connection(("192.0.2.1", 443), timeout=1)

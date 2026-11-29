@@ -1,6 +1,7 @@
 """Shared fixtures. Every shell label and SAP sentence here is fictional and written for the tests."""
 
 import json
+import socket
 import sys
 from pathlib import Path
 
@@ -78,3 +79,18 @@ def run_file(tmp_path, entries):
     path = tmp_path / "run.jsonl"
     path.write_text("".join(json.dumps(item) + "\n" for item in entries), encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_outside_calls(monkeypatch):
+    """No test may reach a model or any other outside host. Loopback stays open for the local servers under test."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    connect = socket.socket.connect
+
+    def guarded(self, address, *args):
+        host = address[0] if isinstance(address, tuple) else address
+        if self.family in (socket.AF_INET, socket.AF_INET6) and host not in ("127.0.0.1", "::1", "localhost"):
+            raise RuntimeError(f"A test tried to connect to {host}. Tests run offline.")
+        return connect(self, address, *args)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)

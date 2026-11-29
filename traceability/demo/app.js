@@ -274,7 +274,9 @@ function renderFinding() {
       h("ul", { class: "questions" }, assessment.open_questions.map(question => h("li", {}, question)))));
   }
   if ((assessment.convention_ids || []).length) {
-    parts.push(h("div", { class: "section" }, h("h3", {}, "Display convention"), h("p", {}, assessment.convention_ids.join(", "))));
+    const rules = new Map((state.trial.conventions || []).map(rule => [rule.convention_id, rule.rule]));
+    parts.push(h("div", { class: "section" }, h("h3", {}, "Display convention, not SAP evidence"),
+      h("ul", { class: "questions" }, assessment.convention_ids.map(id => h("li", {}, h("code", {}, id), rules.get(id) ? ` ${rules.get(id)}` : "")))));
   }
   parts.push(h("div", { class: "section" }, h("h3", {}, "SAP evidence"), evidenceList(assessment, row, false)));
   const note = h("textarea", { id: "note", placeholder: "Reviewer note (optional)", rows: 1 }, row.review && row.review.note || "");
@@ -293,7 +295,7 @@ function beginCorrection(row) {
   const assessment = standing(row);
   state.correcting = {
     status: assessment.status, rationale: assessment.rationale, questions: assessment.open_questions.join("\n"),
-    evidence: assessment.evidence.map(item => ({ ...item })),
+    evidence: assessment.evidence.map(item => ({ ...item })), conventions: new Set(assessment.convention_ids || []),
   };
   state.source = "passages";
   renderSourceTabs();
@@ -312,7 +314,12 @@ function renderCorrection(row, box) {
     h("div", { class: "section" }, h("h3", {}, "Correction"),
       h("div", { class: "form-row" }, h("label", {}, "Status"), status),
       h("div", { class: "form-row" }, h("label", {}, "Rationale"), rationale),
-      h("div", { class: "form-row" }, h("label", {}, "Open questions"), questions)),
+      h("div", { class: "form-row" }, h("label", {}, "Open questions"), questions),
+      (state.trial.conventions || []).length ? h("div", { class: "form-row" }, h("label", {}, "Approved display convention that covers this label (kept separate from SAP evidence)"),
+        state.trial.conventions.map(rule => h("label", { class: "check", title: rule.scope || "" },
+          h("input", { type: "checkbox", checked: draft.conventions.has(rule.convention_id),
+            onchange: event => { event.target.checked ? draft.conventions.add(rule.convention_id) : draft.conventions.delete(rule.convention_id); } }),
+          h("span", {}, rule.rule)))) : null),
     h("div", { class: "section" }, h("h3", {}, "SAP evidence in the correction"),
       evidenceList({ ...draft, evidence: draft.evidence, status: draft.status }, row, true),
       h("p", { class: "hint" }, "To add evidence, select the exact words in a passage on the right and press Cite selection. Search finds passages anywhere in the SAP.")),
@@ -332,7 +339,7 @@ async function decide(action) {
     body.correction = {
       status: draft.status, rationale: draft.rationale,
       evidence: draft.evidence.map(item => ({ passage_id: item.passage_id, quote: item.quote })),
-      open_questions: draft.questions.split("\n").map(line => line.trim()).filter(Boolean), convention_ids: [],
+      open_questions: draft.questions.split("\n").map(line => line.trim()).filter(Boolean), convention_ids: [...draft.conventions],
     };
   }
   try {
@@ -646,6 +653,12 @@ function renderResults() {
     h("thead", {}, h("tr", {}, h("th", {}, "Reference answer"), h("th", {}, "Components"), results.by_reference_status.systems.map(system => h("th", {}, system.label)))),
     h("tbody", {}, statuses.map(status => h("tr", {}, h("td", {}, STATUS[status.key]), h("td", {}, status.components),
       results.by_reference_status.systems.map(system => rate(system.cells[status.key]))))));
+  const types = results.by_output_type;
+  const byType = types && h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Output type"), h("th", {}, "Components"),
+      types.systems.map(system => [h("th", {}, `${system.label}: status`), h("th", {}, `${system.label}: passages`)]))),
+    h("tbody", {}, types.types.map(kind => h("tr", {}, h("td", {}, kind.key[0].toUpperCase() + kind.key.slice(1) + "s"), h("td", {}, kind.components),
+      types.systems.map(system => [rate(system.status[kind.key]), rate(system.anchors[kind.key])])))));
   const byTrial = h("table", { class: "table" },
     h("thead", {}, h("tr", {}, h("th", {}, "Trial"), h("th", {}, "Components"), results.by_trial.systems.map(system => h("th", {}, system.label)))),
     h("tbody", {}, results.by_trial.trials.map(trial => h("tr", {}, h("td", {}, trial.label), h("td", {}, trial.components),
@@ -667,6 +680,7 @@ function renderResults() {
     h("h2", {}, "The three systems"), headline, h("p", { class: "footnote" }, results.notes.headline),
     h("h2", {}, "Status correct, by reference answer"), byStatus, h("p", { class: "footnote" }, results.notes.by_reference_status),
     h("h2", {}, "Status correct, by trial"), byTrial, h("p", { class: "footnote" }, results.notes.by_trial),
+    ...(byType ? [h("h2", {}, "By output type"), byType, h("p", { class: "footnote" }, results.notes.by_output_type || "")] : []),
     h("h2", {}, "What each part of the agent contributes"), ladder, h("p", { class: "footnote" }, results.notes.ablations),
     h("h2", {}, "How the numbers moved"), history, h("p", { class: "footnote" }, results.notes.history),
     h("h2", {}, `Components the agent still gets wrong (${results.failures.length})`), failures, h("p", { class: "footnote" }, results.notes.failures));

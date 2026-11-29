@@ -323,6 +323,146 @@
    }
   ]
  },
+ "by_output_type": {
+  "types": [
+   {
+    "key": "table",
+    "components": 57
+   },
+   {
+    "key": "figure",
+    "components": 8
+   },
+   {
+    "key": "listing",
+    "components": 17
+   }
+  ],
+  "systems": [
+   {
+    "label": "General-purpose LLM",
+    "status": {
+     "table": {
+      "mean": 50.3,
+      "total": 57,
+      "runs": [
+       50,
+       50,
+       51
+      ]
+     },
+     "figure": {
+      "mean": 4,
+      "total": 8,
+      "runs": [
+       4,
+       4,
+       4
+      ]
+     },
+     "listing": {
+      "mean": 16,
+      "total": 17,
+      "runs": [
+       16,
+       16,
+       16
+      ]
+     }
+    },
+    "anchors": {
+     "table": {
+      "mean": 72.7,
+      "total": 82,
+      "runs": [
+       72,
+       72,
+       74
+      ]
+     },
+     "figure": {
+      "mean": 13,
+      "total": 18,
+      "runs": [
+       13,
+       13,
+       13
+      ]
+     },
+     "listing": {
+      "mean": 17,
+      "total": 20,
+      "runs": [
+       17,
+       17,
+       17
+      ]
+     }
+    }
+   },
+   {
+    "label": "Traceability agent",
+    "status": {
+     "table": {
+      "mean": 52,
+      "total": 57,
+      "runs": [
+       52,
+       52,
+       52
+      ]
+     },
+     "figure": {
+      "mean": 6,
+      "total": 8,
+      "runs": [
+       6,
+       6,
+       6
+      ]
+     },
+     "listing": {
+      "mean": 16,
+      "total": 17,
+      "runs": [
+       16,
+       16,
+       16
+      ]
+     }
+    },
+    "anchors": {
+     "table": {
+      "mean": 75.7,
+      "total": 82,
+      "runs": [
+       76,
+       75,
+       76
+      ]
+     },
+     "figure": {
+      "mean": 13,
+      "total": 18,
+      "runs": [
+       13,
+       13,
+       13
+      ]
+     },
+     "listing": {
+      "mean": 17.0,
+      "total": 20,
+      "runs": [
+       18,
+       16,
+       17
+      ]
+     }
+    }
+   }
+  ]
+ },
  "ablations": [
   {
    "label": "General-purpose LLM, one pass",
@@ -583,6 +723,7 @@
   "headline": "Statuses are compared with AI-written reference answers that a person has not yet signed off. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 82% to 95% for the agent and 76% to 91% for the general-purpose LLM. The agent's lead is four components, the same four in every run.",
   "by_reference_status": "The agent's gain over the general-purpose LLM is in the needs review class. Both systems miss the same partially supported and not found components.",
   "by_trial": "ANB020-004 supplies 64 of the 82 components, so it drives the totals. The other two trials are too small to read alone.",
+  "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
   "ablations": "One run each for the two ablations. Estimated API cost for one run of 82 components: agent about $3.90, general-purpose LLM about $2.50, agent with retrieved passages only about $7.00. The whole SAP is cached, so reading it costs less than repeated lookups.",
   "history": "Numbers are correct statuses out of 82, one per run. Every change was made after reading the systems' mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
   "failures": "Listed when the agent was wrong in at least two of its three runs. Several depend on rulings the team has not yet made, such as whether an unfilled placeholder like (units) is a missing detail."

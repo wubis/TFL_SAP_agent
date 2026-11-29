@@ -35,6 +35,16 @@ The agent's gain over the general-purpose LLM is in the needs review class. Both
 
 ANB020-004 supplies 64 of the 82 components, so it drives the totals. The other two trials are too small to read alone.
 
+## By output type
+
+| Output type | Components | General-purpose LLM: status | General-purpose LLM: passages | Traceability agent: status | Traceability agent: passages |
+| --- | ---: | --- | --- | --- | --- |
+| table | 57 | 50.3/57 (runs: 50, 50, 51) | 72.7/82 (runs: 72, 72, 74) | 52/57 (runs: 52, 52, 52) | 75.7/82 (runs: 76, 75, 76) |
+| figure | 8 | 4/8 (runs: 4, 4, 4) | 13/18 (runs: 13, 13, 13) | 6/8 (runs: 6, 6, 6) | 13/18 (runs: 13, 13, 13) |
+| listing | 17 | 16/17 (runs: 16, 16, 16) | 17/20 (runs: 17, 17, 17) | 16/17 (runs: 16, 16, 16) | 17.0/20 (runs: 18, 16, 17) |
+
+The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.
+
 ## What each part of the agent contributes
 
 | Configuration | Support statuses correct | Reference passages found | What it shows |

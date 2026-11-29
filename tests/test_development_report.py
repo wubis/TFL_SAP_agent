@@ -45,14 +45,17 @@ def test_markdown_has_every_section_of_the_results():
         "by_reference_status": {"statuses": [{"key": "supported", "components": 2}],
                                 "systems": [{"label": "Agent", "cells": {"supported": rate}}]},
         "by_trial": {"trials": [{"key": "T", "label": "TRIAL", "components": 2}], "systems": [{"label": "Agent", "cells": {"T": rate}}]},
+        "by_output_type": {"types": [{"key": "figure", "components": 2}],
+                           "systems": [{"label": "Agent", "status": {"figure": rate}, "anchors": {"figure": rate}}]},
         "ablations": [{"label": "No conflict check", "status": rate, "anchors": rate, "note": "What it shows."}],
         "history": [{"label": "First run", "llm_baseline": "1", "agent": "1", "note": "Start."}],
         "failures": [{"label": "Median", "kind": "table_row", "trial": "TRIAL", "reference_status": "partially_supported",
                       "agent": ["supported"]}],
-        "notes": {key: f"Note on {key}." for key in ("headline", "by_reference_status", "by_trial", "ablations", "history", "failures")},
+        "notes": {key: f"Note on {key}." for key in ("headline", "by_reference_status", "by_trial", "by_output_type", "ablations",
+                                                         "history", "failures")},
     }
     text = report.markdown(results)
-    for expected in ("| Keyword search | 1 | no judgment | 1/2 | 1/2 | none cited |", "| supported | 2 | 1/2 |", "| TRIAL | 2 | 1/2 |",
+    for expected in ("| Keyword search | 1 | no judgment | 1/2 | 1/2 | none cited |", "| supported | 2 | 1/2 |", "| TRIAL | 2 | 1/2 |", "| figure | 2 | 1/2 | 1/2 |",
                      "| No conflict check | 1/2 | 1/2 | What it shows. |", "| First run | 1 | 1 | Start. |",
                      "| Median | table_row | TRIAL | partially_supported | supported |", "Note on failures."):
         assert expected in text
