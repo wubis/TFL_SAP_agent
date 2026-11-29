@@ -9,8 +9,8 @@ enforces the limits. After an answer that found support, a second call looks for
 that prescribes something else for a value the label states. When the lookup or attempt limit is
 reached without a verifiable answer, the component is recorded as needs_review for a human reviewer.
 
-    python3 -m traceability.agent --family NCT03469934 --pdf SAP_001.pdf --ocr \
-      --components benchmark/development/NCT03469934/components.jsonl \
+    python3 -m traceability.agent --family FAMILY_ID --pdf sap.pdf --ocr \
+      --components benchmark/development/FAMILY_ID/components.jsonl \
       --log runs/agent-log.jsonl > runs/agent-run.jsonl
 
 Credentials come from the environment (ANTHROPIC_API_KEY). Reference annotations are never read.

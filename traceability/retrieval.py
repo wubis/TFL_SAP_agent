@@ -18,13 +18,9 @@ from jsonschema import Draft202012Validator
 ROOT = Path(__file__).resolve().parents[1]
 NUMBERED_HEADING = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,2}){0,4})\.?\s+[A-Z][A-Za-z -]{2,}\S?.*$")
 UNNUMBERED_HEADING = re.compile(r"^[A-Z][A-Z -]{4,}[A-Z]$")
-OUTPUT_HEADING = re.compile(r"^Presentation of (?:Treatment Groups|Visits)$", re.IGNORECASE)
-PAGE_FURNITURE = re.compile(
-    r"^\s*(?:CONFIDENTIAL\b|Document:|Author:|Version Date:|Template No:|Effective Date:|"
-    r"PROTOCOL ANB020-004\b|AnaptysBio\b|IND \d|STATISTICAL ANALYSIS PLAN\s*(?:Page \d+ of \d+)?$|"
-    r"Page \d+ of \d+\s*$|APRIL Trial SAP\b|\d{1,2} [A-Z][a-z]+ \d{4}\s+\d+\s*$|\d+\s*$)",
-    re.IGNORECASE,
-)
+# Page furniture that needs no knowledge of the document: a confidentiality mark, a page counter, a bare page number.
+# Running headers and footers are found per document by repeated_lines, so no rule here names a trial or a sponsor.
+PAGE_FURNITURE = re.compile(r"^\s*(?:CONFIDENTIAL\b.*|Page \d+ of \d+|\d+)\s*$", re.IGNORECASE)
 STOP_WORDS = frozenset("a an and as at be by for from in is of on or that the to using was will with".split())
 
 
@@ -43,7 +39,7 @@ def tokens(text):
 
 
 # Bump when extraction changes, so cached page text from an older extractor is never reused.
-EXTRACTOR = "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/2"
+EXTRACTOR = "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/3"
 # One thread per Tesseract process. Its default threading stalls for minutes when several run at once.
 OCR_ENVIRONMENT = {**os.environ, "OMP_THREAD_LIMIT": "1"}
 
@@ -161,13 +157,45 @@ def reorder_columns(text):
     return "\n".join(out)
 
 
+def masked(line):
+    """A line with its numbers masked and its spacing and case removed, so "Page 3 of 46" and "Page 4 of 46" are one line."""
+    return re.sub(r"\d+", "#", " ".join(line.split())).casefold()
+
+
+def repeated_lines(texts):
+    """Lines that recur on at least half of a document's pages: its running headers and footers.
+
+    The lines are compared with numbers masked. A document of fewer than four pages gives nothing,
+    because a repeat there says too little. Only lines that contain a letter are considered, so a
+    table of bare numbers is never taken for a header.
+    """
+    texts = list(texts)
+    if len(texts) < 4:
+        return frozenset()
+    seen = Counter()
+    for text in texts:
+        seen.update({masked(line) for line in text.splitlines() if any(character.isalpha() for character in line)})
+    need = max(3, math.ceil(len(texts) / 2))
+    return frozenset(line for line, count in seen.items() if count >= need)
+
+
+def is_furniture(line, repeated):
+    return PAGE_FURNITURE.match(line) is not None or masked(line) in repeated
+
+
 def _extract(pdf, first, last, ocr):
+    command = ["gs", "-q", "-dBATCH", "-dNOPAUSE"]
+    layers = {}
     for pdf_page in range(first, last + 1):
-        command = ["gs", "-q", "-dBATCH", "-dNOPAUSE"]
         page_args = [f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-", str(pdf.resolve())]
-        text = subprocess.check_output([*command, "-sDEVICE=txtwrite", *page_args], encoding="utf-8")
+        layers[pdf_page] = subprocess.check_output([*command, "-sDEVICE=txtwrite", *page_args], encoding="utf-8")
+    # A scanned page often still carries the document's header as text. Such a page has no words of its own.
+    repeated = repeated_lines(layers.values())
+    for pdf_page in range(first, last + 1):
+        page_args = [f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-", str(pdf.resolve())]
+        text = layers[pdf_page]
         method = "pdf_text"
-        if ocr and not any(tokens(line) for line in text.splitlines() if not PAGE_FURNITURE.match(line)):
+        if ocr and not any(tokens(line) for line in text.splitlines() if not is_furniture(line, repeated)):
             raster = subprocess.check_output([*command, "-sDEVICE=pnggray", "-r200", *page_args])
             text = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "3"], input=raster,
                                            env=OCR_ENVIRONMENT).decode("utf-8")
@@ -178,6 +206,8 @@ def _extract(pdf, first, last, ocr):
 
 
 def segment_pages(sap_id, pages):
+    pages = list(pages)
+    repeated = repeated_lines(text for _, _, text, method in pages if method != "ocr")
     section = None
     for page, pdf_page, text, method in pages:
         if method == "ocr":
@@ -186,11 +216,10 @@ def segment_pages(sap_id, pages):
         ordinal = 0
         for line in [*text.splitlines(), None]:
             clean = " ".join(line.split()) if line is not None else ""
-            if PAGE_FURNITURE.match(clean) or re.search(r"\.{4,}\s*\d+\s*$", clean):
+            if is_furniture(clean, repeated) or re.search(r"\.{4,}\s*\d+\s*$", clean):
                 continue
             numbered = NUMBERED_HEADING.fullmatch(clean)
-            heading = (numbered is not None or UNNUMBERED_HEADING.fullmatch(clean) is not None
-                       or OUTPUT_HEADING.fullmatch(clean) is not None)
+            heading = numbered is not None or UNNUMBERED_HEADING.fullmatch(clean) is not None
             if heading or (not clean and method != "ocr") or line is None:
                 words = " ".join(lines).split()
                 step = 60
@@ -243,9 +272,6 @@ def component_query(component):
     query = dict.fromkeys(tokens(" ".join(value for value in contextual_values if value)), 1)
     label_terms = tokens(component["label"])
     query.update(dict.fromkeys(label_terms, 2))
-    arm_terms = set(tokens(" ".join(context["treatment_groups"])))
-    if component["kind"] in {"table_column", "figure_legend"} and arm_terms.intersection(label_terms):
-        query.update(dict.fromkeys(("presentation", "treatment", "groups"), 2))
     return query
 
 

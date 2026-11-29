@@ -6,8 +6,8 @@ retrieval step, no quote check before the answer is accepted, and no retry. Afte
 quotation is checked against the cited page so citation accuracy can be reported, and the answer is
 written in the run-file format, so the mapping scorer and the reviewer interface read it unchanged.
 
-    python3 -m traceability.llm_baseline --family NCT03469934 --pdf SAP_001.pdf --ocr \
-      --components benchmark/development/NCT03469934/components.jsonl \
+    python3 -m traceability.llm_baseline --family FAMILY_ID --pdf sap.pdf --ocr \
+      --components benchmark/development/FAMILY_ID/components.jsonl \
       --log runs/baseline-log.jsonl --summary runs/baseline-summary.json > runs/baseline-run.jsonl
 
 Credentials come from the environment (ANTHROPIC_API_KEY). Reference annotations are never read.
