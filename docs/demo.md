@@ -26,7 +26,7 @@ Repeat for `NCT02128555` and `ISRCTN12368131`. Then start the page and open the 
 python3 -m traceability.demo_app --sources sources --runs runs/demo-runs --state runs/demo --max-usd 3
 ```
 
-Without `ANTHROPIC_API_KEY` in the environment the page says "Replay only" and everything except live runs works. With the key it says "Live runs on" and shows the session's spending against the cap. The cap is checked before each live run. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within a few minutes cost about a tenth of that. Set `TRACEABILITY_SAP_CACHE` to a folder so the page starts in seconds after the first time.
+Without `ANTHROPIC_API_KEY` in the environment the page says "Replay only" and everything except live runs works. With the key it says "Live runs on" and shows the session's spending against the cap. One live run happens at a time, and the cap is checked before each one, so the session can pass it by one component's calls. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within a few minutes cost about a tenth of that. Set `TRACEABILITY_SAP_CACHE` to a folder so the page starts in seconds after the first time.
 
 Take the backup screenshots before presenting: `node tests/browser/demo_workflow.js http://127.0.0.1:8770 runs/screenshots` walks the steps below and saves one image per step.
 
@@ -49,4 +49,4 @@ Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.
 - Code parses, retrieves, locates every quotation, and derives the status from the model's two findings. The model reads and judges. A person makes the final decision.
 - The agent stops after a fixed number of lookups and attempts and hands the component to the reviewer.
 - Reference annotations are never shown to the agent or to this page. They are used only for scoring.
-- The development numbers are tuning numbers against reference answers no person has signed off. The held-out trials have not been run.
+- The development numbers are tuning numbers against reference answers no person has signed off, and the agent's lead over the general-purpose LLM comes from one trial, ANB020-004. The held-out trials have not been run.

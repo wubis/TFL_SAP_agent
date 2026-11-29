@@ -24,7 +24,7 @@
  "notes": {
   "headline": "Statuses are compared with AI-written reference answers that a person has not yet signed off. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 82% to 95% for the agent and 76% to 91% for the general-purpose LLM. The agent's lead is four components, the same four in every run.",
   "by_reference_status": "The agent's gain over the general-purpose LLM is in the needs review class. Both systems miss the same partially supported and not found components.",
-  "by_trial": "ANB020-004 supplies 64 of the 82 components, so it drives the totals. The other two trials are too small to read alone.",
+  "by_trial": "ANB020-004 supplies 64 of the 82 components, and the agent's whole lead is on that trial. On TARVA and APRIL the two systems are level within one component. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
   "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
   "ablations": "One run each for the two ablations. Estimated API cost for one run of 82 components: agent about $3.90, general-purpose LLM about $2.50, agent with retrieved passages only about $7.00. The whole SAP is cached, so reading it costs less than repeated lookups.",
   "history": "Numbers are correct statuses out of 82, one per run. Every change was made after reading the systems' mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",

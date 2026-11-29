@@ -33,7 +33,7 @@ The agent's gain over the general-purpose LLM is in the needs review class. Both
 | TARVA | 7 | 4.7/7 (runs: 5, 4, 5) | 5/7 (runs: 5, 5, 5) |
 | APRIL | 11 | 9.7/11 (runs: 9, 10, 10) | 9/11 (runs: 9, 9, 9) |
 
-ANB020-004 supplies 64 of the 82 components, so it drives the totals. The other two trials are too small to read alone.
+ANB020-004 supplies 64 of the 82 components, and the agent's whole lead is on that trial. On TARVA and APRIL the two systems are level within one component. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.
 
 ## By output type
 

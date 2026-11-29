@@ -1,6 +1,7 @@
 """Record the settings and code version a run used, so results can be checked against a frozen configuration."""
 
 import hashlib
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -46,5 +47,10 @@ def code_state(root=ROOT):
 
 
 def run_settings(system, root=ROOT, **settings):
-    """The record every run writes beside its results."""
-    return {"system": system, **settings, **code_state(root)}
+    """The record every run writes beside its results.
+
+    `sap_text_cache` says whether extracted SAP page text could come from TRACEABILITY_SAP_CACHE
+    instead of the PDF in this run. The held-out evaluation refuses a run where it is true.
+    """
+    return {"system": system, **settings, "sap_text_cache": bool(os.environ.get("TRACEABILITY_SAP_CACHE")),
+            **code_state(root)}

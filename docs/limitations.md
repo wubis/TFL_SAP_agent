@@ -10,8 +10,11 @@ Last updated November 29, 2026.
 - The reference answers are AI-written. No team member has signed off any family, so a "correct" status means agreement with an unsigned reference.
 - The two-finding rubric and the conflict definition are in the systems' instructions and in `traceability/rubric.py`. The annotation guide and terminology guide have not been changed to match, because that is a team decision. Until they are, the systems and the guide state the status rules in different words.
 - The annotation guide gives no ruling on six kinds of case behind the agent's eight remaining misses, listed in section 7 of the evaluation report.
+- The agent's lead over the general-purpose LLM is entirely on ANB020-004 (60 against 56 of 64). On TARVA and APRIL the two are level within one component. The conflict check that produces the lead was written after reading ANB020-004's missed cases, so its value on other SAPs is unproven until the held-out run.
 - The two ablations (retrieved passages only, no conflict check) ran once each. The assessor-only ablation has not run.
-- Two-column pages are now extracted in column order by detecting the gutter in the page layout. The detector was checked on the TARVA SAP and against false positives on ANB020-004 and APRIL. It has not seen TAPS-2 in the held-out set, which has the same layout.
+- Some retrieval rules written before this round name development trials: `PAGE_FURNITURE` in `traceability/retrieval.py` strips header and footer lines by patterns that include "PROTOCOL ANB020-004", "AnaptysBio", and "APRIL Trial SAP", `OUTPUT_HEADING` recognises the heading "Presentation of Treatment Groups" or "Presentation of Visits", and `component_query` adds the words "presentation treatment groups" to the query for column and legend labels. On a held-out SAP the first will leave headers and footers in the text and the other two will do nothing. They affect every system the same way. Replacing them with general rules changes passage boundaries, so it should be done once, before the freeze, with a rerun of the development numbers.
+- Two-column pages are now extracted in column order by detecting the gutter in the page layout. The detector was checked on the TARVA SAP and against false positives on ANB020-004 and APRIL. It has not seen TAPS-2 in the held-out set, which has the same layout. Two cases are known to go wrong on synthetic pages: a two-column table whose cells are sentence-length in both columns is read column by column, so a row is no longer one stretch of text, and a full-width line with a gap exactly at the gutter is split in two.
+- `TRACEABILITY_SAP_CACHE` reuses extracted page text. A cache file is trusted as written. Each run records whether the cache was on, the key covers the installed Ghostscript and Tesseract versions, and the held-out evaluation refuses a run made with it or an evaluation started with it set.
 - No person has reviewed a full shell in the reviewer interface, so there is no reviewer time or correction data. The correct, restart, export, and score workflow has been run in a real browser by script on ANB020-004.
 - No unmatched link has been adjudicated.
 - Nothing has been run on the held-out families.
@@ -50,7 +53,9 @@ Last updated November 29, 2026.
 ## Agent behavior
 
 - With `--context auto` the agent sends the whole SAP text with every call when it is at most 600,000 characters, and falls back to retrieved passages for a longer SAP. All three development SAPs fit. The fallback path scored 70 of 82 in its one run.
-- The conflict check runs only in whole-SAP context and only on answers that found support. It counts a conflict only when the differing value is in the component's own label and the SAP quotation is located on its page, so a conflict that depends on context outside the label is missed.
+- The conflict check runs only in whole-SAP context and only on answers that found support. It counts a conflict only when the differing value is in the component's own label and the SAP quotation is located on its page, so a conflict that depends on context outside the label is missed. When the check returns no usable answer the status stays as it was. The run summary counts those cases and the demo page shows them as not checked.
+- A quotation counts only when it is whole words of the cited page and at least two words or twelve characters long. No quotation in the saved development runs was shorter, and re-scoring them under this rule gave the same numbers.
+- With `--workers`, a spending cap can be passed by the components in flight when it is reached, at most the number of workers. Every call is counted as it returns, and every finished component is written.
 - The agent's lookups are keyword search, read a section by heading text, and read a page. Sending images of scanned pages is available behind `--scanned-page-images`. It made no measurable difference on development data and is off by default.
 - All three systems may answer not found in the supplied SAP after a documented search. The assessor sees only its retrieved candidates, so its not-found answers rest on a narrower search than the agent's or the baseline's. Each record lists the searches behind the answer.
 - The spending cap uses recorded list prices and counts cache writes at twice the input rate. It is a guard that errs high, not a bill.
@@ -69,7 +74,10 @@ Last updated November 29, 2026.
 ## Demo page
 
 - `traceability.demo_app` serves development families only and refuses to start without their SAP PDFs. It shows saved runs and can run the agent live on one component at a time.
-- Its spending cap is checked before each live run, so one run can pass it. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within the cache lifetime cost about a tenth of that.
+- Its spending cap is checked before each live run and one run happens at a time, so the session can pass the cap by one component's calls. Each call is counted as it returns, including when a run fails or the browser leaves. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within the cache lifetime cost about a tenth of that.
+- The server answers only requests whose Host and Origin are its own loopback address, and a live run needs a session token read from its own page. It has no accounts and no encryption, so do not expose the port beyond the machine.
+- The Results view names the reference status of the eight components the agent gets wrong. Start with `--no-results` if anyone doing a timed review will use the page.
+- A live result replaces the proposal shown for that component and starts as pending. A decision made on the replaced proposal stays in the review file under its own mapping ID and no longer shows.
 - Quote highlights on a page image come from character positions in the PDF text layer, or from Tesseract word boxes on scanned pages. A quotation that spans a page break is highlighted only on its first page.
 - It is a single-user local page, like the reviewer interface, and shares its review store format.
 

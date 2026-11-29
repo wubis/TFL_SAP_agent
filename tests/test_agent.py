@@ -345,3 +345,66 @@ def test_an_unreadable_conflict_answer_leaves_the_assessment_unchanged():
     result = run(client, context="full", conflict_check=True)
     assert result["mapping"]["assessment"]["status"] == "supported"
     assert result["agent"]["conflict_check"]["usable_answer"] is False
+    # The step says the check was unusable, and the run summary counts it, so it is never shown as a pass.
+    assert result["agent"]["steps"][-1]["usable"] is False
+    checks = summarize([result], "claude-opus-5-5", "medium")["conflict_checks"]
+    assert checks == {"ran": 1, "without_a_usable_answer": 1, "changed_the_status": 0}
+
+
+def test_spend_is_reported_per_call_and_a_cap_stops_new_components_without_dropping_finished_ones():
+    from traceability.budget import Budget
+
+    spend = Budget("claude-opus-5-5", max_usd=0.001)  # the stand-in bills $0.0006 a call
+    components = [entry(f"row-{number}", "table_row", "Change from baseline, LS mean (SE)")["component"] for number in range(6)]
+    client = FakeClient(*[[submit("supported", [(METHOD[0], METHOD_QUOTE)])] for _ in components])
+    results = list(run_agent(FAMILY, components, PAGES, RULES, client, "claude-opus-5-5", "medium", SCHEMA,
+                             on_usage=spend.add, stop=spend.exhausted))
+    assert len(results) == len(client.calls) == 2 and spend.spent == pytest.approx(0.0012)
+
+    failing = FakeClient([submit("supported", [(METHOD[0], METHOD_QUOTE)])])  # the second component has no reply queued
+    spend = Budget("claude-opus-5-5", max_usd=5)
+    with pytest.raises(IndexError):
+        list(run_agent(FAMILY, components[:2], PAGES, RULES, failing, "claude-opus-5-5", "medium", SCHEMA, on_usage=spend.add))
+    assert spend.spent == pytest.approx(0.0006)  # the call that was made is counted although the run failed
+
+
+def test_a_call_served_by_another_model_is_named_in_the_spend_report():
+    from traceability.budget import Budget
+
+    spend = Budget("claude-opus-5-5", max_usd=1)
+    spend.add({"input_tokens": 1_000_000}, "claude-opus-5-5")
+    assert spend.report() == {"estimated_usd": 4.0, "max_usd": 1}
+    spend.add({"input_tokens": 1_000_000}, "some-fallback-model")
+    assert spend.report()["served_by_models_without_a_recorded_price"] == ["some-fallback-model"]
+
+
+def test_quotations_must_be_whole_words_and_long_enough():
+    from traceability.sap_text import Sap, find_whole, too_short
+
+    assert find_whole("opulation", "the population set") == -1 and find_whole("population", "the population set") == 4
+    assert find_whole("(SD)", "Mean (SD) by visit") == 5 and find_whole("", "anything") == -1
+    assert too_short("a") and too_short("n") and not too_short("Mean (SD)") and not too_short("randomization")
+    sap = Sap(FAMILY["sap"], PAGES)
+    assert sap.check(METHOD[1], "east squares means")[0] != "verified"   # starts inside a word
+    assert sap.check(METHOD[1], "a")[0] == "too_short"
+    assert sap.check(METHOD[1], "Least squares means")[0] == "verified"
+    # A one-letter label value cannot be "found" inside another word of the label.
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
+                        slots(("statistic", "n", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24")))
+    slot = run(client, context="full", conflict_check=True)["agent"]["conflict_check"]["slots"][0]
+    assert slot["label_value_in_label"] is False and slot["quote_verified"] is True
+
+
+def test_two_cut_out_passages_on_one_page_never_share_an_id():
+    from traceability.sap_text import Sap
+
+    first = "Alpha one two three. Heading Beta four five six seven."
+    sap = {"document_id": "S", "version": "1", "pdf_pages": [1, 1]}
+    pages = [(1, 1, "Alpha one two three.\n\nHeading\n\nBeta four five six seven.\n\nGamma eight nine ten eleven twelve.", "pdf_text")]
+    book = Sap(sap, pages)
+    one = book.check(1, "three. Heading Beta four")
+    two = book.check(1, "seven. Gamma eight")
+    assert one[0] == two[0] == "verified"
+    if one[1]["text"] != two[1]["text"]:
+        assert one[1]["passage_id"] != two[1]["passage_id"]
+    assert book.check(1, "three. Heading Beta four")[1]["passage_id"] == one[1]["passage_id"]  # and an ID is stable

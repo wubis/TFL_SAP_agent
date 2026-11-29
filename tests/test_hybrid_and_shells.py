@@ -146,6 +146,15 @@ def test_page_text_cache_is_keyed_by_checksum_range_ocr_and_extractor(tmp_path, 
     monkeypatch.setattr(retrieval, "EXTRACTOR", "another-extractor/2")
     list(retrieval.extract_pages(sap, pdf, ocr=True))
     assert len(calls) == 5  # so is the extractor version
+    list(retrieval.extract_pages({**sap, "pdf_pages": [2, 4]}, pdf, ocr=True))
+    assert len(calls) == 6  # and the page range
+    monkeypatch.setattr(retrieval, "tool_versions", lambda: ("gs 99", "tesseract 99"))
+    list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert len(calls) == 7  # and the installed tool versions
+    from traceability.provenance import run_settings
+    assert run_settings("agent")["sap_text_cache"] is True  # a run records that the cache was on
+    monkeypatch.delenv("TRACEABILITY_SAP_CACHE")
+    assert run_settings("agent")["sap_text_cache"] is False
     pdf.write_bytes(b"changed")
     with pytest.raises(ValueError, match="checksum"):
         list(retrieval.extract_pages(sap, pdf, ocr=True))

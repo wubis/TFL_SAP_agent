@@ -40,7 +40,7 @@ from traceability.mapping import assessment_for
 from traceability.pages import page_png
 from traceability.parallel import LOG_LOCK, ordered_map
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
-from traceability.sap_text import Sap
+from traceability.sap_text import Sap, find_whole
 from traceability.retrieval import (BM25, ROOT, component_query, extract_pages, read_components, segment_pages,
                                     select_family, tokens)
 
@@ -282,9 +282,12 @@ def locate_evidence(answer, sap, pool):
             pool.setdefault(passage["passage_id"], passage)
             located.append({"passage_id": passage["passage_id"], "quote": quote})
             continue
+        if outcome == "too_short":
+            reasons.append(f"The quote {quote!r} is too short to identify what the SAP says. Quote the whole clause.")
+            continue
         elsewhere = sap.pages_with(quote)
         where = f" It occurs on SAP page {', '.join(map(str, elsewhere))}." if elsewhere else ""
-        reasons.append(f"The quote {quote!r} is not an exact continuous stretch of the text of SAP page {item.get('page')}.{where}")
+        reasons.append(f"The quote {quote!r} is not an exact continuous stretch of whole words of SAP page {item.get('page')}.{where}")
     answer["evidence"] = located
     return reasons
 
@@ -322,7 +325,7 @@ def check_conflicts(component, output_type, decision, pool, index, client, model
             continue
         # Both sides must be verifiable: the disputed value is in the label itself, and the SAP rule is on its page.
         stated = " ".join(str(slot.get("label_value", "")).casefold().split())
-        slot["label_value_in_label"] = bool(stated) and stated in label
+        slot["label_value_in_label"] = find_whole(stated, label) >= 0
         quote = " ".join(str(slot.get("quote", "")).split())
         outcome, passage = index.sap.cite(slot.get("page"), quote, number)
         slot["quote_verified"] = outcome == "verified"
@@ -362,12 +365,15 @@ def apply_conflicts(decision, conflicts, question, pool):
 
 
 def trace_component(component, index, constructed, rules, client, model, effort, *, output_type=None, conflict_check=False,
-                    top_k=8, max_lookups=6, max_submissions=2, context="retrieved", log=None, on_event=None):
+                    top_k=8, max_lookups=6, max_submissions=2, context="retrieved", log=None, on_event=None,
+                    on_usage=None):
     """Run the bounded loop for one component. Returns the decision, the passages shown, and a trace.
 
     context "retrieved": the model sees the retrieved passages and what its lookups return, and cites
     passage IDs. context "full": the whole SAP text is in the first message, cached, and the model cites
     page numbers; code locates each quotation on its page. `on_event` receives a dict for each step.
+    `on_usage` receives each model call's usage and served model as soon as the call returns, so spend
+    is counted even when a later step fails.
     """
     if context not in CONTEXTS:
         raise ValueError(f"Unknown context {context!r}")
@@ -411,6 +417,8 @@ def trace_component(component, index, constructed, rules, client, model, effort,
         if response.model not in trace["served_models"]:
             trace["served_models"].append(response.model)
         usage = response.usage.model_dump()
+        if on_usage is not None:
+            on_usage(usage, response.model)
         trace["usage"].update({key: value for key, value in usage.items()
                                if isinstance(value, int) and not isinstance(value, bool)})
         calls = [block for block in response.content if block.type == "tool_use"]
@@ -504,6 +512,8 @@ def trace_component(component, index, constructed, rules, client, model, effort,
             if conflict_check and full and decision["status"] in ("supported", "partially_supported"):
                 conflicts, record, extra, served = check_conflicts(component, output_type, decision, pool, index,
                                                                    client, model, effort, log)
+                if on_usage is not None:
+                    on_usage(extra, served)
                 trace["model_calls"] += 1
                 trace["usage"].update({key: value for key, value in extra.items()
                                        if isinstance(value, int) and not isinstance(value, bool)})
@@ -516,7 +526,7 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                     {key: item[key] for key in ("slot", "label_value", "sap_value", "page")} for item in conflicts],
                       "slots": [{key: item.get(key) for key in ("slot", "label_value", "sap_value", "relation", "page")}
                                 for item in record["slots"]],
-                      "status": decision["status"]})
+                      "usable": record["usable_answer"], "status": decision["status"]})
             trace["usage"] = dict(trace["usage"])
             return decision, list(pool.values()), trace
         if submissions >= max_submissions:
@@ -528,8 +538,12 @@ def trace_component(component, index, constructed, rules, client, model, effort,
 
 
 def run_agent(family, components, pages, rules, client, model, effort, schema, *, workers=1, context="retrieved",
-              conflict_check=False, **limits):
-    """Yield one run-file entry per component, in input order. With workers > 1, components run concurrently."""
+              conflict_check=False, on_usage=None, stop=None, **limits):
+    """Yield one run-file entry per component, in input order. With workers > 1, components run concurrently.
+
+    `on_usage` receives every model call's usage as it returns. `stop` is asked before each component
+    starts; once it answers true no further component starts, and those already running are still yielded.
+    """
     index = SapIndex(family["sap"], list(pages)) if not isinstance(pages, SapIndex) else pages
     context = index.context_for(context)
     conflict_check = conflict_check and context == "full"
@@ -545,7 +559,7 @@ def run_agent(family, components, pages, rules, client, model, effort, schema, *
         constructed = shell["authenticity"] == "constructed"
         decision, shown, trace = trace_component(component, index, constructed, rules, client, model, effort,
                                                  output_type=shell.get("type"), context=context,
-                                                 conflict_check=conflict_check, **limits)
+                                                 conflict_check=conflict_check, on_usage=on_usage, **limits)
         component_id = component["component_id"]
         retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
                      "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
@@ -557,7 +571,7 @@ def run_agent(family, components, pages, rules, client, model, effort, schema, *
             raise ValueError(f"{component_id}: {error.message}")
         return {"component": component, "retrieval": retrieval, "mapping": mapping, "agent": trace}
 
-    yield from ordered_map(work, components, workers)
+    yield from ordered_map(work, components, workers, stop)
 
 
 def summarize(entries, model, effort):
@@ -570,6 +584,13 @@ def summarize(entries, model, effort):
         "model_calls": sum(entry["agent"]["model_calls"] for entry in entries),
         "lookups": dict(Counter(lookup["tool"] for entry in entries for lookup in entry["agent"]["lookups"])),
         "statuses": dict(Counter(entry["mapping"]["assessment"]["status"] for entry in entries)),
+        "conflict_checks": {
+            "ran": sum(bool((entry["agent"].get("conflict_check") or {}).get("ran")) for entry in entries),
+            # A check that returned nothing usable leaves the status as it was. Count them so a run can say so.
+            "without_a_usable_answer": sum((entry["agent"].get("conflict_check") or {}).get("usable_answer") is False
+                                           for entry in entries),
+            "changed_the_status": sum(bool((entry["agent"].get("conflict_check") or {}).get("conflicts")) for entry in entries),
+        },
         "token_usage": dict(usage),
     }
 
@@ -596,7 +617,8 @@ def main():
     parser.add_argument("--limit", type=int, help="Only the first N components, for a trial run")
     parser.add_argument("--log", type=Path, help="Append the model, full prompt, output, and usage of every call")
     parser.add_argument("--workers", type=int, default=1,
-                        help="Components processed at once. A spending cap can then be passed by up to workers - 1 components")
+                        help="Components processed at once. A spending cap can then be passed by the components "
+                             "in flight when it is reached, at most this many")
     budget.add_arguments(parser)
     parser.add_argument("--summary", type=Path, help="Write run totals to this JSON file")
     args = parser.parse_args()
@@ -620,18 +642,20 @@ def main():
                                 retrieval="BM25", context=context, conflict_check=conflict_check,
                                 scanned_page_images=context == "full" and args.scanned_page_images,
                                 ocr=args.ocr, limit=args.limit)
-        entries, spend, stopped = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok), False
-        for entry in run_agent(family, components, index, rules, anthropic.Anthropic(), args.model, args.effort, schema,
-                               workers=args.workers, context=context, conflict_check=conflict_check,
-                               top_k=args.top_k, max_lookups=args.max_lookups,
-                               max_submissions=args.max_submissions, log=args.log):
-            entry["run_settings"] = settings
-            entries.append(entry)
-            print(json.dumps(entry, ensure_ascii=False), flush=True)
-            spend.add(entry["agent"]["usage"])
-            if spend.exhausted() and len(entries) < len(components):
-                stopped = True
-                break
+        entries, spend = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok)
+        try:
+            for entry in run_agent(family, components, index, rules, anthropic.Anthropic(), args.model, args.effort, schema,
+                                   workers=args.workers, context=context, conflict_check=conflict_check,
+                                   on_usage=spend.add, stop=spend.exhausted, top_k=args.top_k,
+                                   max_lookups=args.max_lookups, max_submissions=args.max_submissions, log=args.log):
+                entry["run_settings"] = settings
+                entries.append(entry)
+                print(json.dumps(entry, ensure_ascii=False), flush=True)
+        except BaseException:
+            # Calls already made are paid for whether or not the run finishes.
+            print(json.dumps({**spend.report(), "components_written": len(entries)}), file=sys.stderr)
+            raise
+        stopped = len(entries) < len(components)
         totals = {**summarize(entries, args.model, args.effort), **spend.report(),
                   "components_not_run": len(components) - len(entries)}
         report = json.dumps(totals, indent=1)

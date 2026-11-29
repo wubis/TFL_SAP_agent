@@ -159,11 +159,20 @@ def ask(client, model, effort, document, component, constructed, rules, log=None
                 "served_model": response.model, "effort": effort, "system": system, "messages": messages,
                 "stop_reason": response.stop_reason, "output": text, "usage": response.usage.model_dump(),
             }, ensure_ascii=False, default=str) + "\n")
-    return (json.loads(text) if usable else None), response.usage.model_dump(), response.model
+    answer = None
+    if usable:
+        try:
+            answer = json.loads(text)
+        except json.JSONDecodeError:
+            answer = None  # Recorded as no usable answer, like a refusal. One bad reply does not end the run.
+    return answer, response.usage.model_dump(), response.model
 
 
-def run_baseline(family, components, pages, rules, client, model, effort, log=None, workers=1):
-    """Yield one run-file entry per component, in input order. With workers > 1, components run concurrently."""
+def run_baseline(family, components, pages, rules, client, model, effort, log=None, workers=1, on_usage=None, stop=None):
+    """Yield one run-file entry per component, in input order. With workers > 1, components run concurrently.
+
+    `on_usage` receives each call's usage as it returns. `stop` is asked before each component starts.
+    """
     sap = Sap(family["sap"], list(pages))
     shells = {shell["document_id"]: shell for shell in family["shells"]}
     conventions = {rule["convention_id"] for rule in rules}
@@ -176,12 +185,14 @@ def run_baseline(family, components, pages, rules, client, model, effort, log=No
         constructed = shell["authenticity"] == "constructed"
         answer, usage, served = ask(client, model, effort, document, component, constructed, rules, log,
                                     shell.get("type"))
+        if on_usage is not None:
+            on_usage(usage, served)
         entry = to_entry(component, answer, sap, constructed, conventions if constructed else set(), run_id)
         entry["baseline"]["usage"] = usage
         entry["baseline"]["served_models"] = [served]
         return entry
 
-    yield from ordered_map(work, components, workers)
+    yield from ordered_map(work, components, workers, stop)
 
 
 def summarize(entries, model, effort):
@@ -196,6 +207,7 @@ def summarize(entries, model, effort):
         "answers_rejected_by_record_rules": sum(bool(entry["baseline"]["rule_failures"]) for entry in entries),
         "citations": total, "citations_verified_on_cited_page": outcomes["verified"],
         "citations_found_on_another_page": outcomes["on_another_page"], "citations_not_found": outcomes["not_found"],
+        "citations_too_short_to_count": outcomes["too_short"],
         "citation_accuracy": round(outcomes["verified"] / total, 3) if total else None,
         "statuses": dict(Counter(entry["mapping"]["assessment"]["status"] for entry in entries)),
         "token_usage": dict(usage),
@@ -213,7 +225,8 @@ def main():
     parser.add_argument("--limit", type=int, help="Only the first N components, for a trial run")
     parser.add_argument("--log", type=Path, help="Append the model, full prompt, output, and usage of every call")
     parser.add_argument("--workers", type=int, default=1,
-                        help="Components processed at once. A spending cap can then be passed by up to workers - 1 components")
+                        help="Components processed at once. A spending cap can then be passed by the components "
+                             "in flight when it is reached, at most this many")
     budget.add_arguments(parser)
     parser.add_argument("--summary", type=Path, help="Write citation accuracy and usage totals to this JSON file")
     args = parser.parse_args()
@@ -230,16 +243,18 @@ def main():
             raise ValueError("Expected schema-valid component records")
         pages = extract_pages(family["sap"], args.pdf, ocr=args.ocr)
         settings = run_settings("llm_baseline", model=args.model, effort=args.effort, tools="none", retries=0, ocr=args.ocr, limit=args.limit)
-        entries, spend, stopped = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok), False
-        for entry in run_baseline(family, components, pages, rules, anthropic.Anthropic(), args.model, args.effort,
-                                  args.log, args.workers):
-            entry["run_settings"] = settings
-            entries.append(entry)
-            print(json.dumps(entry, ensure_ascii=False), flush=True)
-            spend.add(entry["baseline"]["usage"])
-            if spend.exhausted() and len(entries) < len(components):
-                stopped = True
-                break
+        entries, spend = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok)
+        try:
+            for entry in run_baseline(family, components, pages, rules, anthropic.Anthropic(), args.model, args.effort,
+                                      args.log, args.workers, on_usage=spend.add, stop=spend.exhausted):
+                entry["run_settings"] = settings
+                entries.append(entry)
+                print(json.dumps(entry, ensure_ascii=False), flush=True)
+        except BaseException:
+            # Calls already made are paid for whether or not the run finishes.
+            print(json.dumps({**spend.report(), "components_written": len(entries)}), file=sys.stderr)
+            raise
+        stopped = len(entries) < len(components)
         totals = {**summarize(entries, args.model, args.effort), **spend.report(),
                   "components_not_run": len(components) - len(entries)}
         report = json.dumps(totals, indent=1)

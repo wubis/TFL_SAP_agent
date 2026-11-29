@@ -255,7 +255,9 @@ What these runs show:
 - Sending images of scanned pages made no measurable difference and is off by default.
 - Extracting two-column pages in column order removed the interleaving that section 5.4 reported for TARVA.
 
-Read these numbers with three cautions. Every change was made after reading the systems' mistakes on these same 82 components, so they are tuning numbers and the held-out families are the test. The reference answers are AI-written and no person has signed them off. ANB020-004 supplies 64 of the 82 components.
+Read these numbers with four cautions. Every change was made after reading the systems' mistakes on these same 82 components, so they are tuning numbers and the held-out families are the test. The reference answers are AI-written and no person has signed them off. ANB020-004 supplies 64 of the 82 components. And the agent's whole lead is on that one trial: by trial, status correct is 60 of 64 for the agent against 56 for the LLM on ANB020-004, 5 against a mean of 4.7 of 7 on TARVA, and 9 against a mean of 9.7 of 11 on APRIL.
+
+The conflict check deserves the most doubt. Its instructions name no trial, section, or component, but they were written after reading ANB020-004's missed needs-review cases, four of which are treatment labels governed by a presentation table in a scanned appendix. The instruction to read a presentation table column by column comes from that case. Whether the check helps on a SAP with no such table is not known from these data.
 
 Estimated API spend for this round is about $106, and about $119 since the first live call, using list prices.
 

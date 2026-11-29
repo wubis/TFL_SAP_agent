@@ -52,6 +52,15 @@ def sign_test(gained, lost):
     return min(1.0, 2 * tail)
 
 
+def require_complete(entries, references, where):
+    """A run file must cover exactly the family's reference components, or its totals cannot be compared."""
+    ids = {entry["component"]["component_id"] for entry in entries}
+    if ids != references.keys() or len(ids) != len(entries):
+        missing, extra = sorted(references.keys() - ids), sorted(ids - references.keys())
+        raise ValueError(f"{where}: {len(entries)} entries for {len(references)} reference components "
+                         f"(missing {missing[:3]}, unexpected {extra[:3]}). A run stopped early cannot be scored")
+
+
 def component_scores(entries, references, sap=None):
     """Score each run entry against its reference. Returns {component_id: facts}."""
     scores = {}
@@ -160,7 +169,9 @@ def compare(manifest, runs, pdfs=None):
             references[family_id] = {record["component_id"]: record for record in read_jsonl(path_to_references)}
             if pdfs and family_id in pdfs:
                 saps[family_id] = sap_sources(families[family_id], pdfs[family_id])
-        per_system[label].update(component_scores(load_run(path), references[family_id], saps.get(family_id)))
+        entries = load_run(path)
+        require_complete(entries, references[family_id], str(path))
+        per_system[label].update(component_scores(entries, references[family_id], saps.get(family_id)))
     labels = list(per_system)
     return {"systems": {label: totals(per_system[label]) for label in labels},
             "comparisons": {label: paired(per_system[labels[0]], per_system[label]) for label in labels[1:]},

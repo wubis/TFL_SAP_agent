@@ -180,6 +180,7 @@ select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px s
 .steps .pin { width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--ink-3); margin: 5px auto 0; z-index: 1; }
 .steps li.ok .pin { border-color: var(--supported); background: var(--supported); }
 .steps li.bad .pin { border-color: var(--review); background: var(--review); }
+.steps li.warn .pin { border-color: #c98a00; background: #c98a00; }
 .steps li.tool .pin { border-color: var(--navy); }
 .steps .what { min-width: 0; }
 .steps .what b { font-weight: 600; }

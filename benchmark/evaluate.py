@@ -24,6 +24,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -104,12 +105,16 @@ def setting_mismatches(system, settings, frozen):
         found.append("the run was produced with uncommitted code changes")
     if settings.get("limit") is not None:
         found.append(f"the run was limited to its first {settings['limit']} components")
+    if settings.get("sap_text_cache"):
+        found.append("the run could read SAP page text from TRACEABILITY_SAP_CACHE instead of the PDF")
     return found
 
 
 def held_out_problems(frozen, runs, retrievals, held, inventory=None):
     """Everything wrong with a held-out submission, found without opening any reference file."""
     problems = []
+    if os.environ.get("TRACEABILITY_SAP_CACHE"):
+        problems.append("TRACEABILITY_SAP_CACHE is set. Unset it so quotations are checked against text extracted from the PDF")
     given = {}
     for system, family_id, path in runs:
         entries = load_run(path)

@@ -22,6 +22,7 @@ from pathlib import Path
 import anthropic
 
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, split_checks
+from traceability.sap_text import find_whole, too_short
 
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -70,8 +71,11 @@ def problems(decision, request):
         text = candidates.get(item["passage_id"])
         if text is None:
             found.append(f"passage_id {item['passage_id']!r} is not one of the supplied candidates.")
-        elif not item["quote"].strip() or " ".join(item["quote"].split()) not in text:
-            found.append(f"The quote {item['quote']!r} is not an exact continuous substring of passage {item['passage_id']}.")
+        elif too_short(" ".join(item["quote"].split())):
+            found.append(f"The quote {item['quote']!r} is too short to identify what the SAP says. Quote the whole clause.")
+        elif find_whole(" ".join(item["quote"].split()), text) < 0:
+            found.append(f"The quote {item['quote']!r} is not an exact continuous substring of passage {item['passage_id']}, "
+                         "starting and ending on whole words.")
     if len({(item["passage_id"], " ".join(item["quote"].split())) for item in evidence}) != len(evidence):
         found.append("The same quotation is listed twice.")
     if status in ("supported", "partially_supported") and not evidence:

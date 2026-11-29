@@ -83,6 +83,12 @@ def post(url, body):
         return error.code, json.loads(error.read())
 
 
+def run_url(server, component, family="TEST"):
+    """The address the page itself would use: the session token comes from the overview."""
+    token = get_json(server + "/api/overview")["live"]["token"]
+    return f"{server}/api/run?family={family}&component={component}&token={token}"
+
+
 def events(url):
     body = get(url)[0].decode()
     return [(block.split("\n")[0][7:], json.loads(block.split("\n")[1][6:])) for block in body.strip().split("\n\n")]
@@ -99,7 +105,7 @@ def test_only_development_trials_are_served_and_files_match_by_checksum(bench, s
 
 def test_live_run_streams_steps_then_the_result_can_be_reviewed_and_exported(bench, server):
     component = "TEST-TABLE-1:population"
-    stream = events(f"{server}/api/run?family=TEST&component={component}")
+    stream = events(run_url(server, component))
     kinds = [kind for kind, _ in stream]
     assert kinds[-1] == "done" and set(kinds[:-1]) == {"step"}
     assert [data["type"] for _, data in stream[:-1]] == ["started", "model_call", "answer_accepted", "conflict_check"]
@@ -120,13 +126,86 @@ def test_live_run_streams_steps_then_the_result_can_be_reviewed_and_exported(ben
     assert status == 400 and "Unknown mapping ID" in refused["error"]
 
 
-def test_spending_cap_and_unknown_components_stop_a_live_run_inside_the_stream(bench, server):
-    assert events(f"{server}/api/run?family=TEST&component=nope")[-1] == ("failed", {"error": "Unknown component"})
-    bench.budget.spent = bench.budget.max_usd
-    kind, data = events(f"{server}/api/run?family=TEST&component=TEST-TABLE-1:population")[-1]
-    assert kind == "failed" and "spending cap" in data["error"]
+def test_live_runs_add_up_to_the_cap_and_then_stop(bench, server):
+    component = "TEST-TABLE-1:population"
+    kind, data = events(run_url(server, "nope"))[-1]
+    assert kind == "failed" and data["error"] == "Unknown component"
+    # The stand-in bills $0.0006 a call. One run makes two calls, so it passes this cap and the next run is refused.
+    bench.budget.max_usd = bench.max_usd = 0.001
+    bench.client.turns.extend([[cite("supported", [(1, QUOTE)])], slots()])
+    assert events(run_url(server, component))[-1][0] == "done"
+    assert bench.budget.spent == pytest.approx(0.0012) and len(bench.client.calls) == 2
+    kind, data = events(run_url(server, component))[-1]
+    assert kind == "failed" and "spending cap" in data["error"] and len(bench.client.calls) == 2
     bench.client = None
-    assert "Live runs are off" in events(f"{server}/api/run?family=TEST&component=TEST-TABLE-1:population")[-1][1]["error"]
+    assert "Live runs are off" in events(run_url(server, component))[-1][1]["error"]
+
+
+def test_a_run_that_fails_part_way_still_counts_what_it_spent(bench, server):
+    bench.client.turns.pop()  # no reply is queued for the conflict check, so the second call fails
+    kind, data = events(run_url(server, "TEST-TABLE-1:population"))[-1]
+    assert kind == "failed" and data["live"]["estimated_usd"] == pytest.approx(0.0006)
+    assert not (bench.state / "live-TEST-run.jsonl").exists()
+
+
+def test_only_one_live_run_at_a_time(bench, server):
+    assert bench.running.acquire(blocking=False)
+    try:
+        kind, data = events(run_url(server, "TEST-TABLE-1:population"))[-1]
+        assert kind == "failed" and "Another live run is in progress" in data["error"] and bench.client.calls == []
+    finally:
+        bench.running.release()
+
+
+def test_another_site_cannot_start_a_run_or_read_the_data(bench, server):
+    component = "TEST-TABLE-1:population"
+
+    def status(url, headers=None, body=None):
+        request = urllib.request.Request(url, body, headers or {})
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    assert status(f"{server}/api/run?family=TEST&component={component}") == 403            # no session token
+    assert status(f"{server}/api/run?family=TEST&component={component}&token=guess") == 403
+    assert status(run_url(server, component), {"Origin": "http://evil.example"}) == 403     # a page on another site
+    assert status(server + "/api/overview", {"Host": "evil.example"}) == 403                # a rebound host name
+    assert status(server + "/api/review", {"Origin": "http://evil.example", "Content-Type": "application/json"},
+                  json.dumps({"family": "TEST", "mapping_id": "x", "action": "accept"}).encode()) == 403
+    assert bench.client.calls == [] and bench.budget.spent == 0
+
+
+def test_a_decision_on_a_live_result_is_still_there_after_a_restart(bench, server, tmp_path):
+    component = "TEST-TABLE-1:population"
+    done = events(run_url(server, component))[-1][1]
+    status, _ = post(server + "/api/review", {"family": "TEST", "mapping_id": done["mapping_id"], "action": "accept"})
+    assert status == 200 and done["replaced_decision"] is None
+
+    manifest = {"families": [family(next((tmp_path / "sources").iterdir()))]}
+    again = demo_app.Workbench(manifest, tmp_path / "sources", None, tmp_path / "state", ocr=False)
+    row = next(item for item in again.trial("TEST").detail()["rows"] if item["component"]["component_id"] == component)
+    assert row["systems"]["agent"]["mapping_id"] == done["mapping_id"] and row["review"]["action"] == "accept"
+    assert "accept" in demo_app.matrix_csv(again.trial("TEST").agent_entries(), again.trial("TEST").store.current)
+
+    # A second live result replaces the proposal. The page is told which decision stood on the one it replaced.
+    bench.client.turns.extend([[cite("supported", [(1, QUOTE)])], slots()])
+    assert events(run_url(server, component))[-1][1]["replaced_decision"] == "accept"
+
+
+def test_malformed_review_requests_get_an_answer(bench, server):
+    for body in ({"family": "TEST", "mapping_id": "x", "action": "accept", "note": 5}, {"family": 3}, []):
+        status, refused = post(server + "/api/review", body)
+        assert status == 400 and refused["error"]
+
+
+def test_results_can_be_left_out(bench, tmp_path):
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "development-latest.json").write_text('{"failures": []}')
+    assert bench.overview()["results"] == {"failures": []}
+    bench.show_results = False
+    assert bench.overview()["results"] is None
 
 
 def test_page_image_quote_location_search_and_static_files(bench, server):
@@ -142,7 +221,9 @@ def test_page_image_quote_location_search_and_static_files(bench, server):
     page, headers = get(server + "/")
     assert b"TFL to SAP traceability" in page and headers["Content-Type"].startswith("text/html")
     assert get(server + "/static/app.js")[1]["Content-Type"].startswith("text/javascript")
-    for path in ("/static/../demo_app.py", "/static/missing.js", "/nothing"):
+    # reviewer.html has an allowed suffix and sits one folder up, so only the parent-folder check stops it.
+    assert (demo_app.STATIC.parent / "reviewer.html").is_file()
+    for path in ("/static/../reviewer.html", "/static/%2e%2e/reviewer.html", "/static/../demo_app.py", "/static/missing.js", "/nothing"):
         with pytest.raises(urllib.error.HTTPError) as missing:
             get(server + path)
         assert missing.value.code == 404

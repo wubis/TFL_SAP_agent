@@ -43,8 +43,11 @@ def test_split_checks_removes_the_findings_and_adds_the_status():
 
 
 def test_all_three_systems_carry_the_same_rule_and_ask_for_findings_not_a_status():
-    assert all(RUBRIC in text for text in (AGENT, BASELINE, ASSESSOR))
-    submit = next(tool for tool in TOOLS if tool["name"] == "submit_assessment")["input_schema"]
-    for schema in (submit, ANSWER_FORMAT["schema"]):
+    from traceability.agent import FULL_INSTRUCTIONS, FULL_TOOLS
+    from traceability.claude_assessor import ASSESSMENT_FORMAT as ASSESSOR_FORMAT
+
+    assert all(RUBRIC in text for text in (AGENT, FULL_INSTRUCTIONS, BASELINE, ASSESSOR))
+    submit, full = (next(tool for tool in tools if tool["name"] == "submit_assessment")["input_schema"] for tools in (TOOLS, FULL_TOOLS))
+    for schema in (submit, full, ANSWER_FORMAT["schema"], ASSESSOR_FORMAT["schema"]):
         assert "status" not in schema["properties"] and set(CHECK_FIELDS) <= set(schema["required"])
         assert schema["properties"]["claim_finding"]["enum"] == CLAIM_FINDINGS

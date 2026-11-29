@@ -85,6 +85,7 @@ def run_file(tmp_path, entries):
 def no_outside_calls(monkeypatch):
     """No test may reach a model or any other outside host. Loopback stays open for the local servers under test."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("TRACEABILITY_SAP_CACHE", raising=False)  # a test that wants the cache sets it itself
     connect = socket.socket.connect
 
     def guarded(self, address, *args):

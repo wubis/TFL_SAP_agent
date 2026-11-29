@@ -9,6 +9,7 @@ import re
 import subprocess
 from collections import Counter
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -47,12 +48,26 @@ EXTRACTOR = "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/2"
 OCR_ENVIRONMENT = {**os.environ, "OMP_THREAD_LIMIT": "1"}
 
 
+@lru_cache(maxsize=None)
+def tool_versions():
+    """The Ghostscript and Tesseract versions on this machine. Different versions can extract different text."""
+    found = []
+    for command in (["gs", "--version"], ["tesseract", "--version"]):
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, check=False)
+            found.append(((done.stdout or done.stderr).strip().splitlines() or ["unknown"])[0])
+        except OSError:
+            found.append("not installed")
+    return tuple(found)
+
+
 def extract_pages(sap, pdf, *, ocr=False):
     """Yield (page, pdf_page, text, method) for the selected SAP pages.
 
     Set TRACEABILITY_SAP_CACHE to a directory to reuse extracted page text between runs. The cache key
-    covers the PDF checksum, the page range, the OCR setting, and the extractor version. Leave it unset
-    for the final evaluation, so the text is extracted from the checksum-verified PDF in that run.
+    covers the PDF checksum, the page range, the OCR setting, the extractor version, and the installed
+    Ghostscript and Tesseract versions. A cache file is trusted as written, so every run records
+    whether the cache was on, and the held-out evaluation refuses a run that had it on.
     """
     if hashlib.sha256(pdf.read_bytes()).hexdigest() != sap["source_pdf_sha256"]:
         raise ValueError("SAP PDF checksum does not match the selected family")
@@ -61,7 +76,8 @@ def extract_pages(sap, pdf, *, ocr=False):
     if not folder:
         yield from _extract(pdf, first, last, ocr)
         return
-    key = hashlib.sha256(json.dumps([sap["source_pdf_sha256"], first, last, bool(ocr), EXTRACTOR]).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps([sap["source_pdf_sha256"], first, last, bool(ocr), EXTRACTOR,
+                                     *tool_versions()]).encode()).hexdigest()
     cached = Path(folder) / f"{key}.json"
     if cached.is_file():
         yield from (tuple(page) for page in json.loads(cached.read_text(encoding="utf-8")))

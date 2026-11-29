@@ -221,6 +221,10 @@ function findingRow(name, text, value) {
 
 function conflictRow(check) {
   if (!check) return null;
+  if (check.usable_answer === false) {
+    return h("tr", {}, h("th", {}, "Conflict check"), h("td", {}, "The check returned no usable answer, so this status was not checked for a conflict."),
+      h("td", { class: "state" }, h("span", { class: "dot part" }), "Not checked"));
+  }
   const clashes = (check.slots || []).filter(slot => slot.relation === "different" && slot.quote_verified !== false && slot.label_value_in_label !== false);
   const text = clashes.length
     ? clashes.map(slot => `${slot.slot}: the label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'`).join("; ")
@@ -390,9 +394,9 @@ function stepNode(step, pending) {
       break;
     }
     case "conflict_check": {
-      const clash = step.conflicts.length > 0;
-      cls = clash ? "bad" : "ok";
-      title = h("span", {}, h("b", {}, "Conflict check"), clash ? " found a different rule in the SAP " : " found no conflict ", clash ? badge(step.status) : null);
+      const clash = step.conflicts.length > 0, unusable = step.usable === false;
+      cls = clash ? "bad" : unusable ? "warn" : "ok";
+      title = h("span", {}, h("b", {}, "Conflict check"), clash ? " found a different rule in the SAP " : unusable ? " returned no usable answer, so the status was not checked " : " found no conflict ", clash ? badge(step.status) : null);
       const slots = step.slots || [];
       sub = slots.length ? h("table", { class: "slots" },
         h("tr", {}, h("th", {}, "Value the label states"), h("th", {}, "SAP prescribes"), h("th", {}, "Relation")),
@@ -465,7 +469,7 @@ function runLive() {
   const run = { mode: "live", steps: [], finished: false, id };
   state.run = run;
   renderTrace();
-  const source = new EventSource(`/api/run?family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}`);
+  const source = new EventSource(`/api/run?family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}&token=${encodeURIComponent(state.overview.live.token)}`);
   source.addEventListener("step", event => {
     run.steps.push(JSON.parse(event.data));
     if (state.run === run) renderTrace();
@@ -473,8 +477,10 @@ function runLive() {
   source.addEventListener("done", async event => {
     source.close();
     run.finished = true;
-    state.overview.live = JSON.parse(event.data).live;
+    const done = JSON.parse(event.data);
+    state.overview.live = done.live;
     renderMode();
+    if (done.replaced_decision) toast(`The earlier decision (${done.replaced_decision}) was on the previous proposal. This new proposal is pending.`);
     const stay = state.selected === id, tab = state.tab;
     await loadTrial(state.family, true);
     renderList();
@@ -483,7 +489,9 @@ function runLive() {
   source.addEventListener("failed", event => {
     source.close();
     run.finished = true;
-    toast(JSON.parse(event.data).error);
+    const failed = JSON.parse(event.data);
+    if (failed.live) { state.overview.live = failed.live; renderMode(); }
+    toast(failed.error);
     if (state.run === run) renderTrace();
   });
   source.onerror = () => {

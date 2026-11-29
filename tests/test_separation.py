@@ -7,8 +7,9 @@ FORBIDDEN = ("reference-annotations", "held_out", "calibration-review")
 
 
 def test_agent_package_never_names_benchmark_answer_files():
-    offenders = [(path.name, word) for path in sorted((ROOT / "traceability").glob("*"))
-                 if path.suffix in (".py", ".html") for word in FORBIDDEN if word in path.read_text(encoding="utf-8")]
+    files = [path for path in sorted((ROOT / "traceability").rglob("*")) if path.suffix in (".py", ".html", ".js", ".css")]
+    assert {"agent.py", "demo_app.py", "app.js", "index.html"} <= {path.name for path in files}  # the demo folder is covered
+    offenders = [(path.name, word) for path in files for word in FORBIDDEN if word in path.read_text(encoding="utf-8")]
     assert offenders == []
 
 

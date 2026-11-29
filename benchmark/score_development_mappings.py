@@ -30,13 +30,15 @@ def matched_reference_ids(assessment, reference, sources):
     """Return matched reference passage IDs, links that matched one, and links with no verifiable source.
 
     `sources` maps passage IDs to passage text taken from the SAP. A link earns credit only when its
-    passage is there and the quotation occurs in that text. A link whose passage is unknown, or whose
-    quotation is not in the passage, is counted as unverified and never matched.
+    passage is there and the quotation occurs in that text as whole words. A link whose passage is
+    unknown, or whose quotation is not in the passage or is a single short word, is counted as
+    unverified and never matched.
     """
+    from traceability.sap_text import find_whole, too_short
     matched, hits, unverified = set(), 0, 0
     for link in assessment["evidence"]:
-        text = sources.get(link["passage_id"])
-        if text is None or " ".join(link["quote"].split()) not in text:
+        text, quote = sources.get(link["passage_id"]), " ".join(link["quote"].split())
+        if text is None or too_short(quote) or find_whole(quote, text) < 0:
             unverified += 1
             continue
         found = {passage["passage_id"] for passage in reference["assessment"]["evidence"]

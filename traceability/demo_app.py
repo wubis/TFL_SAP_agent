@@ -6,16 +6,24 @@
 checksum, so their names do not matter. `--runs` is a folder of saved run files named
 `agent-<family>-run.jsonl` and `llm_baseline-<family>-run.jsonl`. Without an API key the page replays
 the saved steps of each run. With ANTHROPIC_API_KEY set, the agent can also be run live on one
-component at a time, under a spending cap for the session.
+component at a time, under a spending cap for the session. One live run happens at a time, and
+every model call is counted against the cap as it returns.
 
-Only development trials are served. The page never reads reference answers: the results view shows
-the numbers a scoring script wrote to results/.
+Only development trials are served. No code here opens a reference annotation file. The Results
+view shows the scored report a script wrote to results/, and that report names the reference status
+of the components the agent gets wrong. Start with --no-results when reviewers must not see it.
+
+The server listens on the loopback address. It refuses a request whose Host or Origin is not its
+own, and a live run needs the session token that only its own page can read, so another web page
+open in the same browser cannot start a run or read the data.
 """
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
+import secrets
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,6 +68,16 @@ class Trial:
             if path is not None and path.is_file():
                 self.runs[system] = {entry["component"]["component_id"]: entry for entry in load_run(path)}
         self.state, self.ocr = state, ocr
+        # Every proposal a decision may refer to: the saved ones and each live result of earlier sessions.
+        self.proposals = list(self.runs.get("agent", {}).values())
+        live = state / f"live-{self.family_id}-run.jsonl"
+        if live.is_file():
+            known = {component["component_id"] for component in self.components}
+            for entry in load_run(live):
+                if entry["component"]["component_id"] in known:
+                    self.proposals.append(entry)
+                    self.runs.setdefault("agent", {})[entry["component"]["component_id"]] = entry
+        self.write_lock = threading.Lock()
         self._index, self._store, self._lock = None, None, threading.Lock()
         self._images, self._characters = {}, {}
 
@@ -75,8 +93,7 @@ class Trial:
         """Review decisions for the agent's proposals in this trial."""
         with self._lock:
             if self._store is None:
-                entries = list(self.runs.get("agent", {}).values())
-                self._store = ReviewStore(self.state / f"{self.family_id}-reviews.jsonl", entries)
+                self._store = ReviewStore(self.state / f"{self.family_id}-reviews.jsonl", self.proposals)
             return self._store
 
     def agent_entries(self):
@@ -174,19 +191,32 @@ class Trial:
         return passages
 
     def replace_agent_entry(self, entry):
-        """Put a live result in place of the saved one and keep it in the session's own run file."""
-        self.runs.setdefault("agent", {})[entry["component"]["component_id"]] = entry
+        """Put a live result in place of the proposal shown before and keep it in the state folder's run file.
+
+        Returns the decision that stood on the replaced proposal, if any. That decision stays in the
+        review file under its own mapping ID. The new proposal starts as pending.
+        """
         store = self.store
-        store.entries[entry["mapping"]["mapping_id"]] = entry
-        store.saps.add((entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]))
-        self.state.mkdir(parents=True, exist_ok=True)
-        with (self.state / f"live-{self.family_id}-run.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        with self.write_lock:
+            before = self.runs.get("agent", {}).get(entry["component"]["component_id"])
+            replaced = store.current.get(before["mapping"]["mapping_id"]) if before else None
+            self.state.mkdir(parents=True, exist_ok=True)
+            with (self.state / f"live-{self.family_id}-run.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            self.proposals.append(entry)
+            self.runs.setdefault("agent", {})[entry["component"]["component_id"]] = entry
+            store.entries[entry["mapping"]["mapping_id"]] = entry
+            store.saps.add((entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]))
+        return replaced["action"] if replaced else None
+
+    def review(self, mapping_id, action, correction, note):
+        with self.write_lock:
+            return self.store.save(mapping_id, action, correction, note)
 
 
 class Workbench:
     def __init__(self, manifest, sources, runs=None, state=None, *, client=None, model=DEFAULT_MODEL, effort="medium",
-                 max_usd=3.0, ocr=True):
+                 max_usd=3.0, ocr=True, prices=None, results=True):
         files = {checksum(path): path for path in sorted(Path(sources).iterdir()) if path.suffix.lower() == ".pdf"}
         self.state = Path(state) if state else Path("runs/demo")
         self.trials = {}
@@ -200,7 +230,10 @@ class Workbench:
         if not self.trials:
             raise ValueError("No development SAP PDF from the source manifest was found in the sources folder")
         self.client, self.model, self.effort = client, model, effort
-        self.budget, self.spend_lock = budget.Budget(model, max_usd), threading.Lock()
+        # Without a client nothing is spent, so a model with no recorded price can still be browsed and replayed.
+        self.budget = budget.Budget(model, max_usd if client is not None else None, prices)
+        self.max_usd, self.running, self.show_results = max_usd, threading.Lock(), results
+        self.token = secrets.token_urlsafe(24)
         self.rules, self.schema = load_conventions(), load_schema()
 
     def trial(self, family_id):
@@ -210,30 +243,42 @@ class Workbench:
 
     def live(self):
         return {"enabled": self.client is not None, "model": self.model, "effort": self.effort,
-                "prices": self.budget.rates, **self.budget.report(), "exhausted": self.budget.exhausted()}
+                "prices": self.budget.rates, **self.budget.report(), "max_usd": self.max_usd,
+                "exhausted": self.budget.exhausted(), "token": self.token}
 
     def overview(self):
-        results = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.is_file() else None
+        results = json.loads(RESULTS.read_text(encoding="utf-8")) if self.show_results and RESULTS.is_file() else None
         return {"trials": [trial.overview() for trial in self.trials.values()], "live": self.live(), "results": results}
 
     def run_live(self, family_id, component_id, on_event):
-        """Trace one component now. Returns the run entry. Raises when live runs are off or the cap is reached."""
+        """Trace one component now. Returns the run entry and the decision on the proposal it replaced, if any.
+
+        Raises when live runs are off, the cap is reached, or another live run is in progress. One run at a
+        time keeps the cap meaningful: it is checked before a run starts, and each model call is counted
+        as it returns, so the session can pass the cap by at most one component's calls.
+        """
         if self.client is None:
             raise ValueError("Live runs are off. Start the demo with ANTHROPIC_API_KEY set")
-        if self.budget.exhausted():
-            raise ValueError("The spending cap for this session has been reached")
         trial = self.trial(family_id)
         component = next((item for item in trial.components if item["component_id"] == component_id), None)
         if component is None:
             raise ValueError("Unknown component")
-        shell = trial.shells[component["shell_id"]]
+        if not self.running.acquire(blocking=False):
+            raise ValueError("Another live run is in progress. Wait for it to finish")
+        try:
+            if self.budget.exhausted():
+                raise ValueError("The spending cap for this session has been reached")
+            return self._run(trial, component, on_event)
+        finally:
+            self.running.release()
+
+    def _run(self, trial, component, on_event):
+        component_id, shell = component["component_id"], trial.shells[component["shell_id"]]
         index, constructed = trial.index, shell["authenticity"] == "constructed"
         context = index.context_for("auto")
         decision, shown, trace = trace_component(
             component, index, constructed, self.rules, self.client, self.model, self.effort, output_type=shell.get("type"),
-            context=context, conflict_check=context == "full", on_event=on_event)
-        with self.spend_lock:
-            self.budget.add(trace["usage"])
+            context=context, conflict_check=context == "full", on_event=on_event, on_usage=self.budget.add)
         retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
                      "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
         run_id = "live-" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]
@@ -244,8 +289,7 @@ class Workbench:
                              "assessment": assessment_for(retrieval, decision, conventions)},
                  "run_settings": {"system": "agent", "model": self.model, "effort": self.effort, "context": context,
                                   "source": "demo live run"}}
-        trial.replace_agent_entry(entry)
-        return entry
+        return entry, trial.replace_agent_entry(entry)
 
 
 def handler_for(bench):
@@ -254,6 +298,17 @@ def handler_for(bench):
 
         def log_message(self, *args):
             pass
+
+        def allowed(self):
+            """Only this server's own page may talk to it: the Host and any Origin must be the loopback address it serves."""
+            port = self.server.server_address[1]
+            hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+            origin = self.headers.get("Origin")
+            if self.headers.get("Host") in hosts and (origin is None or origin in {f"http://{host}" for host in hosts}):
+                return True
+            self.close_connection = True
+            self.send_json({"error": "This demo answers only its own page on the loopback address"}, 403)
+            return False
 
         def send(self, status, body, content_type="application/json", headers=()):
             data = body if isinstance(body, bytes) else body.encode("utf-8")
@@ -279,22 +334,27 @@ def handler_for(bench):
             self.end_headers()
             self.close_connection = True
 
+            gone = threading.Event()
+
             def write(kind, payload):
-                self.wfile.write(f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8"))
-                self.wfile.flush()
+                # A reader that has left must not abort the run: its calls are paid for, so let it finish and be saved.
+                if gone.is_set():
+                    return
+                try:
+                    self.wfile.write(f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                except OSError:
+                    gone.set()
 
             try:
-                entry = bench.run_live(family_id, component_id, lambda event: write("step", event))
-                write("done", {"mapping_id": entry["mapping"]["mapping_id"], "live": bench.live()})
-            except BrokenPipeError:
-                pass
+                entry, replaced = bench.run_live(family_id, component_id, lambda event: write("step", event))
+                write("done", {"mapping_id": entry["mapping"]["mapping_id"], "replaced_decision": replaced, "live": bench.live()})
             except Exception as exc:  # the stream is already open, so the error travels in it
-                try:
-                    write("failed", {"error": str(exc) or type(exc).__name__})
-                except OSError:
-                    pass
+                write("failed", {"error": str(exc) or type(exc).__name__, "live": bench.live()})
 
         def do_GET(self):
+            if not self.allowed():
+                return
             url = urlparse(self.path)
             query = {key: values[0] for key, values in parse_qs(url.query).items()}
             try:
@@ -329,7 +389,11 @@ def handler_for(bench):
                         raise ValueError("No page image is available for this shell")
                     self.send(200, trial.image(page), "image/png", [("Cache-Control", "private, max-age=3600")])
                 elif url.path == "/api/run":
-                    self.stream(query.get("family", ""), query.get("component", ""))
+                    # Starting a run spends money, so it needs the token that only this server's own page can read.
+                    if not hmac.compare_digest(query.get("token", ""), bench.token):
+                        self.send_json({"error": "A live run must be started from the demo page"}, 403)
+                    else:
+                        self.stream(query.get("family", ""), query.get("component", ""))
                 elif url.path in ("/export.csv", "/export.json"):
                     trial = bench.trial(query.get("family", ""))
                     as_csv = url.path.endswith(".csv")
@@ -345,6 +409,8 @@ def handler_for(bench):
                 self.send_json({"error": str(exc) or "Invalid request"}, 400)
 
         def do_POST(self):
+            if not self.allowed():
+                return
             try:
                 # Browsers cannot send JSON cross-origin without a preflight, which this server never grants.
                 if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
@@ -355,10 +421,16 @@ def handler_for(bench):
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict) or self.path != "/api/review":
                     raise ValueError("Unknown request")
-                trial = bench.trial(body.get("family", ""))
-                record = trial.store.save(body.get("mapping_id"), body.get("action"), body.get("correction"), body.get("note"))
+                note = body.get("note")
+                if not all(isinstance(body.get(key), str) for key in ("family", "mapping_id", "action")) \
+                        or not (note is None or isinstance(note, str)):
+                    raise ValueError("family, mapping_id, action, and note must be text")
+                trial = bench.trial(body["family"])
+                record = trial.review(body["mapping_id"], body["action"], body.get("correction"), note)
                 self.send_json({"review": record, "summary": summary(trial.agent_entries(), trial.store.current)})
-            except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            except (ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as exc:
+                # The body may be unread, so this connection cannot carry another request.
+                self.close_connection = True
                 self.send_json({"error": str(exc) or "Invalid request"}, 400)
 
     return Handler
@@ -380,7 +452,13 @@ def main():
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--model", default=os.environ.get("TRACEABILITY_MODEL", DEFAULT_MODEL))
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"))
-    parser.add_argument("--max-usd", type=float, default=3.0, help="Spending cap for live runs in this session")
+    parser.add_argument("--max-usd", type=float, default=3.0,
+                        help="Spending cap for live runs in this session. It is checked before each run, so the "
+                             "session can pass it by one component's calls")
+    parser.add_argument("--usd-per-mtok", type=float, nargs=3, metavar=("INPUT", "OUTPUT", "CACHE_READ"),
+                        help="Prices per million tokens, for a model with no recorded price")
+    parser.add_argument("--no-results", action="store_true",
+                        help="Leave out the Results view, which names the reference status of the agent's misses")
     parser.add_argument("--no-ocr", action="store_true", help="Skip Tesseract for pages with no text layer")
     args = parser.parse_args()
     client = None
@@ -389,7 +467,8 @@ def main():
         client = anthropic.Anthropic()
     try:
         server = make_server(args.sources, args.runs, args.state, port=args.port, client=client, model=args.model,
-                             effort=args.effort, max_usd=args.max_usd, ocr=not args.no_ocr)
+                             effort=args.effort, max_usd=args.max_usd, ocr=not args.no_ocr,
+                             prices=args.usd_per_mtok, results=not args.no_results)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     mode = "live runs on" if client is not None else "replay only (no API key)"
