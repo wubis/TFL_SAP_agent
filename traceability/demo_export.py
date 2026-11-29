@@ -11,8 +11,9 @@ Everything in the folder is published once it is hosted: the full SAP text, ever
 the shell labels, and each system's answers. So the export has two kinds of copy and no way to turn
 one into the other.
 
-A public copy (--access public, the default) holds a trial only when two things are on record for its
-SAP and for every one of its shells. The source manifest gives redistribution terms this script
+A public copy (--access public, the default) always holds the fictional demonstration trial in
+data/demonstration/, which was written for this project and names no real trial. It holds a
+development trial only when two things are on record for its SAP and for every one of its shells. The source manifest gives redistribution terms this script
 recognises as open (a Creative Commons licence, the public domain, or a project-authored document).
 And data/public-hosting-approvals.json names the document, with who approved hosting it and when. No
 option overrides either condition. Today no development document is on that list.
@@ -117,7 +118,13 @@ def documents(trial):
 
 
 def publishable(trial, approved):
-    """A public copy publishes text from the SAP and from every shell, so each needs open terms and a recorded approval."""
+    """A public copy publishes text from the SAP and from every shell, so each needs open terms and a recorded approval.
+
+    The fictional demonstration trial needs no approval entry. It is loaded only from data/demonstration/,
+    its file is checked against the checksum in its record, and its text is reviewed with the repository.
+    """
+    if trial.family.get("partition") == "demonstration":
+        return all(open_terms(record) for record in documents(trial))
     return all(open_terms(record) and record.get("document_id") in approved for record in documents(trial))
 
 
@@ -249,8 +256,9 @@ def write_site(bench, out, kept, left_out, page_images, access="public"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sources", type=Path, required=True, help="Folder holding the SAP PDFs from the source manifest")
-    parser.add_argument("--runs", type=Path, required=True, help="Folder of saved run files to show")
+    parser.add_argument("--sources", type=Path, help="Folder holding the SAP PDFs from the source manifest. "
+                                                      "Without it, only the fictional demonstration trial is exported")
+    parser.add_argument("--runs", type=Path, help="Folder of saved run files to show for the development trials")
     parser.add_argument("--out", type=Path, required=True, help="Folder to write. It must be empty or an earlier export")
     parser.add_argument("--access", choices=ACCESS, default="public",
                         help="public: only trials whose every document has open terms and a recorded hosting approval. "
@@ -264,7 +272,8 @@ def main():
     try:
         manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as state:  # no review decisions or live results are exported
-            bench = Workbench(manifest, args.sources, args.runs, state, ocr=not args.no_ocr, results=not args.no_results)
+            bench = Workbench(manifest, args.sources, args.runs, state, ocr=not args.no_ocr,
+                              results=not args.no_results and args.sources is not None, demonstration=True)
             report = export(bench, args.out, access=args.access, page_images=not args.no_page_images)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")

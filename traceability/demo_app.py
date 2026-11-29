@@ -1,7 +1,10 @@
 """Demo workbench: browse the development trials, watch the agent trace a component, review, and export.
 
     python3 -m traceability.demo_app --sources path/to/sap-pdfs --runs path/to/run-files --state runs/demo
+    python3 -m traceability.demo_app
 
+With no `--sources` the page shows only the fictional demonstration trial in data/demonstration/, which
+needs nothing outside this repository. With `--sources` it shows the development trials as well.
 `--sources` is a folder holding the SAP PDFs named in data/source-manifest.json. Files are matched by
 checksum, so their names do not matter. `--runs` is a folder of saved run files named
 `agent-<family>-run.jsonl`, `llm_baseline-<family>-run.jsonl`, and `llm_two_pass-<family>-run.jsonl`. Without an API key the page replays
@@ -36,7 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from traceability import budget
+from traceability import budget, demo_family
 from traceability.agent import SapIndex, trace_component
 from traceability.claude_assessor import DEFAULT_MODEL
 from traceability.mapping import assessment_for
@@ -63,12 +66,13 @@ def checksum(path):
 class Trial:
     """One development trial: its SAP, its shell components, and the saved runs for it."""
 
-    def __init__(self, family, pdf, runs, state, ocr=True, tags=None):
+    def __init__(self, family, pdf, runs, state, ocr=True, tags=None, components=None):
         self.family, self.pdf, self.tags = family, pdf, dict(tags or {})
         self.family_id, self.sap = family["family_id"], family["sap"]
         self.shells = {shell["document_id"]: shell for shell in family["shells"]}
-        inventory = ROOT / "benchmark" / "development" / self.family_id / "components.jsonl"
-        self.components = list(read_components(inventory))
+        if components is None:
+            components = read_components(ROOT / "benchmark" / "development" / self.family_id / "components.jsonl")
+        self.components = list(components)
         self.runs, inventory_ids = {}, {component["component_id"] for component in self.components}
         for system in SYSTEMS:
             path = runs / f"{system}-{self.family_id}-run.jsonl" if runs else None
@@ -234,8 +238,8 @@ class Trial:
 
 class Workbench:
     def __init__(self, manifest, sources, runs=None, state=None, *, client=None, model=DEFAULT_MODEL, effort="medium",
-                 max_usd=3.0, ocr=True, prices=None, results=True, reviewer=None):
-        files = {checksum(path): path for path in sorted(Path(sources).iterdir()) if path.suffix.lower() == ".pdf"}
+                 max_usd=3.0, ocr=True, prices=None, results=True, reviewer=None, demonstration=False):
+        files = {checksum(path): path for path in sorted(Path(sources).iterdir()) if path.suffix.lower() == ".pdf"} if sources else {}
         self.state = Path(state) if state else Path("runs/demo")
         if reviewer is not None:
             if not REVIEWER_NAME.fullmatch(reviewer):
@@ -253,6 +257,11 @@ class Workbench:
             pdf = files.get(family["sap"].get("source_pdf_sha256"))
             if pdf is not None:
                 self.trials[family["family_id"]] = Trial(family, pdf, Path(runs) if runs else None, self.state, ocr, tags)
+        if demonstration:
+            # The fictional trial ships with the repository: its PDF, its components, and saved runs of each system.
+            family, pdf, components = demo_family.load()
+            own = Path(runs) if runs and (Path(runs) / f"agent-{family['family_id']}-run.jsonl").is_file() else demo_family.FOLDER / "runs"
+            self.trials[family["family_id"]] = Trial(family, pdf, own, self.state, ocr, tags, components)
         if not self.trials:
             raise ValueError("No development SAP PDF from the source manifest was found in the sources folder")
         self.client, self.model, self.effort = client, model, effort
@@ -485,7 +494,8 @@ def make_server(sources, runs=None, state=None, *, host="127.0.0.1", port=8770, 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sources", type=Path, required=True, help="Folder holding the SAP PDFs from the source manifest")
+    parser.add_argument("--sources", type=Path, help="Folder holding the SAP PDFs from the source manifest. "
+                                                      "Without it, only the fictional demonstration trial is shown")
     parser.add_argument("--runs", type=Path, help="Folder of saved run files to browse and replay")
     parser.add_argument("--state", type=Path, default=Path("runs/demo"), help="Folder for review decisions and live results")
     parser.add_argument("--port", type=int, default=8770)
@@ -509,7 +519,8 @@ def main():
     try:
         server = make_server(args.sources, args.runs, args.state, port=args.port, client=client, model=args.model,
                              effort=args.effort, max_usd=args.max_usd, ocr=not args.no_ocr,
-                             prices=args.usd_per_mtok, results=not args.no_results, reviewer=args.reviewer)
+                             prices=args.usd_per_mtok, results=not args.no_results and args.sources is not None,
+                             reviewer=args.reviewer, demonstration=True)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     mode = "live runs on" if client is not None else "replay only (no API key)"

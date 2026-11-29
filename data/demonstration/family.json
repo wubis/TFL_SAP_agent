@@ -1,0 +1,76 @@
+{
+ "family_id": "DEMO-001",
+ "protocol_id": "DEMO-001",
+ "study_name": "Fictional demonstration trial",
+ "arms": [
+  "Drug A 10 mg",
+  "Drug A 20 mg",
+  "Placebo"
+ ],
+ "source_status": "verified_pair",
+ "partition": "demonstration",
+ "sap": {
+  "document_id": "DEMO-001-SAP",
+  "version": "1.0 (fictional)",
+  "date": "2026-11-29",
+  "url": null,
+  "locator": "Pages 1 to 4 of the demonstration file",
+  "pdf_pages": [
+   1,
+   4
+  ],
+  "source_pdf_sha256": "eda472b4ad01ec66d9cc78666f4220a97a20eace952f1ce7f1414ac5dee9643e",
+  "redistribution": "project-authored fictional document, written for this repository"
+ },
+ "shells": [
+  {
+   "document_id": "DEMO-001-TABLE-14.2.1",
+   "type": "table",
+   "label": "Change from baseline in pain score at Week 12",
+   "authenticity": "constructed",
+   "version": "1.0 (fictional)",
+   "date": "2026-11-29",
+   "linked_sap_id": "DEMO-001-SAP",
+   "url": null,
+   "locator": "Page 5 of the demonstration file",
+   "pdf_pages": [
+    5,
+    5
+   ],
+   "redistribution": "project-authored fictional document, written for this repository"
+  },
+  {
+   "document_id": "DEMO-001-FIGURE-14.2.2",
+   "type": "figure",
+   "label": "Time to first rescue medication",
+   "authenticity": "constructed",
+   "version": "1.0 (fictional)",
+   "date": "2026-11-29",
+   "linked_sap_id": "DEMO-001-SAP",
+   "url": null,
+   "locator": "Page 6 of the demonstration file",
+   "pdf_pages": [
+    6,
+    6
+   ],
+   "redistribution": "project-authored fictional document, written for this repository"
+  },
+  {
+   "document_id": "DEMO-001-LISTING-16.2.7",
+   "type": "listing",
+   "label": "Adverse events",
+   "authenticity": "constructed",
+   "version": "1.0 (fictional)",
+   "date": "2026-11-29",
+   "linked_sap_id": "DEMO-001-SAP",
+   "url": null,
+   "locator": "Page 7 of the demonstration file",
+   "pdf_pages": [
+    7,
+    7
+   ],
+   "redistribution": "project-authored fictional document, written for this repository"
+  }
+ ],
+ "notes": "A fictional trial written for this project so the demo can be shown and hosted without a real trial document. The SAP and the three shells are pages of one file, made from source.html. It has no reference annotations and is not part of the benchmark."
+}
