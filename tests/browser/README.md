@@ -35,3 +35,15 @@ node tests/browser/demo_workflow.js http://127.0.0.1:8771 runs/screenshots
 ```
 
 Result on November 29, 2026: every check passed with no page errors, in replay mode and with one live run on the ANB020-004 population label (2 model calls, 11.8 seconds, $0.89 with a cold cache).
+
+## Static export
+
+`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server: the read-only notice, a highlighted quotation, the replay, search in the browser, the comparison, the matrix download, and the Results view. It fails if the page asks for anything other than files.
+
+```sh
+python3 -m traceability.demo_export --sources sources --runs runs/demo-runs --out site --acknowledge-unverified
+python3 -m http.server 8773 --bind 127.0.0.1 --directory site &
+node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
+```
+
+Result on November 29, 2026, on an export of all three development trials (82 components, 70 page images, 6.0 MB): every check passed with no failed request and no page error.

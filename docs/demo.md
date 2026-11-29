@@ -30,6 +30,25 @@ Without `ANTHROPIC_API_KEY` in the environment the page says "Replay only" and e
 
 Take the backup screenshots before presenting: `node tests/browser/demo_workflow.js http://127.0.0.1:8770 runs/screenshots` walks the steps below and saves one image per step.
 
+## Host a read-only copy
+
+`traceability.demo_export` writes the demo as a folder of static files that any static host can serve, Vercel included:
+
+```sh
+python3 -m traceability.demo_export --sources sources --runs runs/demo-runs --out site
+```
+
+The hosted copy shows the saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, the three systems side by side, and the Results view. It cannot run the agent and it saves no review decisions. A static host has no server behind it, and an API key must never sit on a public page. Live runs and review stay in the local demo.
+
+The folder contains SAP text and page images, so the export follows the `redistribution` field of the source manifest. A trial whose SAP is recorded as unverified is left out. Today that leaves TARVA, whose SAP is a CC BY 4.0 article. Pass `--acknowledge-unverified` to include ANB020-004 and APRIL only after the team has checked their terms or has restricted access to the hosted copy, for example with Vercel Authentication under the project's Deployment Protection settings. `--no-page-images` leaves out the page images and `--no-results` leaves out the Results view. The export also writes `robots.txt` and a `vercel.json` that asks search engines not to index the pages.
+
+To check an export before publishing it, serve the folder locally and run the browser check:
+
+```sh
+python3 -m http.server 8773 --bind 127.0.0.1 --directory site &
+node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
+```
+
 ## Steps to show
 
 1. The shell and its components. Pick "Table: FEV1 summary by visit" in the Shell menu. The left pane lists every component the parser found, each with the agent's proposed status. Open the Shell tab on the right to show the original page.

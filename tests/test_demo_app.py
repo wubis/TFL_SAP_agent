@@ -269,3 +269,51 @@ def test_a_sources_folder_without_a_manifest_pdf_is_refused(tmp_path):
                               "sap": {"source_pdf_sha256": "0" * 64}, "shells": []}]}
     with pytest.raises(ValueError, match="No development SAP PDF"):
         demo_app.Workbench(manifest, tmp_path)
+
+
+def test_static_export_is_read_only_and_leaves_out_unverified_sources_unless_acknowledged(bench, server, tmp_path):
+    from traceability import demo_export
+
+    component = "TEST-TABLE-1:population"
+    done = events(run_url(server, component))[-1][1]
+    post(server + "/api/review", {"family": "TEST", "mapping_id": done["mapping_id"], "action": "accept", "note": "private note"})
+    out = tmp_path / "site"
+
+    # The fixture's manifest records no redistribution terms, which counts as unverified.
+    with pytest.raises(ValueError, match="unverified for redistribution"):
+        demo_export.export(bench, out)
+    assert not out.exists()
+
+    report = demo_export.export(bench, out, acknowledge_unverified=True)
+    assert (report["trials"], report["components"], report["page_images"], report["left_out_as_unverified"]) == (1, 2, 1, [])
+    page = (out / "index.html").read_text()
+    assert "TRACEABILITY_STATIC = true" in page and "/static/" not in page and "noindex" in page
+    overview = json.loads((out / "data/overview.json").read_text())
+    assert overview["live"] == {**overview["live"], "enabled": False, "static": True} and "token" not in overview["live"]
+    assert [trial["family_id"] for trial in overview["trials"]] == ["TEST"]  # the held-out family is never exported
+    detail = json.loads((out / "data/TEST/trial.json").read_text())
+    row = next(item for item in detail["rows"] if item["component"]["component_id"] == component)
+    assert row["systems"]["agent"]["assessment"]["status"] == "supported" and row["review"] is None and detail["summary"] is None
+    located = json.loads((out / "data/TEST/locate.json").read_text())
+    assert len(located[f"1|{QUOTE}"]) == 2
+    matrix = (out / "data/TEST/matrix.csv").read_text()
+    assert QUOTE in matrix and "private note" not in matrix and ",accept," not in matrix  # decisions stay on the reviewer's machine
+    assert (out / "pages/TEST/sap-1.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert json.loads((out / "data/TEST/passages.json").read_text())[0]["page"] == 1
+    assert json.loads((out / "data/TEST/keyword.json").read_text())[component]
+    everything = "".join(path.read_text(errors="ignore") for path in out.rglob("*") if path.suffix in (".json", ".html", ".js", ".csv"))
+    assert bench.token not in everything and "HIDDEN" not in everything and "reference-annotations" not in everything
+
+    # An earlier export is replaced. Any other non-empty folder is refused.
+    assert demo_export.export(bench, out, acknowledge_unverified=True, page_images=False)["page_images"] == 0
+    assert not (out / "pages").exists() and json.loads((out / "data/TEST/trial.json").read_text())["page_images"] is False
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "notes.txt").write_text("keep me")
+    with pytest.raises(ValueError, match="not empty"):
+        demo_export.export(bench, other, acknowledge_unverified=True)
+    assert (other / "notes.txt").read_text() == "keep me"
+
+    # A SAP with recorded terms is exported without the acknowledgement.
+    bench.trial("TEST").sap["redistribution"] = "CC BY 4.0"
+    assert demo_export.export(bench, tmp_path / "open")["trials"] == 1

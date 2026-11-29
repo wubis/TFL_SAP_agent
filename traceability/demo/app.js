@@ -72,7 +72,62 @@ function toast(message) {
   toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
 }
 
+// A hosted copy is a folder of files written by traceability/demo_export.py. It has no server behind it,
+// so every request below is answered from those files, and nothing can be run or saved.
+const STATIC = window.TRACEABILITY_STATIC === true;
+const safe = name => name.replace(/[^A-Za-z0-9._-]/g, "_");
+const files = {};
+function file(path) {
+  if (!files[path]) {
+    files[path] = fetch(path).then(response => {
+      if (!response.ok) throw new Error("This part of the hosted copy is missing.");
+      return response.json();
+    });
+  }
+  return files[path];
+}
+const SEARCH_STOP = new Set("a an and as at be by for from in is of on or that the to using was will with".split(" "));
+const terms = text => (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter(term => !SEARCH_STOP.has(term));
+function searchPassages(passages, query, limit = 8) {
+  // Keyword ranking in the browser: rarer words count more, repeats count less.
+  const wanted = [...new Set(terms(query))];
+  if (!wanted.length) return [];
+  const counted = passages.map(passage => {
+    const counts = new Map();
+    for (const term of terms(passage.text)) counts.set(term, (counts.get(term) || 0) + 1);
+    return counts;
+  });
+  const weight = new Map(wanted.map(term => {
+    const containing = counted.filter(counts => counts.has(term)).length;
+    return [term, Math.log(1 + (passages.length - containing + 0.5) / (containing + 0.5))];
+  }));
+  return passages.map((passage, index) => {
+    let score = 0;
+    for (const term of wanted) { const count = counted[index].get(term) || 0; score += weight.get(term) * count / (count + 1.2); }
+    return { ...passage, score };
+  }).filter(passage => passage.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+}
+async function staticApi(url) {
+  const parsed = new URL(url, "http://hosted.invalid"), query = parsed.searchParams;
+  const folder = "data/" + safe(query.get("family") || "");
+  switch (parsed.pathname) {
+    case "/api/overview": return file("data/overview.json");
+    case "/api/trial": return file(folder + "/trial.json");
+    case "/api/keyword": return { passages: (await file(folder + "/keyword.json"))[query.get("component")] || [] };
+    case "/api/locate": return { boxes: (await file(folder + "/locate.json"))[query.get("page") + "|" + query.get("quote")] || [] };
+    case "/api/search": return { passages: searchPassages(await file(folder + "/passages.json"), query.get("q") || "") };
+    default: throw new Error("This hosted copy is read-only. Review and live runs work in the local demo.");
+  }
+}
+const sapImage = (family, page) => STATIC ? "pages/" + safe(family) + "/sap-" + page + ".png"
+  : "/sap-page.png?family=" + encodeURIComponent(family) + "&page=" + page;
+const shellImage = (family, shell) => STATIC ? "pages/" + safe(family) + "/shell-" + safe(shell) + ".png"
+  : "/shell-page.png?family=" + encodeURIComponent(family) + "&shell=" + encodeURIComponent(shell);
+const exportLink = (family, kind) => STATIC ? "data/" + safe(family) + "/matrix." + kind
+  : "/export." + kind + "?family=" + encodeURIComponent(family);
+
 async function api(url, body) {
+  if (STATIC) return staticApi(url);
   const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
   const response = await fetch(url, options);
   const data = await response.json();
@@ -120,6 +175,7 @@ async function start() {
     pick.append(h("option", { value: trial.family_id }, `${trial.name} · ${trial.components} components`));
   }
   pick.addEventListener("change", () => loadTrial(pick.value));
+  if (STATIC) $("#filter-decision").hidden = true;  // a hosted copy holds no review decisions
   renderMode();
   renderResults();
   renderMethod();
@@ -131,8 +187,9 @@ function renderMode() {
   node.className = "mode" + (live.enabled ? " live" : "");
   node.textContent = live.enabled
     ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of $${live.max_usd.toFixed(2)}`
-    : "Replay only";
-  node.title = live.enabled ? "The agent can be run on a component from the Trace tab." : "No API key was set, so saved runs are replayed.";
+    : STATIC ? "Hosted copy · read-only" : "Replay only";
+  node.title = live.enabled ? "The agent can be run on a component from the Trace tab."
+    : STATIC ? "Saved runs are shown. Review and live runs work in the local demo." : "No API key was set, so saved runs are replayed.";
 }
 
 async function loadTrial(family, keep) {
@@ -144,8 +201,11 @@ async function loadTrial(family, keep) {
   if (!keep || !shells.includes(state.shell)) state.shell = shells[0];
   $("#page-count").textContent = state.trial.sap_pages.length;
   $("#page-number").max = state.trial.sap_pages.length;
-  $("#export-csv").href = `/export.csv?family=${encodeURIComponent(family)}`;
-  $("#export-json").href = `/export.json?family=${encodeURIComponent(family)}`;
+  $("#export-csv").href = exportLink(family, "csv");
+  $("#export-json").href = exportLink(family, "json");
+  const images = state.trial.page_images !== false;
+  $("#page-image").hidden = !images;
+  $("#page-note").dataset.none = images ? "" : "Page images are not part of this hosted copy. Open the Passages tab for the SAP text.";
   renderShells();
   renderList();
   if (!keep || !current()) {
@@ -189,7 +249,7 @@ function renderList() {
   const summary = state.trial.summary;
   $("#progress").textContent = summary
     ? `${summary.accept} accepted · ${summary.correct} corrected · ${summary.reject} rejected · ${summary.pending} pending`
-    : "No agent run is loaded for this trial.";
+    : STATIC ? `${rows().length} components · proposals shown as the agent made them` : "No agent run is loaded for this trial.";
 }
 
 function select(id) {
@@ -306,6 +366,12 @@ function renderFinding() {
       h("ul", { class: "questions" }, assessment.convention_ids.map(id => h("li", {}, h("code", {}, id), rules.get(id) ? ` ${rules.get(id)}` : "")))));
   }
   parts.push(h("div", { class: "section" }, h("h3", {}, "SAP evidence"), evidenceList(assessment, row, false)));
+  if (STATIC) {
+    parts.push(h("div", { class: "review" }, h("h3", { class: "kind" }, "Reviewer decision"),
+      h("p", { class: "none-note" }, "This hosted copy is read-only. Accept, correct, and reject work in the local demo, which saves each decision to a file.")));
+    box.replaceChildren(...parts);
+    return;
+  }
   const note = h("textarea", { id: "note", placeholder: "Reviewer note (optional)", rows: 1 }, row.review && row.review.note || "");
   parts.push(h("div", { class: "review" },
     h("h3", { class: "kind" }, "Reviewer decision"), note,
@@ -359,7 +425,7 @@ function renderCorrection(row, box) {
 
 async function decide(action) {
   const row = current();
-  if (!row || !row.systems.agent) return;
+  if (STATIC || !row || !row.systems.agent) return;
   const body = { family: state.family, mapping_id: row.systems.agent.mapping_id, action, note: ($("#note") || {}).value || "" };
   if (action === "correct") {
     const draft = state.correcting;
@@ -584,9 +650,11 @@ function showPage(page, quote) {
   state.quote = quote;
   $("#page-number").value = state.page;
   const info = state.trial.sap_pages[state.page - 1];
-  $("#page-note").textContent = info && info.method === "ocr" ? "Scanned page. Text was recognized." : "";
+  const pageNote = $("#page-note");
+  pageNote.textContent = pageNote.dataset.none || (info && info.method === "ocr" ? "Scanned page. Text was recognized." : "");
   const image = $("#page-image");
-  const url = `/sap-page.png?family=${encodeURIComponent(state.family)}&page=${state.page}`;
+  if (image.hidden) { drawMarks([]); return; }
+  const url = sapImage(state.family, state.page);
   if (image.getAttribute("src") !== url) { drawMarks([]); image.src = url; }
   if (quote) locate(state.page, quote); else drawMarks([]);
   $$(".evidence li").forEach(node => node.classList.remove("on"));
@@ -662,7 +730,7 @@ function renderShellImage() {
   image.parentElement.parentElement.hidden = !has;
   note.hidden = has;
   if (has) {
-    const url = `/shell-page.png?family=${encodeURIComponent(state.family)}&shell=${encodeURIComponent(row.component.shell_id)}`;
+    const url = shellImage(state.family, row.component.shell_id);
     if (image.getAttribute("src") !== url) image.src = url;
   }
 }

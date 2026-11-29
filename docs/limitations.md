@@ -81,6 +81,7 @@ Last updated November 29, 2026.
 - A live result replaces the proposal shown for that component and starts as pending. A decision made on the replaced proposal stays in the review file under its own mapping ID and no longer shows.
 - Quote highlights on a page image come from character positions in the PDF text layer, or from Tesseract word boxes on scanned pages. A quotation that spans a page break is highlighted only on its first page.
 - It is a single-user local page, like the reviewer interface, and shares its review store format.
+- `traceability.demo_export` writes a read-only copy for a static host. It has no live runs and no review. Its search ranks passages in the browser with a simpler keyword score than the server's BM25, so the order of results can differ from the local demo. It includes SAP text and page images, and by default it exports only trials whose SAP the manifest records as redistributable.
 
 ## Environment
 
