@@ -287,14 +287,16 @@ def slots(*items, question=""):
 def test_conflict_check_turns_a_supported_answer_into_needs_review_and_cites_the_other_side():
     events = []
     client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                        slots(("visit", "Week 12", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24"),
-                              ("statistic", "LS mean (SE)", "LS mean (SE)", "same", METHOD[1], ""),
-                              question="Does this row report Week 12 or Week 24?"))
+                        slots(("statistic", "LS mean (SE)", "means and standard deviations", "different", OTHER_VISIT[1],
+                               "summarized with means and standard deviations"),
+                              ("time origin", "Change from baseline", "Change from baseline", "same", METHOD[1], ""),
+                              question="Does this row report LS means or raw means?"))
     result = run(client, context="full", conflict_check=True, on_event=events.append)
     assessment = result["mapping"]["assessment"]
-    assert assessment["status"] == "needs_review" and assessment["open_questions"] == ["Does this row report Week 12 or Week 24?"]
+    assert assessment["status"] == "needs_review" and assessment["open_questions"] == ["Does this row report LS means or raw means?"]
     assert [item["page"] for item in assessment["evidence"]] == [METHOD[1], OTHER_VISIT[1]]
-    assert "Conflict check: visit: the label states 'Week 12', SAP page 11 prescribes 'Week 24'." in assessment["rationale"]
+    assert ("Conflict check: statistic: the label states 'LS mean (SE)', SAP page 11 prescribes "
+            "'means and standard deviations'.") in assessment["rationale"]
     check = result["agent"]["conflict_check"]
     assert (check["status_before"], check["conflicts"], len(check["slots"])) == ("supported", 1, 2)
     assert result["agent"]["model_calls"] == 2 and result["agent"]["usage"]["input_tokens"] == 200
@@ -307,11 +309,21 @@ def test_conflict_check_turns_a_supported_answer_into_needs_review_and_cites_the
 
 def test_conflict_with_an_unverifiable_quote_is_dropped_and_the_answer_stands():
     client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                        slots(("visit", "Week 12", "Week 36", "different", METHOD[1], "A rule the SAP does not contain.")))
+                        slots(("statistic", "LS mean (SE)", "medians", "different", METHOD[1], "A rule the SAP does not contain.")))
     result = run(client, context="full", conflict_check=True)
     assert result["mapping"]["assessment"]["status"] == "supported"
     check = result["agent"]["conflict_check"]
     assert check["conflicts"] == 0 and check["slots"][0]["quote_verified"] is False
+
+
+def test_conflict_about_a_value_the_label_does_not_state_is_dropped():
+    # The visit comes from the row's context, not from its label, so it is another component's claim.
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
+                        slots(("visit", "Week 12", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24")))
+    result = run(client, context="full", conflict_check=True)
+    assert result["mapping"]["assessment"]["status"] == "supported"
+    slot = result["agent"]["conflict_check"]["slots"][0]
+    assert slot["label_value_in_label"] is False and slot["quote_verified"] is True
 
 
 def test_conflict_check_runs_only_on_answers_that_found_support_and_only_in_full_context():

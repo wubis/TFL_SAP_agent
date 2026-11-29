@@ -42,7 +42,7 @@ def tokens(text):
 
 
 # Bump when extraction changes, so cached page text from an older extractor is never reused.
-EXTRACTOR = "ghostscript-txtwrite+tesseract-psm3-200dpi/1"
+EXTRACTOR = "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/2"
 # One thread per Tesseract process. Its default threading stalls for minutes when several run at once.
 OCR_ENVIRONMENT = {**os.environ, "OMP_THREAD_LIMIT": "1"}
 
@@ -74,6 +74,77 @@ def extract_pages(sap, pdf, *, ocr=False):
     yield from pages
 
 
+def find_gutter(lines):
+    """The two blank character columns between two text columns, as (start, end), or None for a one-column page.
+
+    Ghostscript lays a page out with spaces, so two text columns sit side by side on each line with
+    blanks between them. The gutter is the pair of adjacent character columns, near the middle of the
+    page, that the most lines leave blank. It counts only when almost every line leaves it blank, both
+    sides hold many lines, and the left side is running text that fills at least half its width on a
+    typical line. The last condition keeps a table of short labels and values from being read as two
+    columns.
+    """
+    filled = [line for line in lines if line.strip()]
+    if len(filled) < 12:
+        return None
+    width = max(len(line) for line in filled)
+
+    def clear(line, column):
+        return line[column:column + 2].strip() == ""
+
+    counts = {column: sum(clear(line, column) for line in filled) for column in range(int(width * 0.3), int(width * 0.7))}
+    if not counts:
+        return None
+    most = max(counts.values())
+    if most < len(filled) - max(1, len(filled) // 8):  # a heading or a table may cross the gutter
+        return None
+    best = [column for column, count in counts.items() if count == most]
+    start = best[len(best) // 2]
+    end = start + 2
+    columns = [line for line in filled if clear(line, start)]
+    left = [line for line in columns if line[:start].strip()]
+    right = [line for line in columns if line[end:].strip()]
+    both = [line for line in left if line[end:].strip()]
+    if min(len(left), len(right)) < 8 or len(both) < 6 or 2 * min(len(left), len(right)) < max(len(left), len(right)):
+        return None  # two columns of prose have a similar number of lines on each side
+    margin = min(len(line) - len(line.lstrip()) for line in left)
+    lengths = sorted(len(line[:start].strip()) for line in left)
+    if lengths[len(lengths) // 2] < 0.5 * (start - margin):
+        return None
+    return start, end
+
+
+def reorder_columns(text):
+    """Return page text with a two-column layout read down the left column and then the right.
+
+    Only the order of lines changes. Words and the spacing inside each column stay exactly as
+    Ghostscript produced them, so a quotation taken from one column is unaffected. A line that crosses
+    the gutter, such as a running header or a full-width heading, stays in place and ends the block of
+    columns above it.
+    """
+    lines = [line.rstrip("\r") for line in text.split("\n")]
+    gutter = find_gutter(lines)
+    if gutter is None:
+        return text
+    start, end = gutter
+    out, left, right = [], [], []
+
+    def flush():
+        out.extend([*left, *right])
+        left.clear()
+        right.clear()
+
+    for line in lines:
+        if line[start:end].strip():
+            flush()
+            out.append(line)
+            continue
+        left.append(line[:start].rstrip())
+        right.append(line[end:].rstrip() if len(line) > end else "")
+    flush()
+    return "\n".join(out)
+
+
 def _extract(pdf, first, last, ocr):
     for pdf_page in range(first, last + 1):
         command = ["gs", "-q", "-dBATCH", "-dNOPAUSE"]
@@ -85,6 +156,8 @@ def _extract(pdf, first, last, ocr):
             text = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "3"], input=raster,
                                            env=OCR_ENVIRONMENT).decode("utf-8")
             method = "ocr"
+        if method == "pdf_text":
+            text = reorder_columns(text)
         yield pdf_page - first + 1, pdf_page, text, method
 
 

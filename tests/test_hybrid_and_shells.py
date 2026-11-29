@@ -149,3 +149,41 @@ def test_page_text_cache_is_keyed_by_checksum_range_ocr_and_extractor(tmp_path, 
     pdf.write_bytes(b"changed")
     with pytest.raises(ValueError, match="checksum"):
         list(retrieval.extract_pages(sap, pdf, ocr=True))
+
+
+def two_column_page(rows=20):
+    left = [f"Left column sentence number {index:02d} runs to the gutter here." for index in range(rows)]
+    right = [f"Right column sentence number {index:02d} sits beside it." for index in range(rows)]
+    return left, right, "\n".join(f"   {a:<52}    {b}" for a, b in zip(left, right))
+
+
+def test_two_column_page_is_read_down_the_left_column_then_the_right():
+    from traceability.retrieval import reorder_columns
+    left, right, page = two_column_page()
+    ordered = [line.strip() for line in reorder_columns(page).split("\n")]
+    assert ordered == [*left, *right]
+    assert sorted(reorder_columns(page).split()) == sorted(page.split())  # only the order changes
+
+
+def test_a_full_width_line_stays_in_place_and_separates_blocks_of_columns():
+    from traceability.retrieval import reorder_columns
+    left, right, page = two_column_page()
+    lines = page.split("\n")
+    heading = "A HEADING THAT RUNS ACROSS THE WHOLE WIDTH OF THE PAGE, OVER BOTH COLUMNS OF TEXT BELOW"
+    ordered = [line.strip() for line in reorder_columns("\n".join([*lines[:10], heading, *lines[10:]])).split("\n")]
+    assert ordered == [*left[:10], *right[:10], heading, *left[10:], *right[10:]]
+
+
+def test_one_column_pages_and_label_value_tables_are_left_alone():
+    from traceability.retrieval import find_gutter, reorder_columns
+    prose = "\n".join(f"   One column of running text, sentence number {index:02d}, goes right across the page width."
+                      for index in range(30))
+    assert reorder_columns(prose) == prose
+    table = "\n".join(f"   {label:<50}    Value for row {index:02d} is described at length here."
+                      for index, label in enumerate(["Mean", "SD", "Median", "Min", "Max"] * 5))
+    assert find_gutter(table.split("\n")) is None and reorder_columns(table) == table
+    _, _, columns = two_column_page()
+    margin_stamp = columns + "\n" + "\n".join(f"   Long single column line number {index:02d} with no second column at all on it."
+                                              for index in range(60))
+    assert reorder_columns(margin_stamp) == margin_stamp  # a few two-part lines do not make a two-column page
+    assert reorder_columns("short page") == "short page"
