@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from benchmark.compare_runs import STATUSES, component_scores, require_complete, wilson  # noqa: E402
+from benchmark.compare_runs import STATUSES, component_scores, paired_repeats, require_complete  # noqa: E402
 from benchmark.score_development_mappings import same_extractor, sap_sources  # noqa: E402
 from benchmark.score_development_retrieval import coverage  # noqa: E402
 from traceability.retrieval import read_components, retrieve_components, trial_name  # noqa: E402
@@ -55,7 +55,10 @@ def totals(scores, keep=lambda facts: True):
             "anchors": sum(facts["anchors"] for facts in chosen), "anchors_found": sum(facts["anchors_found"] for facts in chosen),
             "with_evidence": sum(facts["has_reference_evidence"] for facts in chosen),
             "complete": sum(facts["complete"] for facts in chosen), "citations": sum(facts["citations"] for facts in chosen),
-            "unverified": sum(facts["unverified"] for facts in chosen)}
+            "unverified": sum(facts["unverified"] for facts in chosen),
+            "anchors_quoted": sum(facts["anchors_quoted"] for facts in chosen),
+            "complete_quoted": sum(facts["complete_quoted"] for facts in chosen),
+            "citations_quoting": sum(facts["citations_quoting"] for facts in chosen)}
 
 
 def summarize(repeats, keep=lambda facts: True):
@@ -67,7 +70,12 @@ def summarize(repeats, keep=lambda facts: True):
             "anchors": cell([row["anchors_found"] for row in rows], first["anchors"]),
             "complete": cell([row["complete"] for row in rows], first["with_evidence"]),
             "unverified": {"mean": round(sum(row["unverified"] for row in rows) / len(rows), 1), "runs": [row["unverified"] for row in rows]},
-            "citations": cell([row["citations"] for row in rows], None)}
+            "citations": cell([row["citations"] for row in rows], None),
+            # Evidence at the quotation level, and the quotations no reference passage accounts for.
+            "quoted": cell([row["anchors_quoted"] for row in rows], first["anchors"]),
+            "complete_quoted": cell([row["complete_quoted"] for row in rows], first["with_evidence"]),
+            "verified": {"runs": [f"{row['citations'] - row['unverified']}/{row['citations']}" for row in rows]},
+            "unaccounted": cell([row["citations"] - row["unverified"] - row["citations_quoting"] for row in rows], None)}
 
 
 def build(spec, runs_root, manifest, pdfs):
@@ -98,17 +106,21 @@ def build(spec, runs_root, manifest, pdfs):
                  "complete": cell([keyword["complete"]], keyword["with_evidence"]), "unverified": None}]
     for key, system in spec["systems"].items():
         summary = summarize(repeats[key])
-        low, high = wilson(round(sum(summary["status"]["runs"]) / len(summary["status"]["runs"])), summary["components"])
         headline.append({"key": key, "label": system["label"], "runs": len(system["runs"]), **summary,
-                         "status_interval_95": [round(low, 3), round(high, 3)]})
+                         "status_range": [min(summary["status"]["runs"]), max(summary["status"]["runs"])]})
 
     any_scores = next(iter(repeats.values()))[0]
+    family_of = {record_id: family_id for family_id, records in references.items() for record_id in records}
+    # Each system against every system listed before it: run against run, by majority answer, and by trial.
+    keys = list(spec["systems"])
+    comparisons = [{"first": spec["systems"][later]["label"], "second": spec["systems"][earlier]["label"],
+                    **paired_repeats(repeats[later], repeats[earlier], family_of)}
+                   for position, later in enumerate(keys) for earlier in keys[:position]]
     counts = Counter(facts["reference_status"] for facts in any_scores.values())
     by_status = {"statuses": [{"key": status, "components": counts[status]} for status in STATUSES if counts[status]],
                  "systems": [{"label": spec["systems"][key]["label"],
                               "cells": {status: summarize(repeats[key], lambda facts, status=status: facts["reference_status"] == status)["status"]
                                         for status in STATUSES if counts[status]}} for key in spec["systems"]]}
-    family_of = {record_id: family_id for family_id, records in references.items() for record_id in records}
 
     def trial_cells(key):
         cells = {}
@@ -158,7 +170,9 @@ def build(spec, runs_root, manifest, pdfs):
     failures.sort(key=lambda item: (STATUSES.index(item["reference_status"]), item["component_id"]))
 
     return {"generated_on": spec["generated_on"], "summary": spec["summary"], "components": len(any_scores), "trials": len(families),
-            "headline": headline, "by_reference_status": by_status, "by_trial": by_trial, "by_output_type": by_type,
+            "headline": headline, "comparisons": comparisons,
+            "trial_labels": {family_id: trial_name(family) for family_id, family in families.items()},
+            "by_reference_status": by_status, "by_trial": by_trial, "by_output_type": by_type,
             "ablations": ablations,
             "history": spec.get("history", []), "failures": failures, "notes": spec["notes"],
             "settings": spec.get("settings", {})}
@@ -183,7 +197,39 @@ def markdown(results):
         unverified = "none cited" if system["unverified"] is None else f"{system['unverified']['mean']} (runs: {', '.join(map(str, system['unverified']['runs']))})"
         lines.append(f"| {system['label']} | {system['runs']} | {show(system['status'])} | {show(system['anchors'])} | "
                      f"{show(system['complete'])} | {unverified} |")
-    lines += ["", results["notes"]["headline"], "", "## Status correct, by reference answer", "",
+    lines += ["", results["notes"]["headline"], "", "## How far the comparison can be trusted", "",
+              "| Comparison | Statuses correct, range over runs | Difference, each run against each run | "
+              "Components only the first gets right | Components only the second gets right | Sign test p | Mean difference by trial |",
+              "| --- | --- | --- | ---: | ---: | ---: | --- |"]
+    ranges = {system["label"]: system.get("status_range") for system in results["headline"]}
+    for item in results["comparisons"]:
+        first, second = ranges[item["first"]], ranges[item["second"]]
+        trials = ", ".join(f"{results['trial_labels'][family_id]} {value:+.1f}" for family_id, value in item["by_trial"].items())
+        lines.append(f"| {item['first']} against {item['second']} | {first[0]} to {first[1]} against {second[0]} to {second[1]} | "
+                     f"{item['difference_min']:+d} to {item['difference_max']:+d}, mean {item['difference_mean']:+.1f}, "
+                     f"first ahead in {item['run_pairs_where_first_leads']} of {item['run_pairs']} pairs | "
+                     f"{len(item['only_first_right'])} | {len(item['only_second_right'])} | {item['sign_test_p']:.2f} | {trials} |")
+    lines += ["", "A component counts for a system when most of its runs get the status right. The sign test is on the "
+                  "components only one system gets right. No confidence interval is given. Repeated runs of one component are "
+                  "not independent, and components of one trial share a SAP and its shells, so an interval that treats "
+                  f"{results['components']} components as independent draws would be too narrow. With {results['trials']} "
+                  "trials a bootstrap over trials has too few units to mean anything. It becomes the right tool when more "
+                  "independent trials are scored.", "", results["notes"].get("uncertainty", ""),
+              "", "## Evidence, three measures kept apart", "",
+              "| System | Reference passages found (passage level) | Reference passages a quotation overlaps (quotation level) | "
+              "Components with all required evidence, quotation level | Quotations verified on the cited page | "
+              "Verified quotations that overlap no reference passage |", "| --- | --- | --- | --- | --- | --- |"]
+    for system in results["headline"]:
+        if system.get("quoted"):
+            lines.append(f"| {system['label']} | {show(system['anchors'])} | {show(system['quoted'])} | {show(system['complete_quoted'])} | "
+                         f"{', '.join(system['verified']['runs'])} | {show(system['unaccounted'])} |")
+    lines += ["", "The passage level asks whether the passage a link cites, on the reference page, contains the reference "
+                  "anchor. It credits a quotation that sits in that passage without touching the anchor. The quotation level "
+                  "counts a link only when its quotation overlaps the anchor. Verification checks that a quotation is whole "
+                  "words of the page it cites. None of the three says whether the quoted words carry the claim. A verified "
+                  "quotation that overlaps no reference passage may be a valid alternative or may be irrelevant, and only a "
+                  "person can say which. `benchmark/adjudication.py` lists those links for that check.",
+              "", results["notes"].get("evidence", ""), "", "## Status correct, by reference answer", "",
               "| Reference answer | Components | " + " | ".join(system["label"] for system in results["by_reference_status"]["systems"]) + " |",
               "| --- | ---: | " + " | ".join("---" for _ in results["by_reference_status"]["systems"]) + " |"]
     for status in results["by_reference_status"]["statuses"]:

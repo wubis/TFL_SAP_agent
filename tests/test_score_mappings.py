@@ -128,3 +128,21 @@ def test_review_decisions_change_what_is_scored(entries):
                entries[0]["mapping"]["mapping_id"]: {"action": "reject"}}
     result = scorer.report("all", scorer.score(entries, references(), {}, reviews)["all"])
     assert (result["status_correct"], result["proposed_links"], result["complete_components"]) == (1, 1, 1)
+
+
+def test_a_quotation_beside_the_anchor_is_credited_at_the_passage_level_only():
+    """The passage holds the reference anchor. A quotation elsewhere in it has found the passage and not the evidence."""
+    reference = references()["TEST-TABLE-1:ls-mean"]
+    sources = {METHOD[0]: METHOD[3]}
+    link = lambda quote: {"evidence": [cited(METHOD, quote)]}
+    beside = scorer.evidence_facts(link("will be analyzed with an ANCOVA model"), reference, sources)
+    assert beside["matched"] == {"ls-means"} and beside["quoted"] == set()
+    assert (beside["links_matched"], beside["links_quoting"], beside["unverified"]) == (1, 0, 0)
+    # A quotation that contains the anchor, or shares words with it, counts at both levels.
+    for quote in ("Least squares means and standard errors will be presented", "squares means and standard errors"):
+        on_it = scorer.evidence_facts(link(quote), reference, sources)
+        assert on_it["matched"] == on_it["quoted"] == {"ls-means"} and on_it["links_quoting"] == 1
+    # A quotation that is not in the passage earns nothing at either level.
+    invented = scorer.evidence_facts(link("Least squares means and medians"), reference, sources)
+    assert invented == {"matched": set(), "quoted": set(), "links_matched": 0, "links_quoting": 0, "unverified": 1}
+    assert scorer.matched_reference_ids(link("will be analyzed with an ANCOVA model"), reference, sources) == ({"ls-means"}, 1, 0)

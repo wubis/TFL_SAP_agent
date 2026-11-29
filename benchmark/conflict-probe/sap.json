@@ -1,0 +1,27 @@
+{
+ "note": "A fictional SAP written for this probe. No trial, sponsor, or product named here exists. It is short on purpose, so every rule and every trap can be read in a minute.",
+ "document_id": "PROBE-SAP",
+ "version": "1.0",
+ "pages": [
+  {
+   "page": 1,
+   "text": "3.1 Analysis populations\n\nThe Full Analysis Set (FAS) includes all randomized participants who received at least one dose of study drug. The Per Protocol Set (PPS) excludes participants with a major protocol deviation. The Safety Set includes all participants who received at least one dose of study drug, analyzed by the treatment they received. The PK Set includes participants with at least one measurable plasma concentration."
+  },
+  {
+   "page": 2,
+   "text": "5.1 Primary endpoint\n\nThe primary endpoint is the change from baseline in the pain score at Week 12. It is analyzed in the FAS with an ANCOVA model with treatment and baseline score as covariates. Least squares means, standard errors, and two-sided 95% confidence intervals are presented by treatment group.\n\n5.2 Secondary endpoints\n\nSecondary endpoints are assessed at Week 24. The proportion of responders at Week 24 is compared between groups with a Cochran-Mantel-Haenszel test. Continuous secondary endpoints are summarized with the median and interquartile range."
+  },
+  {
+   "page": 3,
+   "text": "5.3 Sensitivity analysis\n\nThe primary analysis is repeated in the PPS. Its table shows the same statistics as the primary analysis table.\n\n5.3.1 Subgroup analysis by region\n\nIn the subgroup analysis by region the two Velmarin groups are pooled, and the column of the pooled group is labelled Velmarin (pooled).\n\n5.4 Pharmacokinetic analysis\n\nPlasma concentrations are summarized in the PK Set with the geometric mean and the coefficient of variation.\n\n5.5 Time to first rescue medication\n\nTime to first rescue medication is shown in a Kaplan-Meier figure. Time to event analyses in all figures measure time from randomization."
+  },
+  {
+   "page": 4,
+   "text": "6.1 Safety\n\nAdverse events are summarized in the Safety Set by system organ class and preferred term. Laboratory values are reported in SI units in every table and listing."
+  },
+  {
+   "page": 5,
+   "text": "8.1 General presentation rules\n\nTreatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing. All listings are sorted by site and then by participant number. The table of serious adverse events is an exception to the ordering of tables by system organ class: it is sorted by decreasing frequency in the Velmarin 20 mg group."
+  }
+ ]
+}

@@ -7,8 +7,12 @@ reference status is not_found_in_supplied_sap.
 A proposed link counts as matched when its quotation is found in the SAP passage it cites, it cites
 the reference page, and that passage contains the reference anchor. A link with no saved source
 passage, or whose quotation is not in the passage, is reported as unverified and never matched.
-That is a passage-level proxy. With --pdf, passage text is rebuilt from the checksum-verified SAP, so
-text supplied by a run file or a reviewer's saved passage is never taken on trust. A link it leaves unmatched may still
+That is a passage-level measure: it says the right passage was found, and it credits a quotation that
+sits in that passage beside the anchor without touching it. The stricter quotation-level measure
+counts a link only when its quotation overlaps the anchor. Neither measure says whether the quoted
+words carry the claim. That is a judgment for a person, and benchmark/adjudication.py lists the links
+that need it. With --pdf, passage text is rebuilt from the checksum-verified SAP, so
+text supplied by a run file or a reviewer's saved passage is never taken on trust. A link left unmatched may still
 be an equivalent valid span, so unmatched links need a human check before they are called unsupported.
 Links on components whose reference has no SAP evidence are reported separately.
 """
@@ -27,25 +31,54 @@ from traceability.quotes import find_whole, too_short  # noqa: E402
 from traceability.review import ReviewStore, load_run, read_jsonl, resolve  # noqa: E402
 
 
-def matched_reference_ids(assessment, reference, sources):
-    """Return matched reference passage IDs, links that matched one, and links with no verifiable source.
+def places(needle, text):
+    """Every place `needle` occurs in `text`, as (start, end)."""
+    found, start = [], text.find(needle) if needle else -1
+    while start >= 0:
+        found.append((start, start + len(needle)))
+        start = text.find(needle, start + 1)
+    return found
 
-    `sources` maps passage IDs to passage text taken from the SAP. A link earns credit only when its
-    passage is there and the quotation occurs in that text as whole words. A link whose passage is
-    unknown, or whose quotation is not in the passage or is a single short word, is counted as
-    unverified and never matched.
+
+def overlaps(quote, anchor, text):
+    """Whether some occurrence of the quotation shares at least one character with some occurrence of the anchor."""
+    return any(start < anchor_end and anchor_start < end
+               for start, end in places(quote, text) for anchor_start, anchor_end in places(anchor, text))
+
+
+def evidence_facts(assessment, reference, sources):
+    """Score the links of one assessment against its reference, at the passage level and at the quotation level.
+
+    `sources` maps passage IDs to passage text taken from the SAP. A link is verified when its passage is
+    there and its quotation occurs in that text as whole words. A link whose passage is unknown, or whose
+    quotation is not in the passage or is a single short word, is unverified and earns nothing.
+
+    Passage level: a verified link on the reference page whose passage contains the reference anchor
+    matches that anchor. Quotation level: the link's own quotation must also overlap the anchor.
     """
-    matched, hits, unverified = set(), 0, 0
+    matched, quoted, hits, quoting, unverified = set(), set(), 0, 0, 0
     for link in assessment["evidence"]:
         text, quote = sources.get(link["passage_id"]), " ".join(link["quote"].split())
         if text is None or too_short(quote) or find_whole(quote, text) < 0:
             unverified += 1
             continue
-        found = {passage["passage_id"] for passage in reference["assessment"]["evidence"]
+        found = {passage["passage_id"]: passage["quote"] for passage in reference["assessment"]["evidence"]
                  if passage["page"] == link["page"] and passage["quote"] in text}
+        touched = {passage_id for passage_id, anchor in found.items() if overlaps(quote, anchor, text)}
         hits += bool(found)
-        matched |= found
-    return matched, hits, unverified
+        quoting += bool(touched)
+        matched |= found.keys()
+        quoted |= touched
+    return {"matched": matched, "quoted": quoted, "links_matched": hits, "links_quoting": quoting, "unverified": unverified}
+
+
+def matched_reference_ids(assessment, reference, sources):
+    """Return matched reference passage IDs, links that matched one, and links with no verifiable source.
+
+    The passage-level part of evidence_facts, for callers that need nothing else.
+    """
+    facts = evidence_facts(assessment, reference, sources)
+    return facts["matched"], facts["links_matched"], facts["unverified"]
 
 
 def same_extractor(entries, where):

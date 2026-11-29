@@ -18,6 +18,7 @@ def test_component_scores_match_the_reference_rules(entries):
     row = scores["TEST-TABLE-1:ls-mean"]
     assert row["status_correct"] and row["complete"]
     assert (row["anchors"], row["anchors_found"], row["citations"], row["citations_matched"]) == (2, 2, 2, 2)
+    assert (row["anchors_quoted"], row["citations_quoting"], row["complete_quoted"]) == (2, 2, True)
     pending = scores["TEST-TABLE-1:population"]
     assert not pending["status_correct"] and not pending["complete"] and pending["anchors_found"] == 0
     no_evidence = scores["TEST-TABLE-1:dash-note"]
@@ -82,3 +83,23 @@ def test_a_run_cut_by_another_extractor_is_not_rescored_against_rebuilt_passages
     with pytest.raises(ValueError, match="Score the run with the code that made it"):
         scorer([{**item, "run_settings": {"extractor": "an-earlier-version/1"}} for item in entries], "run.jsonl")
 
+
+
+def test_the_report_keeps_three_evidence_measures_apart_and_says_what_the_interval_ignores(entries):
+    beside = copy.deepcopy(entries)
+    beside[0]["mapping"]["assessment"]["evidence"][1]["quote"] = "will be analyzed with an ANCOVA model"
+    scores = compare_runs.component_scores(beside, references())
+    row = scores["TEST-TABLE-1:ls-mean"]
+    # The passage is found, so the passage level is unchanged. The quotation no longer touches the anchor.
+    assert (row["anchors_found"], row["anchors_quoted"], row["complete"], row["complete_quoted"]) == (2, 1, True, False)
+    results = {"systems": {"run": compare_runs.totals(scores)}, "comparisons": {}}
+    text = compare_runs.markdown(results)
+    assert "| run | 2/3 (67%) | 1/3 (33%) | 2/2 (100%) | 1 |" in text
+    assert "95% interval, one run" in text and "treats the components as independent" in text
+    assert "a person has to decide which" in text
+
+
+def test_majority_needs_more_than_half_of_the_runs():
+    right, wrong = {"a": {"status_correct": True}}, {"a": {"status_correct": False}}
+    assert compare_runs.majority([right, right, wrong]) == {"a": True}
+    assert compare_runs.majority([right, wrong]) == {"a": False}  # a tie is not a majority

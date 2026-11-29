@@ -3,10 +3,15 @@
 Each run is scored against the development references with the same rules as
 score_development_mappings.py. The report gives, per labelled system: support-status accuracy with a
 95% Wilson interval, accuracy by reference status, anchors found, complete evidence, citations
-matched, and unverified quotations. Every system after the first is then compared with the first on
-the components both ran: which components it fixed, which it broke, and an exact two-sided sign test
-on the discordant pairs. With 82 components, a difference of a few components is within noise, and
-the test says so.
+matched, and unverified quotations. Evidence is then reported at three levels that are kept apart:
+whether the reference passage was found, whether a quotation overlaps the reference anchor, and
+whether each quotation is on the page it cites. Every system after the first is compared with the
+first on the components both ran: which components it fixed, which it broke, and an exact two-sided
+sign test on the discordant pairs. With 82 components, a difference of a few components is within
+noise, and the test says so.
+
+The interval and the test treat components as independent. Components of one trial share a SAP and a
+set of shells, so they are not, and the true uncertainty is wider than either figure suggests.
 
     python3 benchmark/compare_runs.py \
       --run before:NCT03469934:runs/a.jsonl --run after:NCT03469934:runs/b.jsonl \
@@ -26,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from benchmark.score_development_mappings import (matched_reference_ids, same_extractor, sap_sources,  # noqa: E402
+from benchmark.score_development_mappings import (evidence_facts, same_extractor, sap_sources,  # noqa: E402
                                                   trusted_sources)
 from traceability.review import load_run, read_jsonl  # noqa: E402
 
@@ -75,7 +80,8 @@ def component_scores(entries, references, sap=None):
             raise ValueError(f"Mismatched SAP for {component_id}")
         assessment, expected = mapping["assessment"], reference["assessment"]
         sources = trusted_sources(list(entry["retrieval"]["candidates"]), sap)
-        matched, hits, unverified = matched_reference_ids(assessment, reference, sources)
+        found = evidence_facts(assessment, reference, sources)
+        matched, hits, unverified = found["matched"], found["links_matched"], found["unverified"]
         has_evidence = bool(expected["evidence"])
         scores[component_id] = {
             "reference_status": expected["status"], "status": assessment["status"],
@@ -85,6 +91,10 @@ def component_scores(entries, references, sap=None):
             "complete": has_evidence and all(any(set(option) <= matched for option in group["alternatives"])
                                              for group in reference["evidence_groups"]),
             "citations": len(assessment["evidence"]), "citations_matched": hits, "unverified": unverified,
+            # Quotation level: the quotation itself overlaps the reference anchor, not only its passage.
+            "anchors_quoted": len(found["quoted"]), "citations_quoting": found["links_quoting"],
+            "complete_quoted": has_evidence and all(any(set(option) <= found["quoted"] for option in group["alternatives"])
+                                                    for group in reference["evidence_groups"]),
             "citations_where_reference_has_none": 0 if has_evidence else len(assessment["evidence"]),
             "handed_off": bool((entry.get("agent") or {}).get("handed_off")),
         }
@@ -96,11 +106,12 @@ def totals(scores):
     for facts in scores.values():
         tally["components"] += 1
         tally["status_correct"] += facts["status_correct"]
-        for key in ("anchors", "anchors_found", "citations", "citations_matched", "unverified",
-                    "citations_where_reference_has_none", "handed_off"):
+        for key in ("anchors", "anchors_found", "anchors_quoted", "citations", "citations_matched", "citations_quoting",
+                    "unverified", "citations_where_reference_has_none", "handed_off"):
             tally[key] += facts[key]
         tally["with_reference_evidence"] += facts["has_reference_evidence"]
         tally["complete"] += facts["complete"]
+        tally["complete_quoted"] += facts["complete_quoted"]
         by_status[facts["reference_status"]]["components"] += 1
         by_status[facts["reference_status"]]["status_correct"] += facts["status_correct"]
         by_status[facts["reference_status"]][f"answered:{facts['status']}"] += 1
@@ -121,13 +132,46 @@ def paired(base, other):
             "citations_change": sum(other[key]["citations"] - base[key]["citations"] for key in shared)}
 
 
+def majority(repeats):
+    """{component_id: whether most of the repeats got the status right}. A tie counts as wrong."""
+    return {component_id: 2 * sum(scores[component_id]["status_correct"] for scores in repeats) > len(repeats)
+            for component_id in repeats[0]}
+
+
+def paired_repeats(first, second, family_of=None):
+    """Compare two systems that each ran several times on the same components.
+
+    Returns the difference in statuses correct for every run of the first against every run of the
+    second, the components only one of them gets right by majority of its runs with the sign test on
+    those, and the mean difference by trial. Nothing here is an interval: repeats of one component are
+    not independent draws, and components of one trial share a SAP.
+    """
+    right = lambda scores: sum(facts["status_correct"] for facts in scores.values())
+    differences = sorted(right(a) - right(b) for a in first for b in second)
+    ours, theirs = majority(first), majority(second)
+    only_first = sorted(key for key in ours if ours[key] and not theirs[key])
+    only_second = sorted(key for key in ours if theirs[key] and not ours[key])
+    result = {"run_pairs": len(differences), "difference_min": differences[0], "difference_max": differences[-1],
+              "difference_mean": round(sum(differences) / len(differences), 1),
+              "run_pairs_where_first_leads": sum(value > 0 for value in differences),
+              "only_first_right": only_first, "only_second_right": only_second,
+              "sign_test_p": round(sign_test(len(only_first), len(only_second)), 3)}
+    if family_of:
+        def mean_right(repeats, family_id):
+            return sum(sum(facts["status_correct"] for key, facts in scores.items() if family_of[key] == family_id)
+                       for scores in repeats) / len(repeats)
+        result["by_trial"] = {family_id: round(mean_right(first, family_id) - mean_right(second, family_id), 1)
+                              for family_id in dict.fromkeys(family_of.values())}
+    return result
+
+
 def ratio(top, bottom):
     return f"{top}/{bottom} ({top / bottom:.0%})" if bottom else f"{top}/{bottom}"
 
 
 def markdown(results):
     lines = ["# Run comparison: development partition", "",
-             "| System | Components | Status correct | 95% interval | Anchors found | Complete evidence | Citations matched "
+             "| System | Components | Status correct | 95% interval, one run | Anchors found | Complete evidence | Citations matched "
              "| Unverified | Citations where the reference has none | Handed to reviewer |",
              "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: |"]
     for label, item in results["systems"].items():
@@ -137,7 +181,20 @@ def markdown(results):
                      f"{ratio(item['anchors_found'], item['anchors'])} | {ratio(item['complete'], item['with_reference_evidence'])} | "
                      f"{ratio(item['citations_matched'], item['citations'])} | {item['unverified']} | "
                      f"{item['citations_where_reference_has_none']} | {item['handed_off']} |")
-    lines += ["", "## Status correct by reference status", "",
+    lines += ["", "The interval treats the components as independent. Components of one trial share a SAP, so the true "
+                  "uncertainty is wider.", "", "## Evidence, three measures kept apart", "",
+              "| System | Reference passages found (passage level) | Reference passages a quotation overlaps (quotation level) "
+              "| Quotations verified on the cited page | Verified quotations that overlap no reference passage |",
+              "| --- | --- | --- | --- | ---: |"]
+    for label, item in results["systems"].items():
+        verified = item["citations"] - item["unverified"]
+        lines.append(f"| {label} | {ratio(item['anchors_found'], item['anchors'])} | {ratio(item['anchors_quoted'], item['anchors'])} | "
+                     f"{ratio(verified, item['citations'])} | {verified - item['citations_quoting']} |")
+    lines += ["", "The passage level credits a quotation that sits in the reference passage without touching the reference "
+                  "anchor. The quotation level does not. Neither says whether the quoted words carry the claim: a quotation "
+                  "that overlaps no reference passage may be a valid alternative or may be irrelevant, and a person has to "
+                  "decide which. `benchmark/adjudication.py` lists those links.",
+              "", "## Status correct by reference status", "",
               "| System | " + " | ".join(STATUSES) + " |", "| --- | " + " | ".join("---" for _ in STATUSES) + " |"]
     for label, item in results["systems"].items():
         cells = [ratio(item["by_reference_status"][status]["status_correct"], item["by_reference_status"][status]["components"])
