@@ -1,6 +1,6 @@
 # Results
 
-Each folder holds the scored output of one set of runs: `evaluation.json` and `evaluation.md` from `benchmark/evaluate.py`, and the summary each run command wrote (settings, statuses, token usage, estimated cost). These files hold counts only.
+Each folder holds the scored output of one set of runs and the summary each run command wrote (settings, statuses, token usage, estimated cost). The November 15 folder holds `evaluation.json` and `evaluation.md` from `benchmark/evaluate.py`. The later folders hold `spec.json` and `report.md` from `benchmark/development_report.py`. These files hold counts, and the later reports also list the label, the reference answer, and the agent's answers for the few development components the agent gets wrong.
 
 Run files and prompt logs are not stored here because they contain SAP text whose redistribution status is unverified. Each run file records its settings and the fingerprint of the code that produced it.
 
