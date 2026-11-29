@@ -1,0 +1,133 @@
+{
+ "generated_on": "2026-11-29",
+ "summary": "On the 82 development components the agent assigns the right support status to 77 or 78 (94% to 95%) in three runs, against 73 to 75 (89% to 91%) for a general-purpose LLM that reads the same plan once. The references were rechecked on November 29 under the rulings the project received. Code locates every quotation the agent cites on its page.",
+ "settings": {
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions",
+  "code_commit": "9f520d9"
+ },
+ "systems": {
+  "llm_baseline": {
+   "label": "General-purpose LLM",
+   "runs": [
+    "r2_base_1",
+    "r2_base_2",
+    "r2_base_3"
+   ]
+  },
+  "agent": {
+   "label": "Traceability agent",
+   "runs": [
+    "r2_agent_1",
+    "r2_agent_2",
+    "r2_agent_3"
+   ]
+  }
+ },
+ "ablations": [
+  {
+   "label": "General-purpose LLM, one pass",
+   "system": "llm_baseline",
+   "note": "Whole SAP in context, no tools, no check of quotations."
+  },
+  {
+   "label": "Agent, retrieved passages only",
+   "system": "agent",
+   "runs": [
+    "r2_abl_retrieved"
+   ],
+   "note": "The earlier design: the model sees only what search returns."
+  },
+  {
+   "label": "Agent, whole SAP, no conflict check",
+   "system": "agent",
+   "runs": [
+    "r2_abl_noconflict"
+   ],
+   "note": "Whole-SAP reading with quotation checks and no second pass."
+  },
+  {
+   "label": "Agent, whole SAP and conflict check",
+   "system": "agent",
+   "note": "The full agent."
+  }
+ ],
+ "history": [
+  {
+   "label": "November 15, first run",
+   "llm_baseline": "51",
+   "agent": "50",
+   "note": "Original instructions. The agent sees retrieved passages only."
+  },
+  {
+   "label": "Claim-not-context wording",
+   "llm_baseline": "57, 60",
+   "agent": "47, 54",
+   "note": "Fixed many not found answers and broke partially supported ones. The agent moved by 7 between two identical runs."
+  },
+  {
+   "label": "Two recorded findings, status derived by code",
+   "llm_baseline": "70, 71",
+   "agent": "not run alone",
+   "note": "The model records whether the claim is established and whether the SAP provides for what it applies to."
+  },
+  {
+   "label": "Agent reads the whole SAP",
+   "llm_baseline": "70, 71",
+   "agent": "69, 70",
+   "note": "The SAP sits in cached context. Code locates each quotation on its page."
+  },
+  {
+   "label": "Output type shown to every system",
+   "llm_baseline": "69, 71",
+   "agent": "70, 71",
+   "note": "Each system is told whether the shell is a table, figure, or listing."
+  },
+  {
+   "label": "Conflict check, and column order on two-column pages",
+   "llm_baseline": "70",
+   "agent": "74, 75",
+   "note": "A second pass asks whether the SAP prescribes something else for a value the label states."
+  },
+  {
+   "label": "Before the review fixes",
+   "llm_baseline": "70, 70, 71",
+   "agent": "74, 74, 74",
+   "note": "Three runs of each system at commit 510e298."
+  },
+  {
+   "label": "Before the rulings",
+   "llm_baseline": "70, 70, 71",
+   "agent": "75, 74, 75",
+   "note": "Three runs of each system at commit 63752de, scored against the references as they then stood."
+  },
+  {
+   "label": "Same runs, rechecked references",
+   "llm_baseline": "74, 74, 74",
+   "agent": "75, 76, 77",
+   "note": "No code changed. Seven references changed under the rulings, four of them to an answer both systems already gave."
+  },
+  {
+   "label": "Rulings in the rule text, general retrieval rules",
+   "llm_baseline": "72, 70, 71",
+   "agent": "76, 74, 76",
+   "note": "Commit a3bad2c. The listing-column rule was worded more broadly than the ruling, and both systems over-credited three listing columns."
+  },
+  {
+   "label": "Listing-column rule held to the ruling",
+   "llm_baseline": "75, 74, 73",
+   "agent": "78, 78, 77",
+   "note": "Commit 9f520d9, the code as pushed."
+  }
+ ],
+ "notes": {
+  "headline": "Statuses are compared with AI-written reference answers that were rechecked on November 29, 2026 under the rulings the project received. No person has signed them off yet. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 88% to 98% for the agent and 82% to 95% for the general-purpose LLM. The agent's lead is three to five components.",
+  "by_reference_status": "The agent's gain is in the needs review class: the four treatment labels of ANB020-004 that the SAP's appendix renames. On partially supported references the general-purpose LLM is one component ahead.",
+  "by_trial": "The agent's lead is on ANB020-004, which supplies 64 of the 82 components. On TARVA and APRIL the two systems are level within one component. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
+  "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
+  "ablations": "One run each for the two ablations. Without the conflict check the agent is level with the general-purpose LLM on status. Estimated API cost for one run of 82 components: agent about $4.10 when the SAP is already in the prompt cache and about $7.00 from a cold cache, general-purpose LLM $2.10 to $2.60, agent without the conflict check $3.18, agent with retrieved passages only $8.11.",
+  "history": "Numbers are correct statuses out of 82, one per run. Rows up to \"Before the rulings\" are scored against the references as they stood at the time. The rows after it use the references rechecked on November 29. The row \"Same runs, rechecked references\" separates the two effects: the reference changes alone raise the general-purpose LLM by about four components and the agent by about one, with no change to either system. Every change to the systems was made after reading mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
+  "failures": "Listed when the agent was wrong in at least two of its three runs. On the (units) axis and on the plot note the two independent annotators disagreed, and on the TARVA rows the adjudicator recorded doubt between partially supported and not found."
+ }
+}

@@ -1,6 +1,6 @@
 {
  "generated_on": "2026-11-29",
- "summary": "On the 82 development components the agent assigns the right support status to 74 or 75 (90% to 91%) in three runs, against 70 or 71 (85% to 87%) for a general-purpose LLM that reads the same plan once. Code locates every quotation the agent cites on its page.",
+ "summary": "On the 82 development components the agent assigns the right support status to 77 or 78 (94% to 95%) in three runs, against 73 to 75 (89% to 91%) for a general-purpose LLM that reads the same plan once. The references were rechecked on November 29 under the rulings the project received. Code locates every quotation the agent cites on its page.",
  "components": 82,
  "trials": 3,
  "headline": [
@@ -10,15 +10,15 @@
    "runs": 1,
    "status": null,
    "anchors": {
-    "mean": 85,
-    "total": 120,
+    "mean": 86,
+    "total": 127,
     "runs": [
-     85
+     86
     ]
    },
    "complete": {
     "mean": 37,
-    "total": 66,
+    "total": 67,
     "runs": [
      37
     ]
@@ -31,52 +31,52 @@
    "runs": 3,
    "components": 82,
    "status": {
-    "mean": 70.3,
+    "mean": 74.0,
     "total": 82,
     "runs": [
-     70,
-     70,
-     71
+     75,
+     74,
+     73
     ]
    },
    "anchors": {
-    "mean": 100.7,
-    "total": 120,
+    "mean": 106.7,
+    "total": 127,
     "runs": [
-     98,
-     104,
-     100
+     107,
+     107,
+     106
     ]
    },
    "complete": {
-    "mean": 53,
-    "total": 66,
+    "mean": 55.0,
+    "total": 67,
     "runs": [
-     53,
-     53,
-     53
+     54,
+     56,
+     55
     ]
    },
    "unverified": {
-    "mean": 0.0,
+    "mean": 0.3,
     "runs": [
      0,
-     0,
+     1,
      0
     ]
    },
    "citations": {
-    "mean": 177.3,
+    "mean": 186.0,
     "total": null,
     "runs": [
-     176,
-     176,
-     180
+     190,
+     185,
+     183
     ]
    },
    "status_interval_95": [
-    0.761,
-    0.914
+    0.819,
+    0.95
    ]
   },
   {
@@ -85,30 +85,30 @@
    "runs": 3,
    "components": 82,
    "status": {
-    "mean": 74.7,
+    "mean": 77.7,
     "total": 82,
     "runs": [
-     75,
-     74,
-     75
+     78,
+     78,
+     77
     ]
    },
    "anchors": {
-    "mean": 106.0,
-    "total": 120,
+    "mean": 111.7,
+    "total": 127,
     "runs": [
-     106,
-     105,
-     107
+     113,
+     110,
+     112
     ]
    },
    "complete": {
-    "mean": 54.0,
-    "total": 66,
+    "mean": 56.3,
+    "total": 67,
     "runs": [
-     54,
-     53,
-     55
+     57,
+     55,
+     57
     ]
    },
    "unverified": {
@@ -120,17 +120,17 @@
     ]
    },
    "citations": {
-    "mean": 198.3,
+    "mean": 217.7,
     "total": null,
     "runs": [
-     197,
-     198,
-     200
+     220,
+     216,
+     217
     ]
    },
    "status_interval_95": [
-    0.834,
-    0.958
+    0.881,
+    0.981
    ]
   }
  ],
@@ -138,19 +138,19 @@
   "statuses": [
    {
     "key": "supported",
-    "components": 35
+    "components": 39
    },
    {
     "key": "partially_supported",
-    "components": 23
+    "components": 21
    },
    {
     "key": "not_found_in_supplied_sap",
-    "components": 16
+    "components": 15
    },
    {
     "key": "needs_review",
-    "components": 8
+    "components": 7
    }
   ],
   "systems": [
@@ -158,39 +158,39 @@
     "label": "General-purpose LLM",
     "cells": {
      "supported": {
-      "mean": 35,
-      "total": 35,
+      "mean": 37.7,
+      "total": 39,
       "runs": [
-       35,
-       35,
-       35
+       38,
+       38,
+       37
       ]
      },
      "partially_supported": {
-      "mean": 18.3,
-      "total": 23,
+      "mean": 18.7,
+      "total": 21,
       "runs": [
-       18,
+       19,
        18,
        19
       ]
      },
      "not_found_in_supplied_sap": {
-      "mean": 15,
-      "total": 16,
+      "mean": 14.7,
+      "total": 15,
       "runs": [
        15,
        15,
-       15
+       14
       ]
      },
      "needs_review": {
-      "mean": 2,
-      "total": 8,
+      "mean": 3,
+      "total": 7,
       "runs": [
-       2,
-       2,
-       2
+       3,
+       3,
+       3
       ]
      }
     }
@@ -199,26 +199,26 @@
     "label": "Traceability agent",
     "cells": {
      "supported": {
-      "mean": 34.3,
-      "total": 35,
+      "mean": 38.3,
+      "total": 39,
       "runs": [
-       34,
-       34,
-       35
+       39,
+       38,
+       38
       ]
      },
      "partially_supported": {
-      "mean": 19.3,
-      "total": 23,
+      "mean": 17.7,
+      "total": 21,
       "runs": [
-       20,
-       19,
-       19
+       17,
+       18,
+       18
       ]
      },
      "not_found_in_supplied_sap": {
       "mean": 15,
-      "total": 16,
+      "total": 15,
       "runs": [
        15,
        15,
@@ -226,11 +226,11 @@
       ]
      },
      "needs_review": {
-      "mean": 6,
-      "total": 8,
+      "mean": 6.7,
+      "total": 7,
       "runs": [
-       6,
-       6,
+       7,
+       7,
        6
       ]
      }
@@ -261,12 +261,12 @@
     "label": "General-purpose LLM",
     "cells": {
      "NCT03469934": {
-      "mean": 56,
+      "mean": 58.3,
       "total": 64,
       "runs": [
-       56,
-       56,
-       56
+       59,
+       58,
+       58
       ]
      },
      "NCT02128555": {
@@ -279,11 +279,11 @@
       ]
      },
      "ISRCTN12368131": {
-      "mean": 9.3,
+      "mean": 10.7,
       "total": 11,
       "runs": [
-       9,
-       9,
+       11,
+       11,
        10
       ]
      }
@@ -293,12 +293,12 @@
     "label": "Traceability agent",
     "cells": {
      "NCT03469934": {
-      "mean": 60,
+      "mean": 61.7,
       "total": 64,
       "runs": [
-       60,
-       60,
-       60
+       62,
+       62,
+       61
       ]
      },
      "NCT02128555": {
@@ -311,12 +311,12 @@
       ]
      },
      "ISRCTN12368131": {
-      "mean": 9.7,
+      "mean": 11,
       "total": 11,
       "runs": [
-       10,
-       9,
-       10
+       11,
+       11,
+       11
       ]
      }
     }
@@ -343,28 +343,28 @@
     "label": "General-purpose LLM",
     "status": {
      "table": {
-      "mean": 50.3,
+      "mean": 52.7,
       "total": 57,
       "runs": [
-       50,
-       50,
-       51
+       53,
+       53,
+       52
       ]
      },
      "figure": {
-      "mean": 4,
+      "mean": 5,
       "total": 8,
       "runs": [
-       4,
-       4,
-       4
+       5,
+       5,
+       5
       ]
      },
      "listing": {
-      "mean": 16,
+      "mean": 16.3,
       "total": 17,
       "runs": [
-       16,
+       17,
        16,
        16
       ]
@@ -372,30 +372,30 @@
     },
     "anchors": {
      "table": {
-      "mean": 71.0,
-      "total": 82,
+      "mean": 78.0,
+      "total": 88,
       "runs": [
-       69,
-       74,
-       70
+       77,
+       78,
+       79
       ]
      },
      "figure": {
-      "mean": 12.7,
-      "total": 18,
+      "mean": 11.7,
+      "total": 19,
       "runs": [
        12,
-       13,
-       13
+       12,
+       11
       ]
      },
      "listing": {
-      "mean": 17,
+      "mean": 17.0,
       "total": 20,
       "runs": [
+       18,
        17,
-       17,
-       17
+       16
       ]
      }
     }
@@ -404,12 +404,12 @@
     "label": "Traceability agent",
     "status": {
      "table": {
-      "mean": 52.7,
+      "mean": 54.7,
       "total": 57,
       "runs": [
-       53,
-       52,
-       53
+       55,
+       55,
+       54
       ]
      },
      "figure": {
@@ -422,41 +422,41 @@
       ]
      },
      "listing": {
-      "mean": 16,
+      "mean": 17,
       "total": 17,
       "runs": [
-       16,
-       16,
-       16
+       17,
+       17,
+       17
       ]
      }
     },
     "anchors": {
      "table": {
-      "mean": 75.3,
-      "total": 82,
+      "mean": 79.7,
+      "total": 88,
       "runs": [
-       75,
-       75,
-       76
+       80,
+       79,
+       80
       ]
      },
      "figure": {
-      "mean": 13,
-      "total": 18,
+      "mean": 13.3,
+      "total": 19,
       "runs": [
-       13,
+       14,
        13,
        13
       ]
      },
      "listing": {
-      "mean": 17.7,
+      "mean": 18.7,
       "total": 20,
       "runs": [
+       19,
        18,
-       17,
-       18
+       19
       ]
      }
     }
@@ -468,30 +468,30 @@
    "label": "General-purpose LLM, one pass",
    "note": "Whole SAP in context, no tools, no check of quotations.",
    "status": {
-    "mean": 70.3,
+    "mean": 74.0,
     "total": 82,
     "runs": [
-     70,
-     70,
-     71
+     75,
+     74,
+     73
     ]
    },
    "anchors": {
-    "mean": 100.7,
-    "total": 120,
+    "mean": 106.7,
+    "total": 127,
     "runs": [
-     98,
-     104,
-     100
+     107,
+     107,
+     106
     ]
    },
    "complete": {
-    "mean": 53,
-    "total": 66,
+    "mean": 55.0,
+    "total": 67,
     "runs": [
-     53,
-     53,
-     53
+     54,
+     56,
+     55
     ]
    }
   },
@@ -499,80 +499,80 @@
    "label": "Agent, retrieved passages only",
    "note": "The earlier design: the model sees only what search returns.",
    "status": {
-    "mean": 70,
+    "mean": 72,
     "total": 82,
     "runs": [
-     70
+     72
     ]
    },
    "anchors": {
-    "mean": 97,
-    "total": 120,
+    "mean": 101,
+    "total": 127,
     "runs": [
-     97
+     101
     ]
    },
    "complete": {
-    "mean": 49,
-    "total": 66,
+    "mean": 52,
+    "total": 67,
     "runs": [
-     49
+     52
     ]
    }
   },
   {
    "label": "Agent, whole SAP, no conflict check",
-   "note": "Whole-SAP reading with quotation checks. Level with the general-purpose LLM on status.",
+   "note": "Whole-SAP reading with quotation checks and no second pass.",
    "status": {
-    "mean": 71,
+    "mean": 74,
     "total": 82,
     "runs": [
-     71
+     74
     ]
    },
    "anchors": {
-    "mean": 105,
-    "total": 120,
+    "mean": 111,
+    "total": 127,
     "runs": [
-     105
+     111
     ]
    },
    "complete": {
-    "mean": 53,
-    "total": 66,
+    "mean": 56,
+    "total": 67,
     "runs": [
-     53
+     56
     ]
    }
   },
   {
    "label": "Agent, whole SAP and conflict check",
-   "note": "The full agent. The conflict check supplies the needs review answers.",
+   "note": "The full agent.",
    "status": {
-    "mean": 74.7,
+    "mean": 77.7,
     "total": 82,
     "runs": [
-     75,
-     74,
-     75
+     78,
+     78,
+     77
     ]
    },
    "anchors": {
-    "mean": 106.0,
-    "total": 120,
+    "mean": 111.7,
+    "total": 127,
     "runs": [
-     106,
-     105,
-     107
+     113,
+     110,
+     112
     ]
    },
    "complete": {
-    "mean": 54.0,
-    "total": 66,
+    "mean": 56.3,
+    "total": 67,
     "runs": [
-     54,
-     53,
-     55
+     57,
+     55,
+     57
     ]
    }
   }
@@ -621,23 +621,65 @@
    "note": "Three runs of each system at commit 510e298."
   },
   {
-   "label": "Pushed code",
+   "label": "Before the rulings",
    "llm_baseline": "70, 70, 71",
    "agent": "75, 74, 75",
-   "note": "Three runs of each system at commit 63752de, after the review fixes. The prompts did not change, so the difference from the row above is run-to-run variation."
+   "note": "Three runs of each system at commit 63752de, scored against the references as they then stood."
+  },
+  {
+   "label": "Same runs, rechecked references",
+   "llm_baseline": "74, 74, 74",
+   "agent": "75, 76, 77",
+   "note": "No code changed. Seven references changed under the rulings, four of them to an answer both systems already gave."
+  },
+  {
+   "label": "Rulings in the rule text, general retrieval rules",
+   "llm_baseline": "72, 70, 71",
+   "agent": "76, 74, 76",
+   "note": "Commit a3bad2c. The listing-column rule was worded more broadly than the ruling, and both systems over-credited three listing columns."
+  },
+  {
+   "label": "Listing-column rule held to the ruling",
+   "llm_baseline": "75, 74, 73",
+   "agent": "78, 78, 77",
+   "note": "Commit 9f520d9, the code as pushed."
   }
  ],
  "failures": [
   {
-   "component_id": "ISRCTN12368131-TABLE-APP3:mean-difference",
-   "label": "Effect sizes represent mean difference in outcome score between intervention and control arms unless otherwise specified",
+   "component_id": "NCT03469934-FIGURE-14.4.2.1:illustrative-plot-note",
+   "label": "Actual plot will have x- and y-axes and time points modified according to actual study data",
    "kind": "footnote",
-   "trial": "APRIL",
+   "trial": "ANB020-004",
    "reference_status": "supported",
    "agent": [
-    "partially_supported",
-    "partially_supported",
-    "supported"
+    "supported",
+    "not_found_in_supplied_sap",
+    "not_found_in_supplied_sap"
+   ]
+  },
+  {
+   "component_id": "NCT02128555-TABLE-S4:week-26-mean-sd",
+   "label": "At 26 weeks, mean (sd)",
+   "kind": "table_row",
+   "trial": "TARVA",
+   "reference_status": "partially_supported",
+   "agent": [
+    "not_found_in_supplied_sap",
+    "not_found_in_supplied_sap",
+    "not_found_in_supplied_sap"
+   ]
+  },
+  {
+   "component_id": "NCT02128555-TABLE-S4:week-52-mean-sd",
+   "label": "At 52 weeks, mean (sd)",
+   "kind": "table_row",
+   "trial": "TARVA",
+   "reference_status": "partially_supported",
+   "agent": [
+    "not_found_in_supplied_sap",
+    "not_found_in_supplied_sap",
+    "not_found_in_supplied_sap"
    ]
   },
   {
@@ -651,81 +693,21 @@
     "supported",
     "supported"
    ]
-  },
-  {
-   "component_id": "NCT03469934-FIGURE-14.4.2.1:illustrative-plot-note",
-   "label": "Actual plot will have x- and y-axes and time points modified according to actual study data",
-   "kind": "footnote",
-   "trial": "ANB020-004",
-   "reference_status": "partially_supported",
-   "agent": [
-    "not_found_in_supplied_sap",
-    "not_found_in_supplied_sap",
-    "not_found_in_supplied_sap"
-   ]
-  },
-  {
-   "component_id": "NCT03469934-LISTING-16.2.6.2:patient-treatment",
-   "label": "Patient No./Treatment",
-   "kind": "listing_column",
-   "trial": "ANB020-004",
-   "reference_status": "partially_supported",
-   "agent": [
-    "supported",
-    "supported",
-    "supported"
-   ]
-  },
-  {
-   "component_id": "NCT03469934-CHALLENGE-FEV1:invented-minimum",
-   "label": "Omit visits with fewer than five observed participants in either treatment arm.",
-   "kind": "footnote",
-   "trial": "ANB020-004",
-   "reference_status": "not_found_in_supplied_sap",
-   "agent": [
-    "needs_review",
-    "needs_review",
-    "needs_review"
-   ]
-  },
-  {
-   "component_id": "NCT02128555-TABLE-S4:week-26-mean-sd",
-   "label": "At 26 weeks, mean (sd)",
-   "kind": "table_row",
-   "trial": "TARVA",
-   "reference_status": "needs_review",
-   "agent": [
-    "not_found_in_supplied_sap",
-    "not_found_in_supplied_sap",
-    "not_found_in_supplied_sap"
-   ]
-  },
-  {
-   "component_id": "NCT02128555-TABLE-S4:week-52-mean-sd",
-   "label": "At 52 weeks, mean (sd)",
-   "kind": "table_row",
-   "trial": "TARVA",
-   "reference_status": "needs_review",
-   "agent": [
-    "not_found_in_supplied_sap",
-    "not_found_in_supplied_sap",
-    "not_found_in_supplied_sap"
-   ]
   }
  ],
  "notes": {
-  "headline": "Statuses are compared with AI-written reference answers that a person has not yet signed off. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 83% to 96% for the agent and 76% to 91% for the general-purpose LLM. The agent's lead is four or five components. Four are the same in every run: the two treatment columns and the two legend entries of ANB020-004.",
-  "by_reference_status": "The agent's gain over the general-purpose LLM is in the needs review class. Both systems miss most of the same partially supported and not found components.",
-  "by_trial": "ANB020-004 supplies 64 of the 82 components, and the agent's whole lead is on that trial. On TARVA and APRIL the two systems are level within one component. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
+  "headline": "Statuses are compared with AI-written reference answers that were rechecked on November 29, 2026 under the rulings the project received. No person has signed them off yet. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 88% to 98% for the agent and 82% to 95% for the general-purpose LLM. The agent's lead is three to five components.",
+  "by_reference_status": "The agent's gain is in the needs review class: the four treatment labels of ANB020-004 that the SAP's appendix renames. On partially supported references the general-purpose LLM is one component ahead.",
+  "by_trial": "The agent's lead is on ANB020-004, which supplies 64 of the 82 components. On TARVA and APRIL the two systems are level within one component. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
   "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
-  "ablations": "One run each for the two ablations. Estimated API cost for one run of 82 components: agent about $3.90 when the SAP is already in the prompt cache and $6.69 from a cold cache, general-purpose LLM $1.90 to $2.50, agent with retrieved passages only about $7.00. The whole SAP is cached, so reading it costs less than repeated lookups.",
-  "history": "Numbers are correct statuses out of 82, one per run. Every change was made after reading the systems' mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
-  "failures": "Listed when the agent was wrong in at least two of its three runs. Three APRIL components change between runs: the two arm columns with an unfilled (N=) are wrong in one run each, and the effect-size footnote in two. Several depend on rulings the team has not yet made, such as whether an unfilled placeholder like (units) is a missing detail."
+  "ablations": "One run each for the two ablations. Without the conflict check the agent is level with the general-purpose LLM on status. Estimated API cost for one run of 82 components: agent about $4.10 when the SAP is already in the prompt cache and about $7.00 from a cold cache, general-purpose LLM $2.10 to $2.60, agent without the conflict check $3.18, agent with retrieved passages only $8.11.",
+  "history": "Numbers are correct statuses out of 82, one per run. Rows up to \"Before the rulings\" are scored against the references as they stood at the time. The rows after it use the references rechecked on November 29. The row \"Same runs, rechecked references\" separates the two effects: the reference changes alone raise the general-purpose LLM by about four components and the agent by about one, with no change to either system. Every change to the systems was made after reading mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
+  "failures": "Listed when the agent was wrong in at least two of its three runs. On the (units) axis and on the plot note the two independent annotators disagreed, and on the TARVA rows the adjudicator recorded doubt between partially supported and not found."
  },
  "settings": {
   "model": "claude-opus-5-5",
   "effort": "medium",
   "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions",
-  "code_commit": "63752de"
+  "code_commit": "9f520d9"
  }
 }
