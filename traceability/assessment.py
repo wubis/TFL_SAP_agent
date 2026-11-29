@@ -6,7 +6,7 @@ import subprocess
 from jsonschema import Draft202012Validator
 
 from traceability.mapping import assessment_for
-from traceability.rubric import RUBRIC
+from traceability.rubric import RUBRIC, conventions_for
 
 
 INSTRUCTIONS = """Assess whether the supplied SAP evidence supports this shell component.
@@ -38,7 +38,7 @@ def assess_components(components, results, rules, command, timeout, schema):
                 {key: passage[key] for key in ("passage_id", "page", "section", "text", "extraction")}
                 for passage in result["candidates"]
             ],
-            "display_conventions": rules if result["constructed_shell"] else [],
+            "display_conventions": conventions_for(rules, result["constructed_shell"]),
         }
         try:
             response = subprocess.run(

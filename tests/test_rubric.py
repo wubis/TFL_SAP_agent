@@ -51,3 +51,26 @@ def test_all_three_systems_carry_the_same_rule_and_ask_for_findings_not_a_status
     for schema in (submit, full, ANSWER_FORMAT["schema"], ASSESSOR_FORMAT["schema"]):
         assert "status" not in schema["properties"] and set(CHECK_FIELDS) <= set(schema["required"])
         assert schema["properties"]["claim_finding"]["enum"] == CLAIM_FINDINGS
+
+
+def test_conventions_are_offered_by_scope_and_every_system_is_sent_the_same_ones():
+    import json
+    from pathlib import Path
+
+    from traceability.rubric import conventions_for
+
+    rules = json.loads((Path(__file__).resolve().parents[1] / "benchmark/display-conventions.json").read_text())["conventions"]
+    assert {rule["applies_to"] for rule in rules} == {"constructed_shells", "all_shells"}
+    authentic = [rule["convention_id"] for rule in conventions_for(rules, False)]
+    assert "not-applicable-em-dash" not in authentic and {"listing-identifier-columns", "figure-styling"} <= set(authentic)
+    assert len(conventions_for(rules, True)) == len(rules)
+    assert conventions_for([{"convention_id": "old-style"}], False) == []  # no scope recorded: constructed shells only
+
+
+def test_the_shared_rule_states_the_rulings_on_recurring_cases():
+    """Each ruling the team received is in the one rule text all three systems are given."""
+    for phrase in ("an unfilled slot in a label", "is the layout and not a", "For a listing column, one passage that specifies the listing",
+                   "would change the numbers shown or which", "leaves no room for", "more specific statement in the SAP that backs the",
+                   "do not call it a violation", "cannot be read", "Silence is an absence"):
+        assert phrase in " ".join(RUBRIC.split()), phrase
+

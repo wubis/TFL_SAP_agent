@@ -25,6 +25,51 @@ Judge the component's own claim, meaning what its label says will be shown. Supp
 
 Use a narrowly scoped passage to establish how an analysis applies a population, then use its definition if eligibility matters. Use the same approach for general defaults and endpoint-specific exceptions. A candidate mention from the wrong population, visit, or analysis never counts as supporting evidence. Where a contradiction drives `needs_review`, cite both applicable passages and explain their roles. A missing link records the result of a search in the selected SAP version, and the record lists the searches that were run. It is not a finding against the shell.
 
+### Decide the status from two findings
+
+Proposed on November 29, 2026. It takes effect when a teammate approves it. The systems under evaluation are given the same rule in `traceability/rubric.py`, and the two texts must stay in step.
+
+Record two findings for each component. The status follows from them.
+
+1. The claim. State what the component's own label says will be shown, and judge only that. A neighbouring row, a header, and a footnote each have their own record. The claim is established when a passage prescribes it for this kind of output, specifically or through a general rule that covers it. It is partly established when a passage prescribes part of it and a detail the label itself states has no support. It is not established when no passage prescribes it. It is conflicting when a passage prescribes something incompatible, two applicable passages disagree, or the SAP can be read two ways that give different answers.
+2. What the claim applies to. Name the item the label describes or belongs to: for a statistic row, the parameter and visit being summarized. The item is established when the SAP provides for it in this population and analysis. A general rule does not establish the thing it is applied to. When the label itself names the item, as a title or a population label does, this finding does not apply.
+
+| Findings | Status |
+| --- | --- |
+| Either finding is conflicting, or the search could not be completed | `needs_review` |
+| The claim is not established | `not_found_in_supplied_sap` |
+| The claim is established, and the item is established or does not apply | `supported` |
+| Anything else | `partially_supported` |
+
+### Rulings on recurring cases
+
+These rulings were given to the project on November 29, 2026 in answer to the open questions in the evaluation report. They take effect when a teammate approves this change. References written before them are rechecked under them.
+
+#### Unfilled slots
+
+A shell has no values, so an unfilled slot such as `(N=XX)`, `(N=)`, or `(units)` is the layout and not a missing detail. Trace what the slot promises. For a count in a column header, ask whether the SAP says which group or population count heads that column. For `(units)`, ask whether the SAP names the measure and its units. Then give the normal status. Treat a label as an incomplete specification only when the shell leaves out something needed to know what will be shown, such as a statistic row that never names the statistic.
+
+#### Listing columns
+
+A column does not need its own SAP sentence. It needs a passage that covers it, and one passage can be linked to several columns.
+
+- The listing passage names the variable, or the SAP defines it for that endpoint: supported.
+- The column only identifies or locates a record, such as subject ID, site, or visit date: a display convention with no SAP link.
+- The column shows a derived value, a flag, or population membership that the SAP never mentions: not found in the supplied SAP.
+- The SAP specifies the listing but not how that column is derived: partially supported.
+
+#### Notes about how a figure is drawn
+
+Apply one test: would changing the note change the numbers shown or which data appear? If it would, the note is a claim the SAP should support. That covers what is plotted, what the error bars mean, which population is shown, and which visits appear. If it would not, the note is a display convention. That covers colours, line styles, symbols, and offsets for readability.
+
+#### A general rule that leaves no room for the label
+
+This is a conflict, so the status is `needs_review`, with both passages quoted. An absence means the SAP is silent. Here a passage exists, applies, and disagrees. Before settling on a conflict, search for an endpoint-specific exception. If one backs the label, the label is supported. Never record the conflict as a violation: the record flags it and a person decides. The working line between the two cases is this. A rule that prescribes all, every, or only something leaves no room for a label that departs from it. A list that omits an item is silent about that item.
+
+#### A statistic the SAP says nothing about
+
+The status is `not_found_in_supplied_sap`, with the searches recorded. `needs_review` is for competing readings and contradictions, and silence is neither. Three exceptions apply. A general SAP sentence that lists the summary statistics for continuous variables supports a statistic it lists. A display convention that covers the statistic goes in the convention field. If the search could not be completed, for example because a scanned page cannot be read, use `needs_review`, because an absence cannot be claimed.
+
 ### Record evidence requirements
 
 Use a reference `evidence_groups` entry for each substantiated claim or conflict the evidence needs to capture. Every group must be covered. Within a group's `alternatives`, any one inner list suffices and all passage IDs inside that list are required together. For example, `[["fas-definition", "fas-application"], ["equivalent-combined-span"]]` allows two passages used together or a single span that substantiates both claims. For partial support, group the supported portions and document the missing details in `open_questions`. During scoring, accept equivalent verified spans even if the annotators did not list them in advance.
@@ -39,7 +84,7 @@ Use a reference `evidence_groups` entry for each substantiated claim or conflict
 | SD, SE, CI, LS mean | Standard deviation, standard error, confidence interval, and least-squares mean. Check the statistic and whether it describes observations or a fitted estimate. |
 | CFB, EOS, ET | Change from baseline, end of study, and early termination. Check the endpoint-specific baseline and visit definitions. |
 
-The [display convention list](display-conventions.json) establishes an em dash for inapplicable cells in the constructed challenge fixture. A convention applies only within its recorded scope. Record applicable IDs in `convention_ids`. A convention-only component uses `not_found_in_supplied_sap` and has no SAP evidence. Where the SAP specifies a display detail, assess it using the SAP passage.
+The [display convention list](display-conventions.json) establishes an em dash for inapplicable cells in the constructed challenge fixture. Two further conventions are proposed for every shell, following the rulings above: columns that only identify or locate a listing record, and figure styling that changes neither the numbers nor which data appear. Each convention records the shells it applies to in `applies_to`. A convention applies only within its recorded scope. Record applicable IDs in `convention_ids`. A convention-only component uses `not_found_in_supplied_sap` and has no SAP evidence. Where the SAP specifies a display detail, assess it using the SAP passage.
 
 ## Tag challenge cases
 

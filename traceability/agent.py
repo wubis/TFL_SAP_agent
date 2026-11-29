@@ -39,7 +39,7 @@ from traceability.claude_assessor import DEFAULT_MODEL, clean, handoff, problems
 from traceability.mapping import assessment_for
 from traceability.pages import page_png
 from traceability.parallel import LOG_LOCK, ordered_map
-from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
+from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, conventions_for, split_checks
 from traceability.quotes import find_whole
 from traceability.sap_text import Sap
 from traceability.retrieval import (BM25, ROOT, component_query, extract_pages, read_components, segment_pages,
@@ -397,7 +397,7 @@ def trace_component(component, index, constructed, rules, client, model, effort,
         if on_event is not None:
             on_event(event)
 
-    conventions = rules if constructed else []
+    conventions = conventions_for(rules, constructed)
     pool = {passage["passage_id"]: passage for passage in index.first_candidates(component, top_k)}
     payload = {"component": {key: component[key] for key in ("kind", "label", "context")}, "output_type": output_type,
                "sap_version": index.version, "constructed_shell": constructed, "display_conventions": conventions,
@@ -557,7 +557,6 @@ def run_agent(family, components, pages, rules, client, model, effort, schema, *
     context = index.context_for(context)
     conflict_check = conflict_check and context == "full"
     shells = {shell["document_id"]: shell for shell in family["shells"]}
-    convention_ids = {rule["convention_id"] for rule in rules}
     validator = Draft202012Validator({"$ref": "#/$defs/mapping", "$defs": schema["$defs"]})
     run_id = "agent-" + uuid.uuid4().hex
 
@@ -574,7 +573,7 @@ def run_agent(family, components, pages, rules, client, model, effort, schema, *
                      "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
         mapping = {"record_type": "mapping", "mapping_id": f"{run_id}:{component_id}", "component_id": component_id,
                    "sap_id": index.sap_id, "sap_version": index.version,
-                   "assessment": assessment_for(retrieval, decision, convention_ids)}
+                   "assessment": assessment_for(retrieval, decision, rules)}
         error = next(validator.iter_errors(mapping), None)
         if error is not None:
             raise ValueError(f"{component_id}: {error.message}")

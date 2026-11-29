@@ -29,7 +29,7 @@ from jsonschema import Draft202012Validator
 from traceability import budget
 from traceability.provenance import run_settings
 from traceability.claude_assessor import DEFAULT_MODEL
-from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
+from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, conventions_for, split_checks
 from traceability.parallel import LOG_LOCK, ordered_map
 from traceability.retrieval import ROOT, extract_pages, read_components, select_family
 from traceability.sap_text import NOT_FOUND_TEXT, Sap  # noqa: F401
@@ -142,7 +142,7 @@ def ask(client, model, effort, document, component, constructed, rules, log=None
     system = [{"type": "text", "text": INSTRUCTIONS},
               {"type": "text", "text": document, "cache_control": {"type": "ephemeral"}}]
     payload = {"component": {key: component[key] for key in ("kind", "label", "context")}, "output_type": output_type,
-               "constructed_shell": constructed, "display_conventions": rules if constructed else []}
+               "constructed_shell": constructed, "display_conventions": conventions_for(rules, constructed)}
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False, indent=1)}]
     response = client.beta.messages.create(
         model=model, max_tokens=16000, system=system, messages=messages,
@@ -177,7 +177,6 @@ def run_baseline(family, components, pages, rules, client, model, effort, log=No
     """
     sap = Sap(family["sap"], list(pages))
     shells = {shell["document_id"]: shell for shell in family["shells"]}
-    conventions = {rule["convention_id"] for rule in rules}
     document, run_id = sap.document(), "baseline-" + uuid.uuid4().hex
 
     def work(component):
@@ -187,7 +186,8 @@ def run_baseline(family, components, pages, rules, client, model, effort, log=No
         constructed = shell["authenticity"] == "constructed"
         answer, usage, served = ask(client, model, effort, document, component, constructed, rules, log,
                                     shell.get("type"), on_usage)
-        entry = to_entry(component, answer, sap, constructed, conventions if constructed else set(), run_id)
+        usable = {rule["convention_id"] for rule in conventions_for(rules, constructed)}
+        entry = to_entry(component, answer, sap, constructed, usable, run_id)
         entry["baseline"]["usage"] = usage
         entry["baseline"]["served_models"] = [served]
         return entry

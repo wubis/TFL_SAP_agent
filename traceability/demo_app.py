@@ -293,11 +293,10 @@ class Workbench:
         retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
                      "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
         run_id = "live-" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-        conventions = {rule["convention_id"] for rule in self.rules}
         entry = {"component": component, "retrieval": retrieval, "agent": trace,
                  "mapping": {"record_type": "mapping", "mapping_id": f"{run_id}:{component_id}", "component_id": component_id,
                              "sap_id": index.sap_id, "sap_version": index.version,
-                             "assessment": assessment_for(retrieval, decision, conventions)},
+                             "assessment": assessment_for(retrieval, decision, self.rules)},
                  "run_settings": {"system": "agent", "model": self.model, "effort": self.effort, "context": context,
                                   "source": "demo live run"}}
         return entry, trial.replace_agent_entry(entry)
