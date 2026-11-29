@@ -69,7 +69,8 @@ def test_conventions_are_offered_by_scope_and_every_system_is_sent_the_same_ones
 
 def test_the_shared_rule_states_the_rulings_on_recurring_cases():
     """Each ruling the team received is in the one rule text all three systems are given."""
-    for phrase in ("an unfilled slot in a label", "is the layout and not a", "For a listing column, one passage that specifies the listing",
+    for phrase in ("an unfilled slot in a label", "is the layout and not a", "For a listing column, one passage can cover several columns", "defines the variable for this endpoint",
+                   "is a mention: it does not put the variable in this listing",
                    "would change the numbers shown or which", "leaves no room for", "more specific statement in the SAP that backs the",
                    "do not call it a violation", "cannot be read", "Silence is an absence"):
         assert phrase in " ".join(RUBRIC.split()), phrase

@@ -33,11 +33,13 @@ that group or population in this output. For a unit, ask whether the SAP names t
 label is incomplete only when it leaves out something needed to know what will be shown, such as a statistic
 row that names no statistic.
 
-For a listing column, one passage that specifies the listing can cover several columns. The column is
-established when that passage, or a definition elsewhere in the SAP, names its variable. It is partly
-established when the SAP specifies the listing and not how this column's value is derived. It is not
-established when the column shows a derived value, a flag, or membership of a population that the SAP never
-mentions.
+For a listing column, one passage can cover several columns. The column is established when the passage
+that specifies this listing names its variable, or the SAP defines the variable for this endpoint. A
+definition the SAP gives for another output or analysis, such as a demographic summary, is a mention: it does
+not put the variable in this listing. The column is partly established when the SAP provides for its variable
+here and does not say how the value is derived. It is not established when the column shows a variable, a
+derived value, a flag, or membership of a population that the SAP never provides for in this listing or for
+this endpoint.
 
 For a note or a legend detail in a figure, ask whether changing it would change the numbers shown or which
 data appear. If it would, it is a claim the SAP should support: what is plotted, what an error bar means,
