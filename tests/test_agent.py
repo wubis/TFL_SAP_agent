@@ -64,6 +64,9 @@ def test_tools_are_strict_and_first_turn_carries_code_retrieved_candidates():
     payload = json.loads(first["messages"][0]["content"])
     assert METHOD[0] in [passage["passage_id"] for passage in payload["candidates"]]
     assert result["mapping"]["assessment"]["status"] == "supported"
+    steps = result["agent"].pop("steps")
+    assert [step["type"] for step in steps] == ["started", "model_call", "answer_accepted"]
+    assert all(step["seconds"] >= 0 for step in steps)
     assert result["agent"] == {"context": "retrieved", "lookups": [], "model_calls": 1, "handed_off": False,
                                "checks": findings("supported"),
                                "usage": {"input_tokens": 100, "output_tokens": 10}, "served_models": ["claude-opus-5-5"]}

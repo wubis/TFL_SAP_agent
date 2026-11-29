@@ -369,7 +369,15 @@ def trace_component(component, index, constructed, rules, client, model, effort,
     if context not in CONTEXTS:
         raise ValueError(f"Unknown context {context!r}")
     full = context == "full"
-    emit = on_event or (lambda event: None)
+    began, steps = time.monotonic(), []
+
+    def emit(event):
+        """Record a step in the trace, with seconds since the component started, and pass it to the listener."""
+        event = {**event, "seconds": round(time.monotonic() - began, 2)}
+        steps.append(event)
+        if on_event is not None:
+            on_event(event)
+
     conventions = rules if constructed else []
     pool = {passage["passage_id"]: passage for passage in index.first_candidates(component, top_k)}
     payload = {"component": {key: component[key] for key in ("kind", "label", "context")}, "output_type": output_type,
@@ -385,7 +393,7 @@ def trace_component(component, index, constructed, rules, client, model, effort,
         content, system, tools = task, INSTRUCTIONS, TOOLS
     messages = [{"role": "user", "content": content}]
     trace = {"context": context, "lookups": [], "model_calls": 0, "handed_off": False, "usage": Counter(),
-             "served_models": []}
+             "served_models": [], "steps": steps}
     emit({"type": "started", "component_id": component["component_id"], "context": context,
           "candidates": [passage["passage_id"] for passage in pool.values()]})
     lookups_left, submissions, reasons, nudged, search_requested = max_lookups, 0, [], False, False
@@ -404,7 +412,8 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                                if isinstance(value, int) and not isinstance(value, bool)})
         calls = [block for block in response.content if block.type == "tool_use"]
         emit({"type": "model_call", "number": trace["model_calls"], "served_model": response.model,
-              "stop_reason": response.stop_reason, "tool_calls": [call.name for call in calls]})
+              "stop_reason": response.stop_reason, "tool_calls": [call.name for call in calls],
+              "output_tokens": usage.get("output_tokens")})
         if log is not None:
             log.parent.mkdir(parents=True, exist_ok=True)
             with LOG_LOCK, log.open("a", encoding="utf-8") as handle:
@@ -457,7 +466,8 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                                   for item in trace["lookups"]]]
                     decision = with_searches(clean(answer), searches)
                     trace["checks"] = checks
-                    emit({"type": "answer_accepted", "status": decision["status"], "checks": checks})
+                    emit({"type": "answer_accepted", "status": decision["status"], "checks": checks,
+                          "citations": len(decision["evidence"])})
                     results.append({"type": "tool_result", "tool_use_id": call.id, "content": "Recorded."})
                 else:
                     submissions += 1
@@ -501,7 +511,9 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                     decision = apply_conflicts(decision, conflicts, record["question"], pool)
                 emit({"type": "conflict_check", "conflicts": [
                     {key: item[key] for key in ("slot", "label_value", "sap_value", "page")} for item in conflicts],
-                      "slots_checked": len(record["slots"]), "status": decision["status"]})
+                      "slots": [{key: item.get(key) for key in ("slot", "label_value", "sap_value", "relation", "page")}
+                                for item in record["slots"]],
+                      "status": decision["status"]})
             trace["usage"] = dict(trace["usage"])
             return decision, list(pool.values()), trace
         if submissions >= max_submissions:
