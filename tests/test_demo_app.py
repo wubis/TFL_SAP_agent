@@ -500,3 +500,36 @@ def test_a_reviewer_session_has_its_own_folder_no_results_and_tagged_decisions(b
     assert not second.state.exists() or not list(second.state.iterdir())
     shared = [json.loads(line) for line in (state / "TEST-reviews.jsonl.timing.jsonl").read_text().splitlines()]
     assert shared[-1]["results_visible"] is True and "reviewer" not in shared[-1]
+
+
+def test_the_fictional_demonstration_trial_needs_nothing_outside_the_repository(tmp_path):
+    """The demo and a public export work from data/demonstration/ alone, and name no real trial."""
+    from traceability import demo_export, demo_family
+
+    if shutil.which("gs") is None:
+        pytest.skip("Ghostscript is not installed")
+    family, pdf, components = demo_family.load()
+    assert family["partition"] == "demonstration" and len(components) == 19 and family["sap"]["url"] is None
+    assert all(demo_export.open_terms(record) for record in (family["sap"], *family["shells"]))
+    manifest = json.loads((demo_family.ROOT / "data/source-manifest.json").read_text())
+    # No real trial's name, sponsor, registry number, or product is in the fictional documents or their runs.
+    real = {family_["family_id"] for family_ in manifest["families"]} | {
+        word for family_ in manifest["families"] for word in (family_.get("protocol_id") or "", family_.get("study_name") or "") if word}
+    text = "".join(path.read_text(errors="ignore") for path in demo_family.FOLDER.rglob("*") if path.suffix in (".html", ".json", ".jsonl"))
+    assert not [name for name in real if name in text]
+
+    bench = demo_app.Workbench(manifest, None, None, tmp_path / "state", ocr=False, results=False, demonstration=True)
+    assert list(bench.trials) == ["DEMO-001"]  # with no sources folder, no development trial is served
+    detail = bench.trial("DEMO-001").detail()
+    assert len(detail["rows"]) == 19 and all(set(row["systems"]) == {"agent", "llm_baseline", "llm_two_pass"} for row in detail["rows"])
+    assert sum(row["systems"]["agent"]["assessment"]["status"] == "needs_review" for row in detail["rows"]) >= 3
+
+    # A public copy holds the fictional trial with no approval entry, has no password file, and no Results view.
+    report = demo_export.export(bench, tmp_path / "site", approved=set())
+    assert (report["access"], report["trials"], report["components"], report["left_out_as_unverified"]) == ("public", 1, 19, [])
+    assert report["page_images"] == 7 and report["results_view"] is False and not (tmp_path / "site/middleware.js").exists()
+    assert (tmp_path / "site/pages/DEMO-001/sap-1.png").is_file() and (tmp_path / "site/pages/DEMO-001/shell-DEMO-001-TABLE-14.2.1.png").is_file()
+    # Marking some other trial as a demonstration does not publish it: only data/demonstration/ is loaded that way.
+    other = demo_app.Workbench({"families": [{**family, "family_id": "OTHER"}]}, None, None, tmp_path / "other-state", ocr=False,
+                               demonstration=True)
+    assert list(other.trials) == ["DEMO-001"]
