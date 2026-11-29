@@ -240,6 +240,12 @@ def select_family(manifest, family_id):
     return family
 
 
+def trial_name(family):
+    """The short name people use for a trial: its study name when that is one word, else its protocol ID."""
+    study, protocol = family.get("study_name") or "", family.get("protocol_id") or ""
+    return study if study and " " not in study else protocol or study or family["family_id"]
+
+
 def read_components(component_path):
     for line_number, line in enumerate(component_path.read_text(encoding="utf-8").splitlines(), 1):
         try:

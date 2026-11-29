@@ -1,0 +1,24 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "components": 7,
+ "handed_off_to_reviewer": 0,
+ "model_calls": 14,
+ "lookups": {
+  "search_sap": 3
+ },
+ "statuses": {
+  "needs_review": 1,
+  "supported": 4,
+  "not_found_in_supplied_sap": 2
+ },
+ "token_usage": {
+  "cache_creation_input_tokens": 4483,
+  "cache_read_input_tokens": 268593,
+  "input_tokens": 2343,
+  "output_tokens": 8431
+ },
+ "estimated_usd": 0.2676,
+ "max_usd": 2.5,
+ "components_not_run": 0
+}

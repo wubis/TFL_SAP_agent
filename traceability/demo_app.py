@@ -27,7 +27,7 @@ from traceability.agent import SapIndex, trace_component
 from traceability.claude_assessor import DEFAULT_MODEL
 from traceability.mapping import assessment_for
 from traceability.pages import page_characters, page_png, png_size, quote_boxes
-from traceability.retrieval import ROOT, extract_pages, read_components, tokens
+from traceability.retrieval import ROOT, extract_pages, read_components, tokens, trial_name
 from traceability.review import ReviewStore, load_conventions, load_run, load_schema, matrix_csv, matrix_json, summary
 
 STATIC = Path(__file__).with_name("demo")
@@ -91,7 +91,7 @@ class Trial:
                 status = entry["mapping"]["assessment"]["status"]
                 counts[status] = counts.get(status, 0) + 1
             statuses[system] = counts
-        return {"family_id": self.family_id, "protocol_id": self.family.get("protocol_id"),
+        return {"family_id": self.family_id, "name": trial_name(self.family), "protocol_id": self.family.get("protocol_id"),
                 "study_name": self.family.get("study_name"),
                 "sap": {"document_id": self.sap["document_id"], "version": self.sap["version"], "date": self.sap.get("date"),
                         "pages": self.sap["pdf_pages"][1] - self.sap["pdf_pages"][0] + 1, "url": self.sap.get("url")},
@@ -210,7 +210,7 @@ class Workbench:
 
     def live(self):
         return {"enabled": self.client is not None, "model": self.model, "effort": self.effort,
-                **self.budget.report(), "exhausted": self.budget.exhausted()}
+                "prices": self.budget.rates, **self.budget.report(), "exhausted": self.budget.exhausted()}
 
     def overview(self):
         results = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.is_file() else None
@@ -393,7 +393,7 @@ def main():
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     mode = "live runs on" if client is not None else "replay only (no API key)"
-    print(f"Demo at http://127.0.0.1:{server.server_address[1]}/  ·  {len(server.bench.trials)} trial(s)  ·  {mode}  (Ctrl+C to stop)")
+    print(f"Demo at http://127.0.0.1:{server.server_address[1]}/ with {len(server.bench.trials)} trial(s), {mode}. Ctrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

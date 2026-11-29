@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TFL to SAP traceability</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">TFL to SAP traceability</div>
+  <nav class="views" aria-label="Views">
+    <button data-view="workbench" class="on">Workbench</button>
+    <button data-view="results">Results</button>
+    <button data-view="method">How it works</button>
+  </nav>
+  <div class="spacer"></div>
+  <label class="trial-pick">Trial <select id="trial"></select></label>
+  <div id="mode" class="mode" title=""></div>
+</header>
+
+<main id="workbench" class="view on">
+  <section class="pane list" aria-label="Shell components">
+    <div class="pane-head">
+      <div id="shells" class="shells" role="tablist"></div>
+      <div class="filters">
+        <select id="filter-status" aria-label="Filter by status">
+          <option value="">Any status</option>
+          <option value="supported">Supported</option>
+          <option value="partially_supported">Partially supported</option>
+          <option value="not_found_in_supplied_sap">Not found</option>
+          <option value="needs_review">Needs review</option>
+        </select>
+        <select id="filter-decision" aria-label="Filter by review decision">
+          <option value="">Any decision</option>
+          <option value="pending">Pending</option>
+          <option value="accept">Accepted</option>
+          <option value="correct">Corrected</option>
+          <option value="reject">Rejected</option>
+        </select>
+      </div>
+      <div id="progress" class="progress"></div>
+    </div>
+    <ol id="components" class="components"></ol>
+    <div class="pane-foot">
+      <a id="export-csv" class="link" href="#">Export matrix (CSV)</a>
+      <a id="export-json" class="link" href="#">JSON</a>
+      <span class="keys">j / k move · a accept · x reject</span>
+    </div>
+  </section>
+
+  <section class="pane detail" aria-label="Component">
+    <div id="detail-empty" class="empty">Select a component.</div>
+    <div id="detail" hidden>
+      <div class="component-head">
+        <div id="kind" class="kind"></div>
+        <h1 id="label"></h1>
+        <dl id="context" class="context"></dl>
+      </div>
+      <div class="tabs" role="tablist">
+        <button data-tab="finding" class="on">Finding</button>
+        <button data-tab="trace">Trace</button>
+        <button data-tab="compare">Compare systems</button>
+      </div>
+      <div id="tab-finding" class="tab on"></div>
+      <div id="tab-trace" class="tab"></div>
+      <div id="tab-compare" class="tab"></div>
+    </div>
+  </section>
+
+  <section class="pane source" aria-label="Statistical analysis plan">
+    <div class="tabs source-tabs" role="tablist">
+      <button data-source="page" class="on">SAP page</button>
+      <button data-source="passages">Passages</button>
+      <button data-source="shell">Shell</button>
+    </div>
+    <div id="source-page" class="source-view on">
+      <div class="pager">
+        <button id="prev-page" aria-label="Previous page">‹</button>
+        <span>Page <input id="page-number" type="number" min="1" aria-label="SAP page number"> of <span id="page-count"></span></span>
+        <button id="next-page" aria-label="Next page">›</button>
+        <span id="page-note" class="page-note"></span>
+      </div>
+      <div class="sheet-scroll"><div id="sheet" class="sheet"><img id="page-image" alt="SAP page"><div id="marks"></div></div></div>
+    </div>
+    <div id="source-passages" class="source-view">
+      <form id="search" class="search">
+        <input id="query" type="search" placeholder="Search the whole SAP" aria-label="Search the SAP">
+        <button>Search</button>
+      </form>
+      <div id="passages" class="passages"></div>
+    </div>
+    <div id="source-shell" class="source-view">
+      <div class="sheet-scroll"><div class="sheet"><img id="shell-image" alt="Shell page"></div></div>
+      <div id="shell-note" class="empty" hidden>This shell is not a page of the SAP file, so no image is available.</div>
+    </div>
+  </section>
+</main>
+
+<main id="results" class="view"><div id="results-body" class="page"></div></main>
+<main id="method" class="view"><div id="method-body" class="page"></div></main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
