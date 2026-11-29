@@ -38,7 +38,7 @@ The source documents are not stored here. Download each from the link in the [so
 
 ## Current development results
 
-On the 82 development components, in three runs each, the agent had 74 support statuses correct every time and a general-purpose LLM reading the same SAP had 70, 70, and 71. Keyword search found 85 of 120 reference passages, the LLM 102 to 104, and the agent 104 to 107. These numbers come from tuning on the same components against reference answers no person has signed off, and the held-out trials have not been run. Details are in [section 5.6 of the evaluation report](docs/evaluation-report.md#56-second-round-of-changes-measured-on-all-82-components).
+On the 82 development components, in three runs each on the pushed code, the agent had 75, 74, and 75 support statuses correct and a general-purpose LLM reading the same SAP had 70, 70, and 71. Keyword search found 85 of 120 reference passages, the LLM 98 to 104, and the agent 105 to 107. The agent's lead comes from one trial, ANB020-004. These numbers come from tuning on the same components against reference answers no person has signed off, and the held-out trials have not been run. Details are in [section 5.6 of the evaluation report](docs/evaluation-report.md#56-second-round-of-changes-measured-on-all-82-components).
 
 ## Documents
 

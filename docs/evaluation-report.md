@@ -4,7 +4,7 @@
 
 **Status on November 15, 2026.** This draft holds the design, the scoring rules, the team's decisions on procedure, and the results that exist: keyword and hybrid retrieval, shell parsing, and the first agent and general-purpose LLM runs on the three development families. No person has reviewed a shell, no unmatched link has been adjudicated, and nothing has been run on held-out families. Sections that wait on those runs say so. Every number here was produced by a script in this repository from the original source documents.
 
-**Status on November 29, 2026.** The agent and the general-purpose LLM were changed and rerun on the 82 development components, three runs each on the final code. Section 5.6 holds those results and replaces section 5.4 as the current development numbers. The reference answers are still AI-written and unsigned, no person has reviewed a shell, no unmatched link has been adjudicated, and nothing has been run on held-out families.
+**Status on November 29, 2026.** The agent and the general-purpose LLM were changed and rerun on the 82 development components, three runs each on the pushed code. Section 5.6 holds those results and replaces section 5.4 as the current development numbers. The reference answers are still AI-written and unsigned, no person has reviewed a shell, no unmatched link has been adjudicated, and nothing has been run on held-out families.
 
 ## 1. Question
 
@@ -201,28 +201,30 @@ This check ran 32 components once per system. It shows direction, not a precise 
 
 ### 5.6 Second round of changes, measured on all 82 components
 
-November 29, 2026. Model `claude-opus-5-5` at medium effort served every call. Each system ran three times on the final code. Counts are in `results/development-2026-11-29/`, and `benchmark/development_report.py` rebuilds the tables below from the run files.
+November 29, 2026. Model `claude-opus-5-5` at medium effort served every call. Each system ran three times on the pushed code (commit `63752de`), after the review fixes described below. Counts are in `results/development-2026-11-29/`, and `benchmark/development_report.py` rebuilds the tables below from the run files.
 
 | System | Status correct | Reference anchors found | Components with every evidence group covered | Quotations not verified |
 | --- | --- | --- | --- | --- |
 | Keyword search (BM25, 10 candidates) | not applicable | 85/120 | 37/66 | none cited |
-| General-purpose LLM | 70, 70, 71 of 82 | 102, 102, 104 of 120 | 54, 53, 53 of 66 | 0, 0, 1 |
-| Agent | 74, 74, 74 of 82 | 107, 104, 106 of 120 | 55, 52, 54 of 66 | 0, 0, 0 |
+| General-purpose LLM | 70, 70, 71 of 82 | 98, 104, 100 of 120 | 53, 53, 53 of 66 | 0, 0, 0 |
+| Agent | 75, 74, 75 of 82 | 106, 105, 107 of 120 | 54, 53, 55 of 66 | 0, 0, 0 |
 
-For one run of 82 components, the 95% Wilson interval is 82% to 95% for the agent and 76% to 91% for the general-purpose LLM. The intervals overlap. The agent's lead is four components, and they are the same four in every run.
+For one run of 82 components, the 95% Wilson interval is 83% to 96% for the agent and 76% to 91% for the general-purpose LLM. The intervals overlap. The agent's lead is four or five components. Four are the same in every run: the two treatment columns and the two legend entries of ANB020-004.
+
+An earlier set of three runs of each system, made at commit `510e298` before the review fixes, gave 74, 74, 74 for the agent and 70, 70, 71 for the LLM. The prompts are the same in both sets, so the two sets together show the run-to-run variation: the agent's total moves by one component, and three APRIL components change answer between runs.
 
 | Reference answer | Components | General-purpose LLM | Agent |
 | --- | ---: | --- | --- |
-| supported | 35 | 35, 35, 35 | 35, 35, 35 |
-| partially supported | 23 | 18.7 mean | 18, 18, 18 |
+| supported | 35 | 35, 35, 35 | 34, 34, 35 |
+| partially supported | 23 | 18, 18, 19 | 20, 19, 19 |
 | not found in the supplied SAP | 16 | 15, 15, 15 | 15, 15, 15 |
-| needs review | 8 | 1.7 mean | 6, 6, 6 |
+| needs review | 8 | 2, 2, 2 | 6, 6, 6 |
 
 | Shell type | Components | General-purpose LLM, status | Agent, status | General-purpose LLM, anchors | Agent, anchors |
 | --- | ---: | --- | --- | --- | --- |
-| Table | 57 | 50, 50, 51 | 52, 52, 52 | 72, 72, 74 of 82 | 76, 75, 76 of 82 |
-| Figure | 8 | 4, 4, 4 | 6, 6, 6 | 13 of 18 | 13 of 18 |
-| Listing | 17 | 16, 16, 16 | 16, 16, 16 | 17 of 20 | 18, 16, 17 of 20 |
+| Table | 57 | 50, 50, 51 | 53, 52, 53 | 69, 74, 70 of 82 | 75, 75, 76 of 82 |
+| Figure | 8 | 4, 4, 4 | 6, 6, 6 | 12, 13, 13 of 18 | 13 of 18 |
+| Listing | 17 | 16, 16, 16 | 16, 16, 16 | 17 of 20 | 18, 17, 18 of 20 |
 
 What changed between section 5.4 and these runs, with status correct out of 82 after each step:
 
@@ -234,9 +236,10 @@ What changed between section 5.4 and these runs, with status correct out of 82 a
 | Agent reads the whole SAP, cached | 70, 71 | 69, 70 |
 | Output type shown to every system | 69, 71 | 70, 71 |
 | Conflict check, and column order on two-column pages | 70 | 74, 75 |
-| Final measurement | 70, 70, 71 | 74, 74, 74 |
+| Before the review fixes (commit `510e298`) | 70, 70, 71 | 74, 74, 74 |
+| Pushed code (commit `63752de`) | 70, 70, 71 | 75, 74, 75 |
 
-The two-finding rubric was the largest single change, and it helped both systems equally. Each system records whether the label's own claim is established and whether the SAP provides for the item the claim applies to, and code turns that pair into the status. Before this change the agent moved by 7 components between two identical runs. After it, three runs gave the same total.
+The two-finding rubric was the largest single change, and it helped both systems equally. Each system records whether the label's own claim is established and whether the SAP provides for the item the claim applies to, and code turns that pair into the status. Before this change the agent moved by 7 components between two identical runs. After it, six runs gave totals of 74 or 75.
 
 Two ablations, one run each:
 
@@ -244,22 +247,22 @@ Two ablations, one run each:
 | --- | --- | --- | --- |
 | Agent, retrieved passages only | 70/82 | 97/120 | $6.96 |
 | Agent, whole SAP, no conflict check | 71/82 | 105/120 | $2.96 |
-| Agent, whole SAP and conflict check | 74/82 | 104 to 107 of 120 | about $3.90 |
-| General-purpose LLM | 70 to 71 of 82 | 102 to 104 of 120 | $2.47 |
+| Agent, whole SAP and conflict check | 74 to 75 of 82 | 105 to 107 of 120 | about $3.90, or $6.69 from a cold prompt cache |
+| General-purpose LLM | 70 to 71 of 82 | 98 to 104 of 120 | $1.92 to $2.43 |
 
 What these runs show:
 
-- Without the conflict check the agent is level with the general-purpose LLM on status. The check accounts for the lead: it turns six of the eight needs-review references into needs-review answers, against one or two for the LLM.
+- Without the conflict check the agent is level with the general-purpose LLM on status. The check accounts for the lead: it turns six of the eight needs-review references into needs-review answers, against two for the LLM.
 - Reading the whole SAP from cached context costs less than repeated lookups over retrieved passages and finds more anchors.
-- The agent has cited no quotation that code could not locate on its page. The LLM had one such quotation in three runs.
+- The agent has cited no quotation that code could not locate on its page. The LLM had one such quotation in six runs.
 - Sending images of scanned pages made no measurable difference and is off by default.
 - Extracting two-column pages in column order removed the interleaving that section 5.4 reported for TARVA.
 
-Read these numbers with four cautions. Every change was made after reading the systems' mistakes on these same 82 components, so they are tuning numbers and the held-out families are the test. The reference answers are AI-written and no person has signed them off. ANB020-004 supplies 64 of the 82 components. And the agent's whole lead is on that one trial: by trial, status correct is 60 of 64 for the agent against 56 for the LLM on ANB020-004, 5 against a mean of 4.7 of 7 on TARVA, and 9 against a mean of 9.7 of 11 on APRIL.
+Read these numbers with four cautions. Every change was made after reading the systems' mistakes on these same 82 components, so they are tuning numbers and the held-out families are the test. The reference answers are AI-written and no person has signed them off. ANB020-004 supplies 64 of the 82 components. And the agent's whole lead is on that one trial: by trial, status correct is 60 of 64 for the agent against 56 for the LLM on ANB020-004 in every run, 5 against 5 of 7 on TARVA, and 10, 9, 10 against 9, 9, 10 of 11 on APRIL.
 
 The conflict check deserves the most doubt. Its instructions name no trial, section, or component, but they were written after reading ANB020-004's missed needs-review cases, four of which are treatment labels governed by a presentation table in a scanned appendix. The instruction to read a presentation table column by column comes from that case. Whether the check helps on a SAP with no such table is not known from these data.
 
-Estimated API spend for this round is about $106, and about $119 since the first live call, using list prices.
+Estimated API spend for this round is about $129, and about $141 since the first live call, using list prices.
 
 ## 6. Reviewer effort
 
@@ -287,11 +290,12 @@ The procedure is run on development runs first so it is settled, then once on th
 
 ## 7. Failure review
 
-The agent is wrong on the same eight components in all three final runs. Each one turns on a ruling the annotation guide does not yet give, so they are listed here as questions for the team and were not tuned further.
+The agent is wrong on the same six components in all three runs on the pushed code, and three APRIL components change answer between runs. Each one turns on a ruling the annotation guide does not yet give, so they are listed here as questions for the team and were not tuned further.
 
 | Component | Trial | Reference | Agent | The open ruling |
 | --- | --- | --- | --- | --- |
-| Control arm (N=), Intervention arm (N=) | APRIL | partially supported | supported | Is an unfilled placeholder such as (N=) a missing detail? |
+| Control arm (N=), Intervention arm (N=) | APRIL | partially supported | supported in 4 of 6 runs each, partially supported in the others | Is an unfilled placeholder such as (N=) a missing detail? |
+| Effect sizes represent mean difference in outcome score between intervention and control arms unless otherwise specified | APRIL | supported | partially supported in 2 of the last 3 runs | Does "unless otherwise specified" leave something the SAP must settle? |
 | Mean Eosinophil Counts (units) | ANB020-004 | partially supported | supported | The same question for (units). |
 | Patient No./Treatment | ANB020-004 | partially supported | supported | Does a listing column need its own SAP sentence when the listing as a whole is specified? |
 | Actual plot will have x- and y-axes and time points modified according to actual study data | ANB020-004 | partially supported | not found | Is a note about how the final plot will be drawn a claim the SAP should support? |

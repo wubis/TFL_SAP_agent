@@ -1,10 +1,10 @@
 {
  "generated_on": "2026-11-29",
- "summary": "On the 82 development components the agent assigns the right support status to 74 (90%) in each of three runs, against 70 or 71 (85% to 87%) for a general-purpose LLM that reads the same plan once. Code locates every quotation the agent cites on its page.",
- "settings": {"model": "claude-opus-5-5", "effort": "medium", "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions", "code_commit": "510e298"},
+ "summary": "On the 82 development components the agent assigns the right support status to 74 or 75 (90% to 91%) in three runs, against 70 or 71 (85% to 87%) for a general-purpose LLM that reads the same plan once. Code locates every quotation the agent cites on its page.",
+ "settings": {"model": "claude-opus-5-5", "effort": "medium", "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions", "code_commit": "63752de"},
  "systems": {
-  "llm_baseline": {"label": "General-purpose LLM", "runs": ["final_base_1", "final_base_2", "final_base_3"]},
-  "agent": {"label": "Traceability agent", "runs": ["final_agent_1", "final_agent_2", "final_agent_3"]}
+  "llm_baseline": {"label": "General-purpose LLM", "runs": ["confirm_base_1", "confirm_base_2", "confirm_base_3"]},
+  "agent": {"label": "Traceability agent", "runs": ["confirm_agent_1", "confirm_agent_2", "confirm_agent_3"]}
  },
  "ablations": [
   {"label": "General-purpose LLM, one pass", "system": "llm_baseline", "note": "Whole SAP in context, no tools, no check of quotations."},
@@ -19,15 +19,16 @@
   {"label": "Agent reads the whole SAP", "llm_baseline": "70, 71", "agent": "69, 70", "note": "The SAP sits in cached context. Code locates each quotation on its page."},
   {"label": "Output type shown to every system", "llm_baseline": "69, 71", "agent": "70, 71", "note": "Each system is told whether the shell is a table, figure, or listing."},
   {"label": "Conflict check, and column order on two-column pages", "llm_baseline": "70", "agent": "74, 75", "note": "A second pass asks whether the SAP prescribes something else for a value the label states."},
-  {"label": "Final measurement", "llm_baseline": "70, 70, 71", "agent": "74, 74, 74", "note": "Three runs of each system on the final code."}
+  {"label": "Before the review fixes", "llm_baseline": "70, 70, 71", "agent": "74, 74, 74", "note": "Three runs of each system at commit 510e298."},
+  {"label": "Pushed code", "llm_baseline": "70, 70, 71", "agent": "75, 74, 75", "note": "Three runs of each system at commit 63752de, after the review fixes. The prompts did not change, so the difference from the row above is run-to-run variation."}
  ],
  "notes": {
-  "headline": "Statuses are compared with AI-written reference answers that a person has not yet signed off. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 82% to 95% for the agent and 76% to 91% for the general-purpose LLM. The agent's lead is four components, the same four in every run.",
-  "by_reference_status": "The agent's gain over the general-purpose LLM is in the needs review class. Both systems miss the same partially supported and not found components.",
+  "headline": "Statuses are compared with AI-written reference answers that a person has not yet signed off. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 83% to 96% for the agent and 76% to 91% for the general-purpose LLM. The agent's lead is four or five components. Four are the same in every run: the two treatment columns and the two legend entries of ANB020-004.",
+  "by_reference_status": "The agent's gain over the general-purpose LLM is in the needs review class. Both systems miss most of the same partially supported and not found components.",
   "by_trial": "ANB020-004 supplies 64 of the 82 components, and the agent's whole lead is on that trial. On TARVA and APRIL the two systems are level within one component. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
   "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
-  "ablations": "One run each for the two ablations. Estimated API cost for one run of 82 components: agent about $3.90, general-purpose LLM about $2.50, agent with retrieved passages only about $7.00. The whole SAP is cached, so reading it costs less than repeated lookups.",
+  "ablations": "One run each for the two ablations. Estimated API cost for one run of 82 components: agent about $3.90 when the SAP is already in the prompt cache and $6.69 from a cold cache, general-purpose LLM $1.90 to $2.50, agent with retrieved passages only about $7.00. The whole SAP is cached, so reading it costs less than repeated lookups.",
   "history": "Numbers are correct statuses out of 82, one per run. Every change was made after reading the systems' mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
-  "failures": "Listed when the agent was wrong in at least two of its three runs. Several depend on rulings the team has not yet made, such as whether an unfilled placeholder like (units) is a missing detail."
+  "failures": "Listed when the agent was wrong in at least two of its three runs. Three APRIL components change between runs: the two arm columns with an unfilled (N=) are wrong in one run each, and the effect-size footnote in two. Several depend on rulings the team has not yet made, such as whether an unfilled placeholder like (units) is a missing detail."
  }
 }
