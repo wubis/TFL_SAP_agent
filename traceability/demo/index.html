@@ -22,7 +22,7 @@
 <main id="workbench" class="view on">
   <section class="pane list" aria-label="Shell components">
     <div class="pane-head">
-      <div id="shells" class="shells" role="tablist"></div>
+      <label class="shell-pick">Shell <select id="shell" aria-label="Shell"></select></label>
       <div class="filters">
         <select id="filter-status" aria-label="Filter by status">
           <option value="">Any status</option>
@@ -43,9 +43,8 @@
     </div>
     <ol id="components" class="components"></ol>
     <div class="pane-foot">
-      <a id="export-csv" class="link" href="#">Export matrix (CSV)</a>
-      <a id="export-json" class="link" href="#">JSON</a>
-      <span class="keys">j / k move · a accept · x reject</span>
+      <span>Export matrix: <a id="export-csv" class="link" href="#">CSV</a> <a id="export-json" class="link" href="#">JSON</a></span>
+      <span class="keys" title="Keyboard: j and k move through the list, a accepts, x rejects">Keys: j k a x</span>
     </div>
   </section>
 

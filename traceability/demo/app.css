@@ -67,13 +67,8 @@ select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px s
 
 /* Component list */
 .pane-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line-2); }
-.shells { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.shells button {
-  border: 1px solid var(--line); background: var(--surface); border-radius: 4px; padding: 3px 8px;
-  font-size: 12px; color: var(--ink-2); text-align: left;
-}
-.shells button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
-.shells button .count { opacity: 0.7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.shell-pick { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--ink-3); }
+.shell-pick select { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); }
 .filters { display: flex; gap: 6px; }
 .filters select { flex: 1; min-width: 0; font-size: 12px; }
 .progress { margin-top: 8px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -87,7 +82,7 @@ select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px s
 .components .where { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
 .components .text { margin: 1px 0 5px; overflow-wrap: anywhere; }
 .components .tags { display: flex; gap: 6px; align-items: center; }
-.pane-foot { padding: 8px 12px; border-top: 1px solid var(--line-2); font-size: 12px; display: flex; gap: 12px; align-items: baseline; }
+.pane-foot { padding: 8px 12px; border-top: 1px solid var(--line-2); font-size: 12px; display: flex; gap: 12px; align-items: baseline; white-space: nowrap; color: var(--ink-2); }
 .pane-foot .keys { margin-left: auto; color: var(--ink-3); }
 .link { color: var(--navy); }
 
@@ -191,6 +186,8 @@ select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px s
 .slots { border-collapse: collapse; font-size: 12.5px; margin-top: 6px; width: 100%; }
 .slots th, .slots td { text-align: left; padding: 4px 8px 4px 0; border-top: 1px solid var(--line-2); vertical-align: top; }
 .slots th { color: var(--ink-3); font-weight: 400; }
+.slots th:last-child, .slots td:last-child { white-space: nowrap; padding-right: 0; width: 1%; }
+.slots td:first-child { width: 38%; }
 .slots tr.different td { color: var(--review); }
 
 /* Compare */
@@ -240,7 +237,8 @@ select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px s
 .table tr.lead td { font-weight: 600; }
 .table.left th, .table.left td { text-align: left; }
 .barcell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.track { width: 120px; height: 6px; background: var(--line-2); border-radius: 3px; overflow: hidden; flex: none; }
+.barcell > span:first-child { white-space: nowrap; }
+.track { width: 84px; height: 6px; background: var(--line-2); border-radius: 3px; overflow: hidden; flex: none; }
 .track i { display: block; height: 100%; background: var(--navy); }
 .footnote { font-size: 12.5px; color: var(--ink-3); margin-top: 6px; max-width: 80ch; }
 .flow { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 16px; margin-top: 10px; }

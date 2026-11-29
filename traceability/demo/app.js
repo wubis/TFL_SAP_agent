@@ -13,7 +13,7 @@ function h(tag, attrs, ...children) {
     else if (key === "html") node.innerHTML = value;
     else node.setAttribute(key, value === true ? "" : value);
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child.nodeType ? child : document.createTextNode(String(child)));
   }
@@ -144,15 +144,14 @@ async function loadTrial(family, keep) {
 // ---- left pane ------------------------------------------------------------------------------------
 
 function renderShells() {
-  const box = $("#shells");
-  box.replaceChildren();
+  const pick = $("#shell");
+  pick.replaceChildren();
   for (const [id, shell] of Object.entries(state.trial.shells)) {
     const count = rows().filter(row => row.component.shell_id === id).length;
     if (!count) continue;
-    box.append(h("button", {
-      class: id === state.shell ? "on" : "", role: "tab", title: id,
-      onclick: () => { state.shell = id; renderShells(); renderList(); const first = visibleRows()[0]; select(first ? first.component.component_id : null); },
-    }, `${shell.type}: ${shell.label}`, h("span", { class: "count" }, count)));
+    const kind = shell.type.charAt(0).toUpperCase() + shell.type.slice(1);
+    pick.append(h("option", { value: id, selected: id === state.shell },
+      `${kind}: ${shell.label}${shell.authenticity === "constructed" ? " (constructed)" : ""} · ${count}`));
   }
 }
 
@@ -674,30 +673,30 @@ function renderResults() {
 }
 
 function renderMethod() {
-  const flow = `<svg viewBox="0 0 900 250" role="img" aria-label="The agent's steps">
+  const flow = `<svg viewBox="0 0 940 250" role="img" aria-label="The agent's steps">
   <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6d7987"/></marker></defs>
   <g font-family="-apple-system, Segoe UI, Arial, sans-serif" font-size="13" fill="#1b2430">
     <g fill="#fff" stroke="#17365d" stroke-width="1.2">
-      <rect x="10" y="30" width="150" height="62" rx="4"/><rect x="200" y="30" width="150" height="62" rx="4"/>
-      <rect x="390" y="30" width="150" height="62" rx="4"/><rect x="580" y="30" width="150" height="62" rx="4"/>
-      <rect x="770" y="30" width="120" height="62" rx="4"/>
+      <rect x="10" y="30" width="160" height="62" rx="4"/><rect x="200" y="30" width="160" height="62" rx="4"/>
+      <rect x="390" y="30" width="160" height="62" rx="4"/><rect x="580" y="30" width="160" height="62" rx="4"/>
+      <rect x="770" y="30" width="160" height="62" rx="4"/>
     </g>
-    <g fill="#e9eff7" stroke="#d7dce3"><rect x="200" y="150" width="150" height="62" rx="4"/><rect x="390" y="150" width="150" height="62" rx="4"/><rect x="580" y="150" width="150" height="62" rx="4"/></g>
+    <g fill="#e9eff7" stroke="#d7dce3"><rect x="200" y="150" width="160" height="62" rx="4"/><rect x="390" y="150" width="160" height="62" rx="4"/><rect x="580" y="150" width="160" height="62" rx="4"/></g>
     <g text-anchor="middle">
-      <text x="85" y="56" font-weight="600">Shell component</text><text x="85" y="76" fill="#485564" font-size="12">label and context</text>
-      <text x="275" y="56" font-weight="600">Read the SAP</text><text x="275" y="76" fill="#485564" font-size="12">whole plan, cached</text>
-      <text x="465" y="56" font-weight="600">Two findings</text><text x="465" y="76" fill="#485564" font-size="12">claim, and what it applies to</text>
-      <text x="655" y="56" font-weight="600">Conflict check</text><text x="655" y="76" fill="#485564" font-size="12">does the SAP say otherwise</text>
-      <text x="830" y="56" font-weight="600">Reviewer</text><text x="830" y="76" fill="#485564" font-size="12">accept, correct, reject</text>
-      <text x="275" y="176" font-weight="600">Keyword search</text><text x="275" y="196" fill="#485564" font-size="12">up to 6 lookups</text>
-      <text x="465" y="176" font-weight="600">Code checks quotes</text><text x="465" y="196" fill="#485564" font-size="12">exact words on the cited page</text>
-      <text x="655" y="176" font-weight="600">Code derives status</text><text x="655" y="196" fill="#485564" font-size="12">same findings, same status</text>
+      <text x="90" y="56" font-weight="600">Shell component</text><text x="90" y="76" fill="#485564" font-size="12">label and context</text>
+      <text x="280" y="56" font-weight="600">Read the SAP</text><text x="280" y="76" fill="#485564" font-size="12">whole plan, cached</text>
+      <text x="470" y="56" font-weight="600">Two findings</text><text x="470" y="76" fill="#485564" font-size="12">claim, and its subject</text>
+      <text x="660" y="56" font-weight="600">Conflict check</text><text x="660" y="76" fill="#485564" font-size="12">does the SAP differ?</text>
+      <text x="850" y="56" font-weight="600">Reviewer</text><text x="850" y="76" fill="#485564" font-size="12">accept, correct, reject</text>
+      <text x="280" y="176" font-weight="600">Keyword search</text><text x="280" y="196" fill="#485564" font-size="12">up to 6 lookups</text>
+      <text x="470" y="176" font-weight="600">Code checks quotes</text><text x="470" y="196" fill="#485564" font-size="12">exact words on the page</text>
+      <text x="660" y="176" font-weight="600">Code derives status</text><text x="660" y="196" fill="#485564" font-size="12">from the two findings</text>
     </g>
     <g stroke="#6d7987" stroke-width="1.2" fill="none" marker-end="url(#arrow)">
-      <path d="M160,61 H198"/><path d="M350,61 H388"/><path d="M540,61 H578"/><path d="M730,61 H768"/>
-      <path d="M262,92 V148"/><path d="M288,150 V94"/><path d="M452,92 V148"/><path d="M478,150 V94"/><path d="M655,150 V94"/>
+      <path d="M170,61 H198"/><path d="M360,61 H388"/><path d="M550,61 H578"/><path d="M740,61 H768"/>
+      <path d="M267,92 V148"/><path d="M293,150 V94"/><path d="M457,92 V148"/><path d="M483,150 V94"/><path d="M660,150 V94"/>
     </g>
-    <text x="465" y="238" text-anchor="middle" fill="#6d7987" font-size="12">After two rejected answers the component goes to the reviewer as needs review.</text>
+    <text x="470" y="238" text-anchor="middle" fill="#6d7987" font-size="12">After two rejected answers the component goes to the reviewer as needs review.</text>
   </g></svg>`;
   $("#method-body").replaceChildren(
     h("h1", {}, "How the agent works"),
@@ -738,6 +737,12 @@ function wire() {
     if (state.tab === "compare") renderCompare();
   }));
   $$(".source-tabs button").forEach(button => button.addEventListener("click", () => { state.source = button.dataset.source; renderSourceTabs(); }));
+  $("#shell").addEventListener("change", event => {
+    state.shell = event.target.value;
+    renderList();
+    const first = visibleRows()[0];
+    select(first ? first.component.component_id : null);
+  });
   $("#filter-status").addEventListener("change", renderList);
   $("#filter-decision").addEventListener("change", renderList);
   $("#prev-page").addEventListener("click", () => showPage(state.page - 1, null));
