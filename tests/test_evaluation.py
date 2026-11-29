@@ -335,7 +335,7 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
 
     The only stand-ins are the model client and the SAP text, because the data is fictional.
     """
-    from test_agent import FAMILY, PAGES, RULES, SCHEMA, METHOD, METHOD_QUOTE, FakeClient, submit, use
+    from test_agent import FAMILY, PAGES, RULES, SCHEMA, METHOD, METHOD_QUOTE, FakeClient, cite, slots, use
     from test_llm_baseline import FakeClient as BaselineClient, answer
     from traceability.agent import run_agent
     from traceability.llm_baseline import run_baseline
@@ -364,12 +364,16 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     def produce(served="claude-opus-5-5", count=3):
         """Runs made by the real agent and baseline code from the tagged commit, with a stand-in model client."""
         agent_settings = run_settings("agent", root=tmp_path, model="claude-opus-5-5", effort="medium", first_candidates=8,
-                                      max_lookups=6, max_submissions=2, retrieval="BM25", ocr=True, limit=None)
-        turns = [[submit("supported", [(METHOD[0], METHOD_QUOTE)])], [use("read_page", page=4)],
-                 [submit("needs_review", questions=["Which section applies the population?"])],
-                 [use("search_sap", query="em dash")], [submit("not_found_in_supplied_sap")]]
+                                      max_lookups=6, max_submissions=2, retrieval="BM25", context="full",
+                                      conflict_check=True, scanned_page_images=False, ocr=True, limit=None)
+        # The agent as frozen: whole-SAP context, then the conflict check after the answer that found support.
+        turns = [[cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots(),
+                 [use("search_sap", query="population applies")],
+                 [cite("needs_review", questions=["Which section applies the population?"])],
+                 [use("search_sap", query="em dash")], [cite("not_found_in_supplied_sap")]]
         client = FakeClient(*turns)
-        agent = list(run_agent(family, components[:count], PAGES, RULES, client, served, "medium", SCHEMA))
+        agent = list(run_agent(family, components[:count], PAGES, RULES, client, served, "medium", SCHEMA,
+                               context="full", conflict_check=True))
         baseline_client = BaselineClient(answer("supported", [(9, METHOD_QUOTE)]), answer("supported", [(4, "received at least one dose")]),
                                          answer("not_found_in_supplied_sap"))
         baseline = list(run_baseline(family, components, PAGES, RULES, baseline_client, "claude-opus-5-5", "medium"))
