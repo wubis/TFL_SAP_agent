@@ -275,3 +275,58 @@ def test_no_images_are_sent_without_a_pdf_or_in_retrieved_context():
     client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])])
     list(run_agent(FAMILY, components, [*PAGES, scanned], RULES, client, "claude-opus-5-5", "medium", SCHEMA, context="full"))
     assert [block["type"] for block in client.calls[0]["messages"][0]["content"]] == ["text", "text"]
+
+
+def slots(*items, question=""):
+    """A conflict-check answer as the model returns it: one JSON text block."""
+    listed = [{"slot": slot, "label_value": label, "sap_value": value, "relation": relation, "page": page, "quote": quote}
+              for slot, label, value, relation, page, quote in items]
+    return [SimpleNamespace(type="text", text=json.dumps({"slots": listed, "question": question}))]
+
+
+def test_conflict_check_turns_a_supported_answer_into_needs_review_and_cites_the_other_side():
+    events = []
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
+                        slots(("visit", "Week 12", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24"),
+                              ("statistic", "LS mean (SE)", "LS mean (SE)", "same", METHOD[1], ""),
+                              question="Does this row report Week 12 or Week 24?"))
+    result = run(client, context="full", conflict_check=True, on_event=events.append)
+    assessment = result["mapping"]["assessment"]
+    assert assessment["status"] == "needs_review" and assessment["open_questions"] == ["Does this row report Week 12 or Week 24?"]
+    assert [item["page"] for item in assessment["evidence"]] == [METHOD[1], OTHER_VISIT[1]]
+    assert "Conflict check: visit: the label states 'Week 12', SAP page 11 prescribes 'Week 24'." in assessment["rationale"]
+    check = result["agent"]["conflict_check"]
+    assert (check["status_before"], check["conflicts"], len(check["slots"])) == ("supported", 1, 2)
+    assert result["agent"]["model_calls"] == 2 and result["agent"]["usage"]["input_tokens"] == 200
+    second = client.calls[1]
+    assert "tools" not in second and second["output_config"]["format"]["type"] == "json_schema"
+    assert "find out whether the SAP prescribes something else" in second["system"]
+    assert json.loads(second["messages"][0]["content"][-1]["text"])["assessor_finding"]["status"] == "supported"
+    assert events[-1]["type"] == "conflict_check" and events[-1]["status"] == "needs_review"
+
+
+def test_conflict_with_an_unverifiable_quote_is_dropped_and_the_answer_stands():
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
+                        slots(("visit", "Week 12", "Week 36", "different", METHOD[1], "A rule the SAP does not contain.")))
+    result = run(client, context="full", conflict_check=True)
+    assert result["mapping"]["assessment"]["status"] == "supported"
+    check = result["agent"]["conflict_check"]
+    assert check["conflicts"] == 0 and check["slots"][0]["quote_verified"] is False
+
+
+def test_conflict_check_runs_only_on_answers_that_found_support_and_only_in_full_context():
+    absent = FakeClient([cite("not_found_in_supplied_sap")])
+    assert "conflict_check" not in run(absent, context="full", conflict_check=True)["agent"] and len(absent.calls) == 1
+    retrieved = FakeClient([submit("supported", [(METHOD[0], METHOD_QUOTE)])])
+    assert "conflict_check" not in run(retrieved, conflict_check=True)["agent"] and len(retrieved.calls) == 1
+    agreeing = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
+                          slots(("statistic", "LS mean (SE)", "LS mean (SE)", "same", METHOD[1], "")))
+    result = run(agreeing, context="full", conflict_check=True)
+    assert result["mapping"]["assessment"]["status"] == "supported" and result["agent"]["conflict_check"]["conflicts"] == 0
+
+
+def test_an_unreadable_conflict_answer_leaves_the_assessment_unchanged():
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])], [SimpleNamespace(type="text", text="not json")])
+    result = run(client, context="full", conflict_check=True)
+    assert result["mapping"]["assessment"]["status"] == "supported"
+    assert result["agent"]["conflict_check"]["usable_answer"] is False
