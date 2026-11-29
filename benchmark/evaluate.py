@@ -249,11 +249,15 @@ def markdown(results, frozen=None):
         lines.append("")
     if results["systems"]:
         lines += ["## Mappings", "",
-                  "Link precision is a passage-level proxy. Unmatched links need a human equivalent-span check before "
-                  "they are called unsupported.", "",
-                  "| System | Group | Components | Status correct | Links matched | Anchors found | Complete evidence | "
+                  "Evidence is measured at three levels that are kept apart. Anchors found is the passage level: the cited "
+                  "passage, on the reference page, contains the reference anchor. Anchors quoted is the quotation level: the "
+                  "quotation itself overlaps the anchor. Quotations verified says the quotation is whole words of the page it "
+                  "cites. None of them says whether the quoted words carry the claim. The verified links that overlap no "
+                  "anchor need a human equivalent-span check before they are called unsupported.", "",
+                  "| System | Group | Components | Status correct | Links matched | Anchors found | Anchors quoted | Complete evidence | "
+                  "Complete evidence, quotation level | Verified links overlapping no anchor | "
                   "Links where the reference has none | Correct abstentions | Quotations verified |",
-                  "| --- | --- | ---: | --- | --- | --- | --- | ---: | --- | --- |"]
+                  "| --- | --- | ---: | --- | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |"]
         for system, record in results["systems"].items():
             cited = record["citation_accuracy"]
             for name, row in record["pooled"].items():
@@ -261,7 +265,10 @@ def markdown(results, frozen=None):
                     f"| {system} | {name} | {row['components']} | {fraction(row['status_correct'], row['components'])} | "
                     f"{fraction(row['matched_links'], row['proposed_links'])} | "
                     f"{fraction(row['matched_anchors'], row['reference_anchors'])} | "
+                    f"{fraction(row['quoted_anchors'], row['reference_anchors'])} | "
                     f"{fraction(row['complete_components'], row['components_with_citations'])} | "
+                    f"{fraction(row['complete_components_quotation_level'], row['components_with_citations'])} | "
+                    f"{row['verified_links_overlapping_no_anchor']} | "
                     f"{row['links_where_reference_has_none']} | "
                     f"{fraction(row['correct_abstentions'], row['reference_not_found'])} | "
                     f"{fraction(cited['verified'], cited['citations']) if name == 'all' else ''} |")

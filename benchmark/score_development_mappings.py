@@ -145,7 +145,8 @@ def score(entries, references, shell_types, reviews=None, extra_passages=None, s
             # Reviewer-found passages count only when their text was saved with the review.
             given += list((extra_passages or {}).values())
         sources = trusted_sources(given, sap)
-        matched, hits, unverified = matched_reference_ids(assessment, reference, sources)
+        found = evidence_facts(assessment, reference, sources)
+        matched, hits, unverified = found["matched"], found["links_matched"], found["unverified"]
         expected = reference["assessment"]
         cases = [f"case: {tag}" for tag in reference.get("challenge_cases", [])]
         for name in ("all", shell_types.get(component["shell_id"], "unknown"), *cases):
@@ -158,10 +159,16 @@ def score(entries, references, shell_types, reviews=None, extra_passages=None, s
             tally["unverified_links"] += unverified
             tally["reference_anchors"] += len(expected["evidence"])
             tally["matched_anchors"] += len(matched)
+            # Quotation level: the quotation itself overlaps the reference anchor.
+            tally["quoting_links"] += found["links_quoting"]
+            tally["quoted_anchors"] += len(found["quoted"])
             if expected["evidence"]:
                 tally["components_with_citations"] += 1
                 tally["complete_components"] += all(
                     any(set(option) <= matched for option in group["alternatives"])
+                    for group in reference["evidence_groups"])
+                tally["complete_components_quotation_level"] += all(
+                    any(set(option) <= found["quoted"] for option in group["alternatives"])
                     for group in reference["evidence_groups"])
             else:
                 tally["links_where_reference_has_none"] += len(assessment["evidence"])
@@ -185,7 +192,12 @@ def report(name, tally):
         "link_precision_proxy": rate("matched_links", "proposed_links"),
         "reference_anchors": tally["reference_anchors"], "matched_anchors": tally["matched_anchors"],
         "anchor_recall": rate("matched_anchors", "reference_anchors"),
+        "quoted_anchors": tally["quoted_anchors"], "anchor_recall_quotation_level": rate("quoted_anchors", "reference_anchors"),
+        "quoting_links": tally["quoting_links"],
+        # Verified quotations that touch no reference anchor. A person has to say whether each is a valid alternative.
+        "verified_links_overlapping_no_anchor": tally["proposed_links"] - tally["unverified_links"] - tally["quoting_links"],
         "complete_components": tally["complete_components"],
+        "complete_components_quotation_level": tally["complete_components_quotation_level"],
         "components_with_citations": tally["components_with_citations"],
         "links_where_reference_has_none": tally["links_where_reference_has_none"],
         "reference_not_found": tally["reference_not_found"], "correct_abstentions": tally["correct_abstentions"],
