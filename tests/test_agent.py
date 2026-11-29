@@ -406,6 +406,8 @@ def test_a_rule_for_another_visit_or_endpoint_is_no_conflict_however_similar_the
     text = " ".join(system.calls[1]["system"].split())
     assert "A value the SAP gives for another population, another endpoint, another visit, or another analysis is a mention." in text
     assert "Do not report a difference that a more specific SAP statement resolves" in text
+    # The check reports what the SAP says. It does not decide that the SAP's own value is a placeholder or a mistake.
+    assert "Read the SAP as written." in text and "Whether the SAP's value should stand is for the reviewer to decide" in text
 
 
 def test_conflict_with_an_unverifiable_quote_is_dropped_and_the_answer_stands():

@@ -50,6 +50,11 @@ endpoint, visit, and analysis as the component's context, or be a general rule f
 the SAP gives for another population, another endpoint, another visit, or another analysis is a mention. It
 does not govern this component, however similar the words, and the relation for that slot is silent.
 
+Read the SAP as written. When the governing passage gives a value for the slot, that is the prescribed value,
+however unexpected. Do not set it aside as a placeholder, a draft, or a mistake, and do not replace it with what
+the SAP probably meant. Whether the SAP's value should stand is for the reviewer to decide, so report the
+difference.
+
 Record the relation for each slot:
 - same: the governing passage prescribes the value the label states. Different wording for the same thing is
   the same.
