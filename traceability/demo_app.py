@@ -73,10 +73,18 @@ class Trial:
         live = state / f"live-{self.family_id}-run.jsonl"
         if live.is_file():
             known = {component["component_id"] for component in self.components}
-            for entry in load_run(live):
-                if entry["component"]["component_id"] in known:
+            for line in live.read_text(encoding="utf-8").splitlines():
+                # One line per live result, several per component when it was run more than once. A line cut
+                # short by a stop during the write is skipped, so the page still starts.
+                try:
+                    entry = json.loads(line)
+                    component_id, mapping_id = entry["component"]["component_id"], entry["mapping"]["mapping_id"]
+                    entry["mapping"]["assessment"]["status"], entry["retrieval"]["candidates"], entry["mapping"]["sap_id"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if component_id in known and isinstance(mapping_id, str):
                     self.proposals.append(entry)
-                    self.runs.setdefault("agent", {})[entry["component"]["component_id"]] = entry
+                    self.runs.setdefault("agent", {})[component_id] = entry  # the latest result is the one shown
         self.write_lock = threading.Lock()
         self._index, self._store, self._lock = None, None, threading.Lock()
         self._images, self._characters = {}, {}
@@ -93,7 +101,8 @@ class Trial:
         """Review decisions for the agent's proposals in this trial."""
         with self._lock:
             if self._store is None:
-                self._store = ReviewStore(self.state / f"{self.family_id}-reviews.jsonl", self.proposals)
+                self._store = ReviewStore(self.state / f"{self.family_id}-reviews.jsonl", self.proposals,
+                                          saps=[(self.sap["document_id"], self.sap["version"])])
             return self._store
 
     def agent_entries(self):
@@ -299,6 +308,13 @@ def handler_for(bench):
         def log_message(self, *args):
             pass
 
+        def guard_headers(self):
+            """No other site may frame this page or embed its responses."""
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+
         def allowed(self):
             """Only this server's own page may talk to it: the Host and any Origin must be the loopback address it serves."""
             port = self.server.server_address[1]
@@ -316,7 +332,7 @@ def handler_for(bench):
             self.send_header("Content-Type", content_type + ("" if content_type.startswith("image/") else "; charset=utf-8"))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
+            self.guard_headers()
             for name, value in headers:
                 self.send_header(name, value)
             self.end_headers()
@@ -330,6 +346,7 @@ def handler_for(bench):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.guard_headers()
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True
@@ -390,7 +407,7 @@ def handler_for(bench):
                     self.send(200, trial.image(page), "image/png", [("Cache-Control", "private, max-age=3600")])
                 elif url.path == "/api/run":
                     # Starting a run spends money, so it needs the token that only this server's own page can read.
-                    if not hmac.compare_digest(query.get("token", ""), bench.token):
+                    if not hmac.compare_digest(query.get("token", "").encode("utf-8"), bench.token.encode("utf-8")):
                         self.send_json({"error": "A live run must be started from the demo page"}, 403)
                     else:
                         self.stream(query.get("family", ""), query.get("component", ""))
@@ -428,10 +445,10 @@ def handler_for(bench):
                 trial = bench.trial(body["family"])
                 record = trial.review(body["mapping_id"], body["action"], body.get("correction"), note)
                 self.send_json({"review": record, "summary": summary(trial.agent_entries(), trial.store.current)})
-            except (ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as exc:
+            except (ValueError, TypeError, KeyError, AttributeError, RecursionError, json.JSONDecodeError) as exc:
                 # The body may be unread, so this connection cannot carry another request.
                 self.close_connection = True
-                self.send_json({"error": str(exc) or "Invalid request"}, 400)
+                self.send_json({"error": (str(exc) or "Invalid request")[:500]}, 400)
 
     return Handler
 

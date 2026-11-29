@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from traceability.quotes import find_whole, too_short  # noqa: E402
 from traceability.review import load_run, read_jsonl  # noqa: E402
 
 
@@ -52,7 +53,7 @@ RECORD = "benchmark/final-evaluation-record.json"
 def citation_counts(entries, sap=None):
     """Quotations found where they are cited.
 
-    With the SAP at hand, a quotation counts when it occurs in the SAP text of the cited page. Without
+    With the SAP at hand, a quotation counts when it occurs as whole words in the SAP text of the cited page. Without
     it, the check is against the passage text in the run file. A run file's own claims are never used.
     """
     counts = Counter()
@@ -62,7 +63,7 @@ def citation_counts(entries, sap=None):
             quote = " ".join(link["quote"].split())
             where = sap[1].get(link["page"], "") if sap else texts.get(link["passage_id"], "")
             counts["citations"] += 1
-            counts["verified_citations"] += quote in where
+            counts["verified_citations"] += not too_short(quote) and find_whole(quote, where) >= 0
     return counts
 
 

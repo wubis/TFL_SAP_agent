@@ -17,7 +17,7 @@ class Budget:
         rates = prices or PRICES.get(model)
         if max_usd is not None and rates is None:
             raise ValueError(f"No price is recorded for {model}. Pass --usd-per-mtok INPUT OUTPUT CACHE_READ with --max-usd")
-        if max_usd is not None and max_usd <= 0:
+        if max_usd is not None and not max_usd > 0:  # also refuses NaN, which would never stop a run
             raise ValueError("--max-usd must be positive")
         self.rates, self.max_usd, self.spent = rates, max_usd, 0.0
         self.model, self.other_models, self.lock = model, set(), threading.Lock()

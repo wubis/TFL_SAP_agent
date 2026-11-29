@@ -137,7 +137,7 @@ def to_entry(component, answer, sap, constructed, conventions, run_id):
     return entry
 
 
-def ask(client, model, effort, document, component, constructed, rules, log=None, output_type=None):
+def ask(client, model, effort, document, component, constructed, rules, log=None, output_type=None, on_usage=None):
     """One call. The SAP sits in a cached system block so repeated calls reuse it."""
     system = [{"type": "text", "text": INSTRUCTIONS},
               {"type": "text", "text": document, "cache_control": {"type": "ephemeral"}}]
@@ -149,6 +149,8 @@ def ask(client, model, effort, document, component, constructed, rules, log=None
         output_config={"effort": effort, "format": ANSWER_FORMAT},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
     )
+    if on_usage is not None:
+        on_usage(response.usage.model_dump(), response.model)  # counted before anything else can fail
     text = next((block.text for block in response.content if block.type == "text"), None)
     usable = response.stop_reason not in ("refusal", "max_tokens") and text is not None
     if log is not None:
@@ -184,9 +186,7 @@ def run_baseline(family, components, pages, rules, client, model, effort, log=No
             raise ValueError(f"Component {component['component_id']} does not match the selected SAP")
         constructed = shell["authenticity"] == "constructed"
         answer, usage, served = ask(client, model, effort, document, component, constructed, rules, log,
-                                    shell.get("type"))
-        if on_usage is not None:
-            on_usage(usage, served)
+                                    shell.get("type"), on_usage)
         entry = to_entry(component, answer, sap, constructed, conventions if constructed else set(), run_id)
         entry["baseline"]["usage"] = usage
         entry["baseline"]["served_models"] = [served]

@@ -40,7 +40,8 @@ from traceability.mapping import assessment_for
 from traceability.pages import page_png
 from traceability.parallel import LOG_LOCK, ordered_map
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, split_checks
-from traceability.sap_text import Sap, find_whole
+from traceability.quotes import find_whole
+from traceability.sap_text import Sap
 from traceability.retrieval import (BM25, ROOT, component_query, extract_pages, read_components, segment_pages,
                                     select_family, tokens)
 
@@ -292,7 +293,7 @@ def locate_evidence(answer, sap, pool):
     return reasons
 
 
-def check_conflicts(component, output_type, decision, pool, index, client, model, effort, log=None):
+def check_conflicts(component, output_type, decision, pool, index, client, model, effort, log=None, on_usage=None):
     """Second pass over an answer that found support: does the SAP prescribe something else for a slot the label fixes?
 
     Returns the conflicts, a record, the usage, and the served model. A conflict counts only when the value
@@ -311,6 +312,8 @@ def check_conflicts(component, output_type, decision, pool, index, client, model
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
     )
     usage = response.usage.model_dump()
+    if on_usage is not None:
+        on_usage(usage, response.model)  # counted before anything else can fail
     text = next((block.text for block in response.content if block.type == "text"), None)
     answer = None
     if response.stop_reason not in ("refusal", "max_tokens") and text is not None:
@@ -318,6 +321,9 @@ def check_conflicts(component, output_type, decision, pool, index, client, model
             answer = json.loads(text)
         except json.JSONDecodeError:
             answer = None
+    if not isinstance(answer, dict) or not isinstance(answer.get("slots"), list) \
+            or not all(isinstance(slot, dict) for slot in answer["slots"]):
+        answer = None  # a reply of the wrong shape is no usable answer
     conflicts, slots = [], (answer or {}).get("slots", [])
     label = " ".join(component["label"].casefold().split())
     for number, slot in enumerate(slots, 1):
@@ -331,6 +337,9 @@ def check_conflicts(component, output_type, decision, pool, index, client, model
         slot["quote_verified"] = outcome == "verified"
         if slot["label_value_in_label"] and outcome == "verified":
             conflicts.append({**slot, "quote": quote, "passage": passage})
+    # A difference the model reported that code could not verify on both sides. It does not change the status,
+    # and it is counted so a reviewer can see that a possible conflict was set aside.
+    unverified = sum(slot.get("relation") == "different" for slot in slots) - len(conflicts)
     if log is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
         with LOG_LOCK, log.open("a", encoding="utf-8") as handle:
@@ -341,7 +350,8 @@ def check_conflicts(component, output_type, decision, pool, index, client, model
                 "usage": usage, "output": text,
             }, ensure_ascii=False, default=str) + "\n")
     record = {"ran": True, "usable_answer": answer is not None, "slots": slots,
-              "question": (answer or {}).get("question", ""), "conflicts": len(conflicts)}
+              "question": str((answer or {}).get("question", "")), "conflicts": len(conflicts),
+              "differences_not_verified": unverified}
     return conflicts, record, usage, response.model
 
 
@@ -511,9 +521,7 @@ def trace_component(component, index, constructed, rules, client, model, effort,
         if decision is not None:
             if conflict_check and full and decision["status"] in ("supported", "partially_supported"):
                 conflicts, record, extra, served = check_conflicts(component, output_type, decision, pool, index,
-                                                                   client, model, effort, log)
-                if on_usage is not None:
-                    on_usage(extra, served)
+                                                                   client, model, effort, log, on_usage)
                 trace["model_calls"] += 1
                 trace["usage"].update({key: value for key, value in extra.items()
                                        if isinstance(value, int) and not isinstance(value, bool)})
@@ -526,7 +534,8 @@ def trace_component(component, index, constructed, rules, client, model, effort,
                     {key: item[key] for key in ("slot", "label_value", "sap_value", "page")} for item in conflicts],
                       "slots": [{key: item.get(key) for key in ("slot", "label_value", "sap_value", "relation", "page")}
                                 for item in record["slots"]],
-                      "usable": record["usable_answer"], "status": decision["status"]})
+                      "usable": record["usable_answer"], "differences_not_verified": record["differences_not_verified"],
+                      "status": decision["status"]})
             trace["usage"] = dict(trace["usage"])
             return decision, list(pool.values()), trace
         if submissions >= max_submissions:
@@ -590,6 +599,9 @@ def summarize(entries, model, effort):
             "without_a_usable_answer": sum((entry["agent"].get("conflict_check") or {}).get("usable_answer") is False
                                            for entry in entries),
             "changed_the_status": sum(bool((entry["agent"].get("conflict_check") or {}).get("conflicts")) for entry in entries),
+            # The model reported a difference that code could not verify on both sides, so the status stood.
+            "with_a_difference_not_verified": sum(
+                bool((entry["agent"].get("conflict_check") or {}).get("differences_not_verified")) for entry in entries),
         },
         "token_usage": dict(usage),
     }

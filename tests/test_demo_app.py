@@ -191,7 +191,41 @@ def test_a_decision_on_a_live_result_is_still_there_after_a_restart(bench, serve
 
     # A second live result replaces the proposal. The page is told which decision stood on the one it replaced.
     bench.client.turns.extend([[cite("supported", [(1, QUOTE)])], slots()])
-    assert events(run_url(server, component))[-1][1]["replaced_decision"] == "accept"
+    second = events(run_url(server, component))[-1][1]
+    assert second["replaced_decision"] == "accept"
+    post(server + "/api/review", {"family": "TEST", "mapping_id": second["mapping_id"], "action": "reject"})
+
+    # The live file now has two results for one component, and a stop during a write can leave half a line.
+    live = tmp_path / "state" / "live-TEST-run.jsonl"
+    assert live.read_text().count("\n") == 2
+    with live.open("a") as handle:
+        handle.write('{"component": {"component_id": "TEST-TABLE-1:population"}, "mapping": {"mapp')
+    third = demo_app.Workbench(manifest, tmp_path / "sources", None, tmp_path / "state", ocr=False)
+    row = next(item for item in third.trial("TEST").detail()["rows"] if item["component"]["component_id"] == component)
+    assert row["systems"]["agent"]["mapping_id"] == second["mapping_id"] and row["review"]["action"] == "reject"
+    assert third.trial("TEST").store.current[done["mapping_id"]]["action"] == "accept"  # the earlier decision is kept
+
+
+def test_a_state_folder_with_cited_passages_and_no_proposals_still_opens(bench, tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    found = {"passage_id": "TEST-SAP-v1:p1:9", "page": 1, "pdf_page": 1, "section": None, "text": "Listings include excluded participants.",
+             "extraction": "pdf_text", "score": 1.0}
+    (state / "TEST-reviews.jsonl.passages.jsonl").write_text(json.dumps({"sap_id": "TEST-SAP-v1", "sap_version": "1", "passage": found}) + "\n")
+    assert bench.trial("TEST").detail()["rows"]
+
+
+def test_responses_cannot_be_framed_and_odd_requests_get_an_answer(bench, server):
+    headers = get(server + "/")[1]
+    assert headers["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert get(server + "/api/overview")[1]["Cross-Origin-Resource-Policy"] == "same-origin"
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        get(f"{server}/api/run?family=TEST&component=TEST-TABLE-1:population&token=%C3%A9")
+    assert refused.value.code == 403
+    request = urllib.request.Request(server + "/api/review", b"[" * 200_000 + b"]" * 200_000, {"Content-Type": "application/json"})
+    with pytest.raises(urllib.error.HTTPError) as nested:
+        urllib.request.urlopen(request)
+    assert nested.value.code == 400 and bench.client.calls == []
 
 
 def test_malformed_review_requests_get_an_answer(bench, server):

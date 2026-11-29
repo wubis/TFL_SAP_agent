@@ -77,10 +77,46 @@ def test_an_error_in_one_item_reaches_the_consumer():
         next(results)
 
 
-def test_tests_cannot_reach_an_outside_host():
-    import socket
+def test_an_error_stops_new_items_even_while_an_earlier_item_is_still_running():
+    started, lock = [], threading.Lock()
 
-    import pytest
+    def work(item):
+        with lock:
+            started.append(item)
+        if item == 1:
+            time.sleep(0.3)  # slow, so the consumer is still waiting on it when item 2 fails
+        if item == 2:
+            raise ValueError("boom")
+        time.sleep(0.01)
+        return item
+
+    results = ordered_map(work, range(40), workers=4)
+    assert [next(results), next(results)] == [0, 1]
+    with pytest.raises(ValueError, match="boom"):
+        next(results)
+    assert len(started) <= 2 + 4 + 1  # the first two, the failure, and at most the workers in flight when it failed
+
+
+def test_the_items_that_ran_are_always_the_first_n_however_fast_the_work_is():
+    for _ in range(300):
+        spent, started, lock = [0], [], threading.Lock()
+
+        def work(item):
+            with lock:
+                started.append(item)
+                spent[0] += 1
+            return item
+
+        results = list(ordered_map(work, range(30), workers=6, stop=lambda: spent[0] >= 8))
+        assert results == sorted(started) == list(range(len(results)))
+
+
+def test_tests_cannot_reach_an_outside_host(monkeypatch):
+    import os
+    import socket
 
     with pytest.raises(RuntimeError, match="Tests run offline"):
         socket.create_connection(("192.0.2.1", 443), timeout=1)
+    with pytest.raises(RuntimeError, match="Tests run offline"):
+        socket.socket().connect_ex(("192.0.2.1", 443))
+    assert not any(os.environ.get(name) for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY"))

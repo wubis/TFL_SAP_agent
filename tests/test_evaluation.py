@@ -158,6 +158,7 @@ def test_held_out_gates_run_before_any_reference_is_read(workspace, monkeypatch,
     ({"code_fingerprint": None}, "differs from the frozen code"),
     ({"uncommitted_changes": True}, "uncommitted code changes"),
     ({"limit": 3}, "limited to its first 3 components"),
+    ({"sap_text_cache": True}, "could read SAP page text from TRACEABILITY_SAP_CACHE"),
     ({"system": "llm_baseline"}, "the file was produced as 'llm_baseline'"),
     (None, "records no settings"),
 ])
@@ -170,6 +171,16 @@ def test_run_settings_must_equal_the_frozen_configuration(workspace, monkeypatch
     code, error = run_main(evaluate, monkeypatch, capsys, *held_arguments(folder, run, saved))
     assert code == 1 and message in error and not (folder / "benchmark/final-evaluation-record.json").exists()
     assert opened == []
+
+
+def test_the_held_out_evaluation_will_not_start_with_the_page_text_cache_on(workspace, monkeypatch, capsys, entries, tmp_path):
+    evaluate, _, run, saved, folder = workspace
+    open_freeze_gates(evaluate, monkeypatch)
+    opened = reference_reads(evaluate, monkeypatch)
+    run.write_text("".join(json.dumps({**item, "run_settings": AGENT_SETTINGS}) + "\n" for item in entries))
+    monkeypatch.setenv("TRACEABILITY_SAP_CACHE", str(tmp_path / "cache"))
+    code, error = run_main(evaluate, monkeypatch, capsys, *held_arguments(folder, run, saved))
+    assert code == 1 and "TRACEABILITY_SAP_CACHE is set" in error and opened == []
 
 
 def test_fallback_model_partial_run_and_mixed_settings_are_refused(workspace, monkeypatch, capsys, entries):

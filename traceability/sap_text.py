@@ -2,31 +2,10 @@
 
 import hashlib
 
+from traceability.quotes import find_whole, too_short  # noqa: F401  (re-exported)
 from traceability.retrieval import segment_pages
 
 NOT_FOUND_TEXT = "Quotation not found in the text of the cited SAP page."
-
-
-def find_whole(quote, text):
-    """Index of the first place `quote` occurs in `text` as whole words, or -1.
-
-    A match that starts or ends inside a word does not count, so a fragment such as "opulation"
-    cannot stand for a passage that says "population".
-    """
-    start = text.find(quote) if quote else -1
-    while start >= 0:
-        end = start + len(quote)
-        inside_before = start > 0 and text[start - 1].isalnum() and quote[0].isalnum()
-        inside_after = end < len(text) and text[end].isalnum() and quote[-1].isalnum()
-        if not inside_before and not inside_after:
-            return start
-        start = text.find(quote, start + 1)
-    return -1
-
-
-def too_short(quote):
-    """A quotation of one short word identifies nothing. Two words, or twelve characters, is the least that counts."""
-    return len(quote.split()) < 2 and len(quote) < 12
 
 
 class Sap:

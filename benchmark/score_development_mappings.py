@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from traceability.quotes import find_whole, too_short  # noqa: E402
 from traceability.review import ReviewStore, load_run, read_jsonl, resolve  # noqa: E402
 
 
@@ -34,7 +35,6 @@ def matched_reference_ids(assessment, reference, sources):
     unknown, or whose quotation is not in the passage or is a single short word, is counted as
     unverified and never matched.
     """
-    from traceability.sap_text import find_whole, too_short
     matched, hits, unverified = set(), 0, 0
     for link in assessment["evidence"]:
         text, quote = sources.get(link["passage_id"]), " ".join(link["quote"].split())
@@ -69,8 +69,8 @@ def trusted_sources(passages, sap):
         passage_id, text = passage["passage_id"], passage.get("text") or ""
         if passage_id in rebuilt:
             sources[passage_id] = rebuilt[passage_id]
-        elif text and text in page_text.get(passage.get("page"), ""):
-            # A span cut from the page, as the baseline and page-level reads produce.
+        elif text and find_whole(text, page_text.get(passage.get("page"), "")) >= 0:
+            # A span cut from the page, as the baseline and page-level reads produce. It must be whole words of the page.
             sources[passage_id] = text
     return sources
 

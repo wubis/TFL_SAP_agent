@@ -22,7 +22,7 @@ from pathlib import Path
 import anthropic
 
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, split_checks
-from traceability.sap_text import find_whole, too_short
+from traceability.quotes import find_whole, too_short
 
 
 DEFAULT_MODEL = "claude-opus-5-5"

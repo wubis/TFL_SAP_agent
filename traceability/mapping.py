@@ -7,6 +7,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from traceability.quotes import find_whole, too_short
 from traceability.retrieval import ROOT
 
 
@@ -51,8 +52,10 @@ def assessment_for(result, decision, conventions):
             raise ValueError("Evidence requires a passage ID and exact quote")
         candidate = candidates.get(passage_id)
         quote = " ".join(quote.split())
-        if candidate is None or quote not in candidate["text"]:
-            raise ValueError(f"Quote does not match the retrieved passage: {passage_id}")
+        if candidate is None or find_whole(quote, candidate["text"]) < 0:
+            raise ValueError(f"Quote does not match the retrieved passage as whole words: {passage_id}")
+        if too_short(quote):
+            raise ValueError(f"Quote {quote!r} is too short to identify what the SAP says. Quote the whole clause")
         evidence.append({"passage_id": passage_id, "page": candidate["page"],
                          "section": candidate["section"] or "Unidentified section",
                          "quote": quote, "extraction": candidate.get("extraction", "pdf_text")})

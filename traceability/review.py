@@ -96,7 +96,7 @@ class ReviewStore:
     sidecar file because the shared review record has no time fields.
     """
 
-    def __init__(self, path, entries, schema=None, conventions=None):
+    def __init__(self, path, entries, schema=None, conventions=None, saps=()):
         self.path = Path(path)
         self.timing_path = self.path.with_name(self.path.name + ".timing.jsonl")
         self.entries = {entry["mapping"]["mapping_id"]: entry for entry in entries}
@@ -105,7 +105,8 @@ class ReviewStore:
         rules = load_conventions() if conventions is None else conventions
         self.convention_ids = {rule["convention_id"] for rule in rules}
         self.passages_path = self.path.with_name(self.path.name + ".passages.jsonl")
-        self.saps = {(entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]) for entry in entries}
+        # `saps` names SAP versions the caller serves even when no proposal for them is loaded yet.
+        self.saps = {(entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]) for entry in entries} | set(saps)
         self.extra_passages = {}
         if self.passages_path.exists():
             # Passages a reviewer found by search and cited. They are reloaded so the citation can be audited later.

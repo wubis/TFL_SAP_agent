@@ -55,6 +55,16 @@ def test_sign_test_and_interval_handle_the_edges():
     assert low == pytest.approx(0.502, abs=0.005) and high == pytest.approx(0.708, abs=0.005)
 
 
+def test_an_incomplete_duplicated_or_padded_run_file_is_refused(entries):
+    refs = references()
+    compare_runs.require_complete(entries, refs, "run.jsonl")
+    for broken in (entries[:1], [*entries, entries[0]]):
+        with pytest.raises(ValueError, match="cannot be scored"):
+            compare_runs.require_complete(broken, refs, "run.jsonl")
+    with pytest.raises(ValueError, match="cannot be scored"):
+        compare_runs.require_complete(entries, {**refs, "TEST:another": {}}, "run.jsonl")
+
+
 def test_unknown_component_and_held_out_family_are_refused(entries):
     with pytest.raises(ValueError, match="No development reference"):
         compare_runs.component_scores(entries, {})

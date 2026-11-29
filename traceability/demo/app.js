@@ -48,6 +48,22 @@ const words = text => String(text || "").replace(/_/g, " ");
 const badge = status => h("span", { class: "badge " + (status || "none") }, status ? STATUS[status] : "Not run");
 
 let toastTimer;
+// The same rule as traceability/quotes.py: a quotation is whole words and whole numbers of the text, and not one tiny word.
+const JOINERS = ".,-'\u2019_/";
+const alnum = char => /[\p{L}\p{N}]/u.test(char || " ");
+function insideWord(text, at, edge, step) {
+  const near = text[at + step] || " ", far = text[at + 2 * step] || " ";
+  if (alnum(near)) return alnum(edge) || JOINERS.includes(edge);
+  return alnum(edge) && JOINERS.includes(near) && alnum(far);
+}
+function wholeWords(quote, text) {
+  if (!quote || (quote.split(" ").length < 2 && quote.length < 5)) return false;
+  for (let start = text.indexOf(quote); start >= 0; start = text.indexOf(quote, start + 1)) {
+    if (!insideWord(text, start, quote[0], -1) && !insideWord(text, start + quote.length - 1, quote[quote.length - 1], 1)) return true;
+  }
+  return false;
+}
+
 function toast(message) {
   const node = $("#toast");
   node.textContent = message;
@@ -226,6 +242,13 @@ function conflictRow(check) {
       h("td", { class: "state" }, h("span", { class: "dot part" }), "Not checked"));
   }
   const clashes = (check.slots || []).filter(slot => slot.relation === "different" && slot.quote_verified !== false && slot.label_value_in_label !== false);
+  const unproven = (check.slots || []).filter(slot => slot.relation === "different" && !clashes.includes(slot));
+  if (!clashes.length && unproven.length) {
+    return h("tr", {}, h("th", {}, "Conflict check"),
+      h("td", {}, "The check reported a difference that code could not verify, so the status stands: "
+        + unproven.map(slot => `${slot.slot}: '${slot.label_value}' against '${slot.sap_value}'`).join("; ")),
+      h("td", { class: "state" }, h("span", { class: "dot part" }), "Difference not verified"));
+  }
   const text = clashes.length
     ? clashes.map(slot => `${slot.slot}: the label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'`).join("; ")
     : `Checked ${(check.slots || []).length} value${(check.slots || []).length === 1 ? "" : "s"} the label states against the SAP's rules.`;
@@ -240,7 +263,7 @@ function evidenceList(assessment, row, editable) {
   }
   const texts = new Map(passagesFor(row).map(passage => [passage.passage_id, passage.text]));
   return h("ol", { class: "evidence" }, assessment.evidence.map((item, index) => {
-    const unverified = texts.has(item.passage_id) && !texts.get(item.passage_id).includes(squash(item.quote));
+    const unverified = texts.has(item.passage_id) && !wholeWords(squash(item.quote), texts.get(item.passage_id));
     return h("li", { class: state.quote === item.quote ? "on" : "" },
       h("button", { class: "quote", onclick: () => showEvidence(item), title: "Show on the SAP page" },
         h("div", { class: "ref" }, h("b", {}, `SAP p. ${item.page}`), ` · ${item.section || "section not identified"}`,
@@ -357,7 +380,7 @@ async function decide(action) {
 
 // ---- trace ----------------------------------------------------------------------------------------
 
-function stepNode(step, pending) {
+function stepNode(step, pending, record) {
   let cls = "", title, sub = null;
   switch (step.type) {
     case "started":
@@ -394,9 +417,15 @@ function stepNode(step, pending) {
       break;
     }
     case "conflict_check": {
-      const clash = step.conflicts.length > 0, unusable = step.usable === false;
-      cls = clash ? "bad" : unusable ? "warn" : "ok";
-      title = h("span", {}, h("b", {}, "Conflict check"), clash ? " found a different rule in the SAP " : unusable ? " returned no usable answer, so the status was not checked " : " found no conflict ", clash ? badge(step.status) : null);
+      // Runs saved before the step carried these fields fall back to the run's own conflict record.
+      const clash = step.conflicts.length > 0;
+      const unusable = step.usable === false || (step.usable === undefined && record && record.usable_answer === false);
+      const unproven = !clash && (step.differences_not_verified > 0 || (step.differences_not_verified === undefined
+        && (step.slots || []).some(slot => slot.relation === "different")));
+      cls = clash ? "bad" : unusable || unproven ? "warn" : "ok";
+      title = h("span", {}, h("b", {}, "Conflict check"), clash ? " found a different rule in the SAP "
+        : unusable ? " returned no usable answer, so the status was not checked "
+        : unproven ? " reported a difference that code could not verify, so the status stands " : " found no conflict ", clash ? badge(step.status) : null);
       const slots = step.slots || [];
       sub = slots.length ? h("table", { class: "slots" },
         h("tr", {}, h("th", {}, "Value the label states"), h("th", {}, "SAP prescribes"), h("th", {}, "Relation")),
@@ -441,7 +470,7 @@ function renderTrace() {
       costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(3)}` : null,
     ].filter(Boolean).join(" · ")) : null);
   const body = steps.length
-    ? h("ol", { class: "steps" }, steps.map((step, index) => stepNode(step, index >= shown)))
+    ? h("ol", { class: "steps" }, steps.map((step, index) => stepNode(step, index >= shown, !run || run.mode === "replay" ? agent && agent.conflict_check : null)))
     : h("p", { class: "none-note" }, agent ? "This saved run has no step record. It was made before steps were recorded."
         : live.enabled ? "No run yet. Press Run the agent now." : "No run is loaded for this component.");
   box.replaceChildren(head, body);
@@ -498,7 +527,14 @@ function runLive() {
     if (run.finished) return;
     source.close();
     run.finished = true;
-    toast("The connection to the demo server was lost during the run.");
+    if (run.steps.length) {
+      toast("The connection to the demo server was lost during the run.");
+    } else {
+      // Nothing arrived, so the run never started. A restarted server has a new session token: fetch it and say so.
+      api("/api/overview").then(overview => { state.overview = overview; renderMode(); if (state.run === run) renderTrace(); },
+        () => {});
+      toast("The run could not start. If the demo server was restarted, press Run the agent now again.");
+    }
     if (state.run === run) renderTrace();
   };
 }
@@ -513,7 +549,7 @@ function systemColumn(name, system) {
     checks ? h("p", { class: "small" }, `Claim ${words(checks.claim_finding)}. Applies to: ${words(checks.applies_to_finding)}.`) : null,
     h("p", { class: "small" }, assessment.rationale.length > 260 ? assessment.rationale.slice(0, 260) + "..." : assessment.rationale),
     assessment.evidence.length ? h("ul", {}, assessment.evidence.map(item => {
-      const verified = (texts.get(item.passage_id) || "").includes(squash(item.quote));
+      const verified = wholeWords(squash(item.quote), texts.get(item.passage_id) || "");
       return h("li", {}, h("a", { href: "#", onclick: event => { event.preventDefault(); showEvidence(item); } }, `p. ${item.page}`),
         ` "${item.quote.length > 90 ? item.quote.slice(0, 90) + "..." : item.quote}"`, verified ? "" : h("span", { class: "flag" }, " not verified"));
     })) : h("p", { class: "small" }, "No citation."));
@@ -612,7 +648,7 @@ function renderPassages() {
 
 function citeSelection(passage) {
   const quote = squash(window.getSelection().toString());
-  if (!quote || !passage.text.includes(quote)) { toast("Select the exact words inside this passage first."); return; }
+  if (!wholeWords(quote, passage.text)) { toast("Select whole words inside this passage: at least two words, or one word of five letters."); return; }
   if (state.correcting.evidence.some(item => item.passage_id === passage.passage_id && item.quote === quote)) return;
   state.correcting.evidence.push({ passage_id: passage.passage_id, page: passage.page, section: passage.section, quote, extraction: passage.extraction });
   renderFinding();

@@ -86,12 +86,19 @@ def no_outside_calls(monkeypatch):
     """No test may reach a model or any other outside host. Loopback stays open for the local servers under test."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("TRACEABILITY_SAP_CACHE", raising=False)  # a test that wants the cache sets it itself
-    connect = socket.socket.connect
+    # A proxy on loopback would carry a request to an outside host past the check below, so none is configured.
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    monkeypatch.setenv("NO_PROXY", "*")
 
-    def guarded(self, address, *args):
-        host = address[0] if isinstance(address, tuple) else address
-        if self.family in (socket.AF_INET, socket.AF_INET6) and host not in ("127.0.0.1", "::1", "localhost"):
-            raise RuntimeError(f"A test tried to connect to {host}. Tests run offline.")
-        return connect(self, address, *args)
+    def guard(connect):
+        def guarded(self, address, *args):
+            host = address[0] if isinstance(address, tuple) else address
+            if self.family in (socket.AF_INET, socket.AF_INET6) and host not in ("127.0.0.1", "::1", "localhost"):
+                raise RuntimeError(f"A test tried to connect to {host}. Tests run offline.")
+            return connect(self, address, *args)
+        return guarded
 
-    monkeypatch.setattr(socket.socket, "connect", guarded)
+    monkeypatch.setattr(socket.socket, "connect", guard(socket.socket.connect))
+    monkeypatch.setattr(socket.socket, "connect_ex", guard(socket.socket.connect_ex))

@@ -65,7 +65,8 @@ const fs = require('fs');
     const text = card.querySelector('p').firstChild;
     const range = document.createRange();
     range.setStart(text, 0);
-    range.setEnd(text, Math.min(60, text.data.length));
+    // Whole words only: the page refuses a selection that ends inside a word.
+    range.setEnd(text, text.data.length > 60 ? text.data.lastIndexOf(' ', 60) : text.data.length);
     const selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
@@ -74,6 +75,22 @@ const fs = require('fs');
     return words;
   });
   await page.waitForFunction(count => document.querySelectorAll('#tab-finding .evidence li').length === count + 1, before);
+  // A selection cut inside a word is refused with a message and adds nothing.
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.passage')].find(node => node.querySelector('.ref span').textContent.startsWith('Search result'));
+    const text = [...card.querySelector('p').childNodes].find(node => node.nodeType === 3 && node.data.trim().length > 12);
+    const range = document.createRange();
+    const from = text.data.search(/\S/);
+    range.setStart(text, from + 1);
+    range.setEnd(text, from + 9);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    card.querySelector('.cite button').click();
+  });
+  await page.waitForTimeout(300);
+  check(await page.locator('#tab-finding .evidence li').count() === before + 1
+    && (await page.locator('#toast').textContent()).includes('whole words'), 'a selection cut inside a word is refused');
   check(cited.length > 10 && (await page.locator('#tab-finding .evidence').textContent()).includes(cited.trim().slice(0, 30)), 'a passage found by search was cited: ' + JSON.stringify(cited.slice(0, 40)));
   await page.locator('#tab-finding select').selectOption('needs_review');
   await page.locator('#tab-finding textarea').nth(1).fill('Does the general listing rule or the title decide who is listed?');

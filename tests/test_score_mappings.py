@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 from conftest import METHOD, POPULATION, SAP_ID, SAP_VERSION, cited
 
 spec = importlib.util.spec_from_file_location(
@@ -73,6 +75,34 @@ def test_unverified_links_never_earn_credit(entries):
     result = scorer.report("all", scorer.score(entries, references(), {})["all"])
     assert (result["proposed_links"], result["matched_links"], result["unverified_links"]) == (2, 0, 2)
     assert result["matched_anchors"] == 0
+
+
+def test_a_quotation_cut_from_inside_a_word_or_too_short_is_unverified_everywhere(entries):
+    from traceability.mapping import assessment_for
+
+    inside, short, whole = "eceived at least one dose", "FAS", "received at least one dose"
+    entries[1]["mapping"]["assessment"] = {"status": "supported", "rationale": "x", "convention_ids": [], "open_questions": [],
+                                           "evidence": [cited(POPULATION, inside), cited(POPULATION, short), cited(POPULATION, whole)]}
+    result = scorer.report("all", scorer.score(entries, references(), {})["all"])
+    assert result["unverified_links"] == 2
+    # The evaluation report's citation count uses the same rule as the scorer.
+    spec = importlib.util.spec_from_file_location("evaluate_for_test", Path(__file__).resolve().parents[1] / "benchmark/evaluate.py")
+    evaluate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluate)
+    counts = evaluate.citation_counts([entries[1]], None)
+    assert (counts["citations"], counts["verified_citations"]) == (3, 1)
+    # So does the check a reviewer's correction passes through.
+    answer = lambda quote: {"status": "supported", "rationale": "r", "open_questions": [], "convention_ids": [],
+                            "evidence": [{"passage_id": POPULATION[0], "quote": quote}]}
+    assert assessment_for(entries[1]["retrieval"], answer(whole), set())["evidence"][0]["quote"] == whole
+    for quote, message in ((inside, "whole words"), (short, "too short")):
+        with pytest.raises(ValueError, match=message):
+            assessment_for(entries[1]["retrieval"], answer(quote), set())
+    # A cut-out passage in a run file is trusted only when it is whole words of the page.
+    page_text = {POPULATION[1]: POPULATION[3]}
+    span = lambda text: {"passage_id": "X:p4:span:1", "page": POPULATION[1], "text": text}
+    assert scorer.trusted_sources([span("all randomized participants")], ({}, page_text)) == {"X:p4:span:1": "all randomized participants"}
+    assert scorer.trusted_sources([span("andomized participants")], ({}, page_text)) == {}
 
 
 def test_reviewer_found_passage_counts_only_with_its_saved_text(entries):

@@ -50,6 +50,8 @@ def test_problems_catches_what_the_pipeline_would_reject():
     req = request()
     assert problems(decided(GOOD), req) == []
     assert "not an exact continuous substring" in problems(decided(WRONG_VISIT_QUOTE), req)[0]
+    assert "whole words" in problems(decided(answer(evidence=[(METHOD[0], "NCOVA model")])), req)[0]  # starts inside a word
+    assert "too short" in problems(decided(answer(evidence=[(METHOD[0], "FAS")])), req)[0]
     assert "not one of the supplied candidates" in problems(decided(answer(evidence=[("unknown", "x")])), req)[0]
     assert "needs at least one quotation" in problems(decided(answer()), req)[0]
     assert "needs at least one open question" in problems(decided(answer("needs_review")), req)[0]

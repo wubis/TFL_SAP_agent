@@ -1,7 +1,6 @@
 """Run per-component work on a few threads and keep the results in input order."""
 
 import threading
-from concurrent.futures import ThreadPoolExecutor
 
 LOG_LOCK = threading.Lock()
 
@@ -10,11 +9,14 @@ def ordered_map(work, items, workers=1, stop=None):
     """Yield work(item) for each item that was started, in input order.
 
     The first item runs alone, so the calls that follow can reuse the prompt cache it wrote. `stop` is
-    asked before each item starts. Once it answers true, no further item starts; items already running
-    finish and are still yielded, so nothing that was paid for is dropped. For a spending cap this means
-    `work` must record its own spend as it goes, and the cap can then be passed by at most the `workers`
-    components in flight when it was reached. When `work` raises, results before that item are yielded,
-    then the error is raised, and no further item starts.
+    asked, under one lock, each time a worker is about to take the next item. Once it answers true no
+    further item starts, so the items that ran are exactly the first N, and every one of them is yielded.
+    For a spending cap this means `work` must record its own spend as it goes, and the cap can then be
+    passed by at most the `workers` items in flight when it was reached.
+
+    When `work` raises, no further item starts. Results before the failed item are yielded and then the
+    error is raised. Items that were in flight after it finish, so their spend is recorded, and their
+    results are dropped. The generator returns only after every worker has finished.
     """
     items = list(items)
     stop = stop or (lambda: False)
@@ -24,20 +26,50 @@ def ordered_map(work, items, workers=1, stop=None):
                 return
             yield work(item)
         return
-    cancelled, skipped = threading.Event(), object()
+    if stop():
+        return
+    yield work(items[0])
 
-    def guarded(item):
-        # Workers take items in input order, and stop() stays true once true, so the skipped items are a suffix.
-        return skipped if cancelled.is_set() or stop() else work(item)
+    lock = threading.Lock()
+    changed = threading.Condition(lock)
+    results, state = {}, {"next": 1, "halt": False}
 
-    try:
-        if stop():
-            return
-        yield work(items[0])
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for result in pool.map(guarded, items[1:]):
-                if result is skipped:
+    def run():
+        while True:
+            with lock:
+                # Taking the next item and asking stop() are one step, so no later item can start before an earlier one.
+                if state["halt"] or state["next"] >= len(items) or stop():
+                    state["halt"] = True
+                    changed.notify_all()
                     return
-                yield result
+                index = state["next"]
+                state["next"] += 1
+            try:
+                outcome = (True, work(items[index]))
+            except BaseException as error:  # handed to the consumer, in order
+                outcome = (False, error)
+            with lock:
+                results[index] = outcome
+                if not outcome[0]:
+                    state["halt"] = True
+                changed.notify_all()
+
+    threads = [threading.Thread(target=run, daemon=True) for _ in range(min(workers, len(items) - 1))]
+    for thread in threads:
+        thread.start()
+    try:
+        for index in range(1, len(items)):
+            with lock:
+                while index not in results and not (state["halt"] and index >= state["next"]):
+                    changed.wait()
+                if index not in results:
+                    return
+                done, value = results.pop(index)
+            if not done:
+                raise value
+            yield value
     finally:
-        cancelled.set()
+        with lock:
+            state["halt"] = True
+        for thread in threads:
+            thread.join()
