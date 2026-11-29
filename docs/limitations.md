@@ -2,15 +2,16 @@
 
 [Project overview](project-overview.md) · [Evaluation report](evaluation-report.md)
 
-Last updated November 15, 2026.
+Last updated November 29, 2026.
 
 ## Not yet measured
 
-- The agent and the general-purpose LLM have each run once on development data. The assessor-only ablation has not run. Results come from one run per system, and model output varies between runs.
-- On development data the agent is level with the general-purpose LLM on status accuracy, abstains less often, and never answers needs review where the reference does. After one instruction change, checked on 32 components, both improved and the LLM was ahead on status (22 against 17). The agent's measured advantages are more evidence found and quotations that always verify.
-- The full development set has not been rerun with the changed instructions, so there is no complete before-and-after on all 82 components.
-- The annotation guide does not say whether a shell element that the SAP's general rule leaves out is not found or needs review. The agent and the reference disagree on several such components.
-- SAP text is extracted page by page without regard to columns. On a two-column SAP such as TARVA the columns interleave, passages mix unrelated sentences, and a quotation that is correct in the document may not be contiguous in the extracted text. TAPS-2 in the held-out set has the same layout. The Claude assessor, the tool-using agent, and the general-purpose LLM baseline are written and tested with a stand-in client. Whether the live calls and the model's responses behave as intended, and the accuracy, cost, and run time, are unknown until they run.
+- The current development numbers (agent 74 of 82 statuses correct in each of three runs, general-purpose LLM 70 or 71) come from instructions, a rubric, and a conflict check that were all shaped by reading mistakes on those same 82 components. They are tuning numbers. The 95% intervals of the two systems overlap, and the lead is four components.
+- The reference answers are AI-written. No team member has signed off any family, so a "correct" status means agreement with an unsigned reference.
+- The two-finding rubric and the conflict definition are in the systems' instructions and in `traceability/rubric.py`. The annotation guide and terminology guide have not been changed to match, because that is a team decision. Until they are, the systems and the guide state the status rules in different words.
+- The annotation guide gives no ruling on six kinds of case behind the agent's eight remaining misses, listed in section 7 of the evaluation report.
+- The two ablations (retrieved passages only, no conflict check) ran once each. The assessor-only ablation has not run.
+- Two-column pages are now extracted in column order by detecting the gutter in the page layout. The detector was checked on the TARVA SAP and against false positives on ANB020-004 and APRIL. It has not seen TAPS-2 in the held-out set, which has the same layout.
 - No person has reviewed a full shell in the reviewer interface, so there is no reviewer time or correction data. The correct, restart, export, and score workflow has been run in a real browser by script on ANB020-004.
 - No unmatched link has been adjudicated.
 - Nothing has been run on the held-out families.
@@ -48,7 +49,9 @@ Last updated November 15, 2026.
 
 ## Agent behavior
 
-- The agent's lookups are keyword search, read a section by heading text, and read a page. It cannot view page images, so a table that extracts badly is hard for it to use.
+- With `--context auto` the agent sends the whole SAP text with every call when it is at most 600,000 characters, and falls back to retrieved passages for a longer SAP. All three development SAPs fit. The fallback path scored 70 of 82 in its one run.
+- The conflict check runs only in whole-SAP context and only on answers that found support. It counts a conflict only when the differing value is in the component's own label and the SAP quotation is located on its page, so a conflict that depends on context outside the label is missed.
+- The agent's lookups are keyword search, read a section by heading text, and read a page. Sending images of scanned pages is available behind `--scanned-page-images`. It made no measurable difference on development data and is off by default.
 - All three systems may answer not found in the supplied SAP after a documented search. The assessor sees only its retrieved candidates, so its not-found answers rest on a narrower search than the agent's or the baseline's. Each record lists the searches behind the answer.
 - The spending cap uses recorded list prices and counts cache writes at twice the input rate. It is a guard that errs high, not a bill.
 - When the agent reaches its lookup or submission limit it returns needs review with no evidence. That is safe for the reviewer and lowers measured accuracy.
@@ -62,6 +65,13 @@ Last updated November 15, 2026.
 - The shell page image is shown only for shells that sit on a single page of the supplied PDF. TARVA's shell is a Word supplement and has no image.
 - Without proposals, a reviewer can cite only passages found through the search box, which is keyword search over the same passages the agent uses.
 - The page's export leaves out proposals a reviewer was not shown. The command-line export includes them, so run it only after the review session.
+
+## Demo page
+
+- `traceability.demo_app` serves development families only and refuses to start without their SAP PDFs. It shows saved runs and can run the agent live on one component at a time.
+- Its spending cap is checked before each live run, so one run can pass it. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within the cache lifetime cost about a tenth of that.
+- Quote highlights on a page image come from character positions in the PDF text layer, or from Tesseract word boxes on scanned pages. A quotation that spans a page break is highlighted only on its first page.
+- It is a single-user local page, like the reviewer interface, and shares its review store format.
 
 ## Environment
 

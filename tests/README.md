@@ -5,7 +5,7 @@ pip install -r requirements.txt
 python3 -m pytest tests
 ```
 
-All data in the tests is fictional. Two tests need the original source documents and are skipped unless `TRACEABILITY_SOURCES` points to a folder holding them. `tests/browser/` holds a separate browser check of the reviewer page.
+All data in the tests is fictional. Two tests need the original source documents and are skipped unless `TRACEABILITY_SOURCES` points to a folder holding them. `tests/browser/` holds separate browser checks of the reviewer page and the demo page. No test may reach an outside host: `conftest.py` removes `ANTHROPIC_API_KEY` and refuses any connection that is not to loopback, so a test that would call a model fails.
 
 ## Review findings and the tests that would catch them again
 

@@ -7,3 +7,6 @@ Run files and prompt logs are not stored here because they contain SAP text whos
 | Folder | What ran |
 | --- | --- |
 | `development-2026-11-15/` | The agent, the general-purpose LLM, and keyword search on the three development families. First runs against the live API. |
+| `development-2026-11-29/` | Three runs each of the final agent and the general-purpose LLM, and one run each of two agent ablations. `spec.json` names the runs, `report.md` is the scored report from `benchmark/development_report.py`, and `run-summaries/` holds each run's settings, statuses, token usage, and estimated cost. |
+
+`development-latest.json` is the same report as data. The demo page's Results view reads it.

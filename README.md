@@ -22,20 +22,26 @@ The source documents are not stored here. Download each from the link in the [so
 | Parse a development family's shells | `python3 -m traceability.dev_shells` | [Step 3](docs/build/03-traceability-agent.md#parse-the-development-shells) |
 | Keyword retrieval | `python3 -m traceability.retrieval` | [Step 3](docs/build/03-traceability-agent.md#run-the-retrieval-baseline) |
 | Hybrid retrieval | `python3 -m traceability.hybrid` | [Step 3](docs/build/03-traceability-agent.md#hybrid-retrieval) |
-| Agent with lookup tools | `python3 -m traceability.agent` | [Step 3](docs/build/03-traceability-agent.md#run-the-agent) |
+| Agent | `python3 -m traceability.agent` | [Step 3](docs/build/03-traceability-agent.md#run-the-agent) |
 | General-purpose LLM baseline | `python3 -m traceability.llm_baseline` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-baselines-on-development-data) |
+| Demo page | `python3 -m traceability.demo_app` | [Demo walkthrough](docs/demo.md) |
 | Reviewer interface | `python3 -m traceability.reviewer_app` | [Step 4](docs/build/04-reviewer-interface.md#run-the-reviewer-interface) |
 | Export the matrix | `python3 -m traceability.review export` | [Step 4](docs/build/04-reviewer-interface.md#run-the-reviewer-interface) |
 | Score and report | `python3 benchmark/evaluate.py` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-evaluation) |
+| Compare runs, build the development report | `python3 benchmark/compare_runs.py`, `python3 benchmark/development_report.py` | [Evaluation report](docs/evaluation-report.md#9-reproducing-these-results) |
 | Blind check of unmatched links | `python3 benchmark/adjudication.py` | [Step 5](docs/build/05-evaluation-and-release.md#adjudicate-unmatched-links) |
 | Reviewer crossover plan and effort | `python3 benchmark/crossover_plan.py`, `python3 benchmark/reviewer_effort.py` | [Step 4](docs/build/04-reviewer-interface.md#review-with-and-without-proposals) |
 | Tag challenge cases, record sign-off | `python3 benchmark/challenge_tags.py`, `python3 benchmark/sign_off.py` | [Annotation guide](benchmark/annotation-guide.md#tag-challenge-cases) |
 | Check the live API | `python3 benchmark/live_check.py` | [Step 5](docs/build/05-evaluation-and-release.md#check-the-live-api-first) |
 | Freeze before the held-out run | `python3 benchmark/freeze_config.py` | [Step 5](docs/build/05-evaluation-and-release.md#freeze-and-run-the-held-out-evaluation) |
 
+## Current development results
+
+On the 82 development components, in three runs each, the agent had 74 support statuses correct every time and a general-purpose LLM reading the same SAP had 70, 70, and 71. Keyword search found 85 of 120 reference passages, the LLM 102 to 104, and the agent 104 to 107. These numbers come from tuning on the same components against reference answers no person has signed off, and the held-out trials have not been run. Details are in [section 5.6 of the evaluation report](docs/evaluation-report.md#56-second-round-of-changes-measured-on-all-82-components).
+
 ## Documents
 
-[Terminology guide](benchmark/terminology.md) · [Annotation guide](benchmark/annotation-guide.md) · [Evaluation report (draft)](docs/evaluation-report.md) · [Known limitations](docs/limitations.md) · [Demo walkthrough](docs/demo.md)
+[Terminology guide](benchmark/terminology.md) · [Annotation guide](benchmark/annotation-guide.md) · [Evaluation report (draft)](docs/evaluation-report.md) · [Known limitations](docs/limitations.md) · [Demo walkthrough](docs/demo.md) · [Agent framework decision](docs/decisions/agent-framework.md)
 
 ## Rules that hold everywhere
 

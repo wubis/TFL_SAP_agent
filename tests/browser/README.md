@@ -24,3 +24,14 @@ python3 benchmark/score_development_mappings.py --family NCT03469934 \
 Phase 1 corrects the table's population label with two candidate passages and the listing's population label with a passage found by search. Phase 2 checks, after a restart, that the decisions, the correction, and the searched passage are all shown again, and downloads the matrix.
 
 Result on November 15, 2026: both phases passed with no page errors. The exported matrix had 65 rows. Scoring the reviewed assessments gave 3 links, 2 matched to reference anchors, 0 unverified, and 1 component with complete evidence, against 0 links before review.
+
+## Demo page
+
+`demo_workflow.js` drives the demo page: browse, replay a saved run, run the agent live when the server has an API key, accept one proposal, correct another with a passage found by search, export, and open the Results and How it works views. It saves a screenshot at each step. It needs Node, Playwright, the three development SAP PDFs, and saved run files as described in the [demo walkthrough](../../docs/demo.md).
+
+```sh
+python3 -m traceability.demo_app --sources sources --runs runs/demo-runs --state runs/demo-check --port 8771 &
+node tests/browser/demo_workflow.js http://127.0.0.1:8771 runs/screenshots
+```
+
+Result on November 29, 2026: every check passed with no page errors, in replay mode and with one live run on the ANB020-004 population label (2 model calls, 11.8 seconds, $0.89 with a cold cache).

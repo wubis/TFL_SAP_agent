@@ -1,10 +1,13 @@
 """Traceability agent: one model with SAP lookup tools and a bounded evidence-gathering loop.
 
-For each shell component, code retrieves the first candidates with BM25. The model then decides
-whether to search again with other wording, read a page, or read a section a passage refers to,
-and finally submits an assessment. Code runs every lookup, checks every quotation against the
-passages the model was shown, and enforces the limits. When the lookup or attempt limit is reached
-without a verifiable answer, the component is recorded as needs_review for a human reviewer.
+For each shell component, code retrieves the first candidates with BM25. In full context the whole
+SAP text is also sent, cached, and the candidates are pointers into it. The model may search again
+with other wording, read a page, or read a section, and then submits two findings: whether the
+label's own claim is established, and whether the SAP provides for what the claim applies to. Code
+locates every quotation on the page it cites, derives the status from the two findings, and
+enforces the limits. After an answer that found support, a second call looks for a SAP passage
+that prescribes something else for a value the label states. When the lookup or attempt limit is
+reached without a verifiable answer, the component is recorded as needs_review for a human reviewer.
 
     python3 -m traceability.agent --family NCT03469934 --pdf SAP_001.pdf --ocr \
       --components benchmark/development/NCT03469934/components.jsonl \

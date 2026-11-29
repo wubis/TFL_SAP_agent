@@ -1,47 +1,52 @@
 # Demo Walkthrough
 
-[Project overview](project-overview.md) · [Reviewer interface](build/04-reviewer-interface.md)
+[Project overview](project-overview.md) · [Evaluation report](evaluation-report.md) · [Reviewer interface](build/04-reviewer-interface.md)
 
-This walkthrough traces one component from the shell to the exported matrix, using the development calibration family ANB020-004. It takes about five minutes to present.
+The demo page shows the three development trials: every shell component, the agent's proposal and the findings behind it, the SAP page with the cited words marked, the agent's steps, the three systems side by side, and the development results. With an API key it also runs the agent live on one component. The walkthrough below takes about five minutes.
+
+The demo page is for showing the project. The [reviewer interface](build/04-reviewer-interface.md) is the tool for the timed reviewer study and keeps its own guide.
 
 ## Before the demo
 
-Download the ANB020-004 statistical methods bundle linked in the [source manifest](../data/source-manifest.json) and install the tools in [README](../README.md). Then produce a run file. With an API key, use the agent:
+Install the tools in the [README](../README.md). Put the three development SAP PDFs from the [source manifest](../data/source-manifest.json) in one folder, with any file names. The page matches them by checksum and refuses to start if one is missing.
+
+The page needs a run file for each trial and system it shows, named `agent-<family>-run.jsonl` and `llm_baseline-<family>-run.jsonl`, in one folder. Run files are not stored in this repository because they contain SAP text. Use a saved set, or make one (about $4 for the agent and $2.50 for the baseline on all three trials):
 
 ```sh
-python3 -m traceability.dev_shells --family NCT03469934 --pdf SAP_001.pdf > runs/anb-components.jsonl
-
-python3 -m traceability.agent --family NCT03469934 --pdf SAP_001.pdf --ocr \
-  --components runs/anb-components.jsonl --log runs/agent-log.jsonl > runs/agent-run.jsonl
+mkdir -p runs/demo-runs
+python3 -m traceability.agent --family NCT03469934 --pdf sources/anb020.pdf --ocr --workers 6 \
+  --components benchmark/development/NCT03469934/components.jsonl > runs/demo-runs/agent-NCT03469934-run.jsonl
+python3 -m traceability.llm_baseline --family NCT03469934 --pdf sources/anb020.pdf --ocr --workers 6 \
+  --components benchmark/development/NCT03469934/components.jsonl > runs/demo-runs/llm_baseline-NCT03469934-run.jsonl
 ```
 
-Without a key, the pipeline still parses and retrieves, and every mapping starts as needs review:
+Repeat for `NCT02128555` and `ISRCTN12368131`. Then start the page and open the printed address:
 
 ```sh
-python3 -m traceability.shell_pipeline --pdf SAP_001.pdf --pdf-shells --ocr > runs/agent-run.jsonl
+python3 -m traceability.demo_app --sources sources --runs runs/demo-runs --state runs/demo --max-usd 3
 ```
 
-Start the reviewer interface and open the printed address.
+Without `ANTHROPIC_API_KEY` in the environment the page says "Replay only" and everything except live runs works. With the key it says "Live runs on" and shows the session's spending against the cap. The cap is checked before each live run. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within a few minutes cost about a tenth of that. Set `TRACEABILITY_SAP_CACHE` to a folder so the page starts in seconds after the first time.
 
-```sh
-python3 -m traceability.reviewer_app --run runs/agent-run.jsonl --reviews runs/reviews.jsonl \
-  --family NCT03469934 --pdf SAP_001.pdf --ocr
-```
+Take the backup screenshots before presenting: `node tests/browser/demo_workflow.js http://127.0.0.1:8770 runs/screenshots` walks the steps below and saves one image per step.
 
 ## Steps to show
 
-1. **The shell and its components.** Pick the FEV1 summary table in the shell menu. The left pane lists every component the parser found: the title, the population label, each column and row label, and the footnotes.
-2. **One component in context.** Select the population label, Full Analysis Set. The middle pane shows what the label inherits: the endpoint, the treatment groups, and the shell and SAP versions. Open Shell page to show the original table. With an agent run, open the list of searches the agent ran.
-3. **The evidence.** The right pane shows candidate SAP passages with section and page. Two passages matter here. Section 5.3 defines the Full Analysis Set. Section 17.2.1.1 applies it to the secondary efficacy endpoints, which include FEV1. The label needs both.
-4. **A relevant mention that is not support.** Point to the Safety Analysis Set passage among the candidates. It uses similar words for a different population.
-5. **A review action.** If the proposal cites both passages, accept it. Otherwise press Correct, select the exact words in each passage, press Cite selected text, set the status, and save. Show that a correction with a status of partially supported is refused until an open question is written.
-6. **A component with no SAP support.** Select the `Predicted FEV1 (L)` listing column. Show a search of the whole SAP from the right pane, and that not found in the supplied SAP records an absence, with no claim that the shell is wrong.
-7. **Reopen.** Reload the page. The decisions are still there.
-8. **Export.** Press Export matrix (CSV). Open the file and show one row per quotation, each with its own section and page, the proposed status, the decision, and the status that stands after review.
+1. The shell and its components. Pick "Table: FEV1 summary by visit" in the Shell menu. The left pane lists every component the parser found, each with the agent's proposed status. Open the Shell tab on the right to show the original page.
+2. One finding. Select the population label, Full Analysis Set. The middle pane shows the status, the rationale, and the two findings: the claim and what it applies to. The right pane opens the SAP page with the first quotation marked. Section 5.3 defines the set and Section 17.2.1.1 applies it to the secondary efficacy endpoints, which include FEV1. The label needs both.
+3. A conflict. Select the column `ANB020 (N=XX)`. The agent proposes needs review, and the findings table shows why: the label reads ANB020, and Appendix 2 on scanned page 43 of the SAP gives Dummy1 as the display label for that arm. The open question asks a person which one stands.
+4. The agent's steps. Open the Trace tab and press "Replay the saved run". The steps appear in order with their timings: the candidates from keyword search, each model call, the code check that located every quotation, and the conflict check. With a key, press "Run the agent now" on another component to show the same steps live.
+5. A component with no SAP support. Filter by "Not found" and open one. No passage is cited, and the status records an absence. It makes no claim that the shell is wrong.
+6. The three systems. Open "Compare systems" to see keyword search's top passages, the general-purpose LLM's answer, and the agent's answer for the same component.
+7. A review action. Press Accept on one proposal. On another press Correct, search the SAP in the Passages tab, select the exact words in a passage, press "Cite selection", set the status, and save. A correction to partially supported or needs review is refused until an open question is written.
+8. Export. Use "Export matrix: CSV" at the bottom of the list. The file has one row per quotation with its section and page, the proposed status, the decision, and the status that stands after review.
+9. Results. Open the Results view for the measured numbers and their cautions, and "How it works" for the flow diagram.
+
+Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.
 
 ## Points to state while presenting
 
-- Code parses, retrieves, and checks every quotation. The model chooses what to look up and judges whether a passage applies. A person makes the final decision.
+- Code parses, retrieves, locates every quotation, and derives the status from the model's two findings. The model reads and judges. A person makes the final decision.
 - The agent stops after a fixed number of lookups and attempts and hands the component to the reviewer.
-- Reference annotations are never shown to the agent. They are used only for scoring.
-- State which results are measured and which are pending, as listed in the [evaluation report](evaluation-report.md).
+- Reference annotations are never shown to the agent or to this page. They are used only for scoring.
+- The development numbers are tuning numbers against reference answers no person has signed off. The held-out trials have not been run.

@@ -4,6 +4,8 @@
 
 **Status on November 15, 2026.** This draft holds the design, the scoring rules, the team's decisions on procedure, and the results that exist: keyword and hybrid retrieval, shell parsing, and the first agent and general-purpose LLM runs on the three development families. No person has reviewed a shell, no unmatched link has been adjudicated, and nothing has been run on held-out families. Sections that wait on those runs say so. Every number here was produced by a script in this repository from the original source documents.
 
+**Status on November 29, 2026.** The agent and the general-purpose LLM were changed and rerun on the 82 development components, three runs each on the final code. Section 5.6 holds those results and replaces section 5.4 as the current development numbers. The reference answers are still AI-written and unsigned, no person has reviewed a shell, no unmatched link has been adjudicated, and nothing has been run on held-out families.
+
 ## 1. Question
 
 Can an agent link individual components of table, figure, and listing (TFL) shells to the statistical analysis plan (SAP) passages that support them, so reviewers can inspect the basis for each reporting specification?
@@ -57,11 +59,11 @@ Reference annotations were written and source-audited by AI annotators. ANB020-0
 | --- | --- | --- | --- |
 | Keyword search | Component label and context, the paired SAP | BM25 over 90-word SAP passages. Ranks passages. Assigns no status. | Run on development |
 | Hybrid retrieval | The same | BM25 and embedding rankings combined by reciprocal rank fusion, with a local embedding model. | Run on development with two models |
-| General-purpose LLM | One component, the whole paired SAP as text, display conventions | One model call. No tools, no quote check before the answer is accepted, no retry. | Run on development |
-| Agent | One component, first candidates from BM25, display conventions | One model with three lookup tools and a submit tool. Code checks every quotation. At most 6 lookups and 2 submissions per component, then needs review. | Run on development |
+| General-purpose LLM | One component, the whole paired SAP as text, display conventions | One model call. No tools, no quote check before the answer is accepted, no retry. Records the same two findings as the agent, and code derives the status. | Run on development, 3 runs |
+| Agent | One component, the whole paired SAP as cached text, first candidates from BM25 as pointers, display conventions | One model with three lookup tools and a submit tool. It records two findings and code derives the status. Code locates every quotation on its cited page. At most 6 lookups and 2 submissions per component, then needs review. A second call checks answers that found support for a conflict with the SAP. | Run on development, 3 runs |
 | Assessor only | One component, the top candidates | One model call on retrieved candidates with a quote check and one retry. An ablation of the agent without lookups. | Written, not run |
 
-All three language-model systems use the same model at the same effort, which the team confirmed for a fair comparison. Each logs the model, full prompt, output, and token usage of every call, and every run file records its settings and a fingerprint of the code that produced it. The settings to freeze are in `benchmark/evaluation-config.draft.json`. The limits of 8 first candidates, 6 lookups, and 2 submissions were set as defaults before any model run and have not been tuned on any family.
+All three language-model systems use the same model at the same effort, which the team confirmed for a fair comparison. Each logs the model, full prompt, output, and token usage of every call, and every run file records its settings and a fingerprint of the code that produced it. The settings to freeze are in `benchmark/evaluation-config.draft.json`. The limits of 8 first candidates, 6 lookups, and 2 submissions were set as defaults before any model run and have not been tuned on any family. The instructions, the two-finding rubric, the whole-SAP context, and the conflict check were all developed on the development families after reading mistakes there, as section 5.6 describes.
 
 All three may answer not found in the supplied SAP after a documented search, and the record lists the searches that were run. A component that rests only on a display convention takes the same status with the convention ID and no SAP passage. The team adopted this rule on November 15, 2026, because the proposal measures correct abstention and the earlier assessor instruction made every such reference component unanswerable.
 
@@ -197,6 +199,66 @@ Three things stand out, and none was tuned further:
 
 This check ran 32 components once per system. It shows direction, not a precise effect. Estimated spend for it was $3.38, bringing the running estimate to about $12.60.
 
+### 5.6 Second round of changes, measured on all 82 components
+
+November 29, 2026. Model `claude-opus-5-5` at medium effort served every call. Each system ran three times on the final code. Counts are in `results/development-2026-11-29/`, and `benchmark/development_report.py` rebuilds the tables below from the run files.
+
+| System | Status correct | Reference anchors found | Components with every evidence group covered | Quotations not verified |
+| --- | --- | --- | --- | --- |
+| Keyword search (BM25, 10 candidates) | not applicable | 85/120 | 37/66 | none cited |
+| General-purpose LLM | 70, 70, 71 of 82 | 102, 102, 104 of 120 | 54, 53, 53 of 66 | 0, 0, 1 |
+| Agent | 74, 74, 74 of 82 | 107, 104, 106 of 120 | 55, 52, 54 of 66 | 0, 0, 0 |
+
+For one run of 82 components, the 95% Wilson interval is 82% to 95% for the agent and 76% to 91% for the general-purpose LLM. The intervals overlap. The agent's lead is four components, and they are the same four in every run.
+
+| Reference answer | Components | General-purpose LLM | Agent |
+| --- | ---: | --- | --- |
+| supported | 35 | 35, 35, 35 | 35, 35, 35 |
+| partially supported | 23 | 18.7 mean | 18, 18, 18 |
+| not found in the supplied SAP | 16 | 15, 15, 15 | 15, 15, 15 |
+| needs review | 8 | 1.7 mean | 6, 6, 6 |
+
+| Shell type | Components | General-purpose LLM, status | Agent, status | General-purpose LLM, anchors | Agent, anchors |
+| --- | ---: | --- | --- | --- | --- |
+| Table | 57 | 50, 50, 51 | 52, 52, 52 | 72, 72, 74 of 82 | 76, 75, 76 of 82 |
+| Figure | 8 | 4, 4, 4 | 6, 6, 6 | 13 of 18 | 13 of 18 |
+| Listing | 17 | 16, 16, 16 | 16, 16, 16 | 17 of 20 | 18, 16, 17 of 20 |
+
+What changed between section 5.4 and these runs, with status correct out of 82 after each step:
+
+| Step | General-purpose LLM | Agent |
+| --- | --- | --- |
+| November 15 first run | 51 | 50 |
+| Claim-not-context wording (section 5.5), full set | 57, 60 | 47, 54 |
+| Two recorded findings, status derived by code | 70, 71 | not run alone |
+| Agent reads the whole SAP, cached | 70, 71 | 69, 70 |
+| Output type shown to every system | 69, 71 | 70, 71 |
+| Conflict check, and column order on two-column pages | 70 | 74, 75 |
+| Final measurement | 70, 70, 71 | 74, 74, 74 |
+
+The two-finding rubric was the largest single change, and it helped both systems equally. Each system records whether the label's own claim is established and whether the SAP provides for the item the claim applies to, and code turns that pair into the status. Before this change the agent moved by 7 components between two identical runs. After it, three runs gave the same total.
+
+Two ablations, one run each:
+
+| Configuration | Status correct | Reference anchors found | Estimated cost per run |
+| --- | --- | --- | --- |
+| Agent, retrieved passages only | 70/82 | 97/120 | $6.96 |
+| Agent, whole SAP, no conflict check | 71/82 | 105/120 | $2.96 |
+| Agent, whole SAP and conflict check | 74/82 | 104 to 107 of 120 | about $3.90 |
+| General-purpose LLM | 70 to 71 of 82 | 102 to 104 of 120 | $2.47 |
+
+What these runs show:
+
+- Without the conflict check the agent is level with the general-purpose LLM on status. The check accounts for the lead: it turns six of the eight needs-review references into needs-review answers, against one or two for the LLM.
+- Reading the whole SAP from cached context costs less than repeated lookups over retrieved passages and finds more anchors.
+- The agent has cited no quotation that code could not locate on its page. The LLM had one such quotation in three runs.
+- Sending images of scanned pages made no measurable difference and is off by default.
+- Extracting two-column pages in column order removed the interleaving that section 5.4 reported for TARVA.
+
+Read these numbers with three cautions. Every change was made after reading the systems' mistakes on these same 82 components, so they are tuning numbers and the held-out families are the test. The reference answers are AI-written and no person has signed them off. ANB020-004 supplies 64 of the 82 components.
+
+Estimated API spend for this round is about $106, and about $119 since the first live call, using list prices.
+
 ## 6. Reviewer effort
 
 Not yet run. The design the team agreed is a small crossover on development families.
@@ -223,7 +285,18 @@ The procedure is run on development runs first so it is settled, then once on th
 
 ## 7. Failure review
 
-Pending model runs. Each unmatched or wrong-status mapping on development data will be assigned one cause:
+The agent is wrong on the same eight components in all three final runs. Each one turns on a ruling the annotation guide does not yet give, so they are listed here as questions for the team and were not tuned further.
+
+| Component | Trial | Reference | Agent | The open ruling |
+| --- | --- | --- | --- | --- |
+| Control arm (N=), Intervention arm (N=) | APRIL | partially supported | supported | Is an unfilled placeholder such as (N=) a missing detail? |
+| Mean Eosinophil Counts (units) | ANB020-004 | partially supported | supported | The same question for (units). |
+| Patient No./Treatment | ANB020-004 | partially supported | supported | Does a listing column need its own SAP sentence when the listing as a whole is specified? |
+| Actual plot will have x- and y-axes and time points modified according to actual study data | ANB020-004 | partially supported | not found | Is a note about how the final plot will be drawn a claim the SAP should support? |
+| Omit visits with fewer than five observed participants in either treatment arm | ANB020-004 | not found | needs review | When the SAP's general rule leaves no room for a footnote's rule, is that an absence or a conflict? |
+| At 26 weeks, mean (sd); At 52 weeks, mean (sd) | TARVA | needs review | not found | The reference sees two competing readings of the SAP. The agent sees no statement at all. |
+
+The cause list for unmatched links still applies to the adjudication in section 6a:
 
 - wrong population, endpoint, visit, or treatment group (a relevant mention taken as support)
 - a general rule applied where an endpoint-specific exception governs
@@ -266,5 +339,15 @@ python3 benchmark/evaluate.py --partition development \
 
 python3 benchmark/coverage_report.py
 ```
+
+The section 5.6 tables come from run files and a specification that names them:
+
+```sh
+python3 benchmark/development_report.py --spec results/development-2026-11-29/spec.json --runs-root runs \
+  --pdf NCT03469934:SAP_001.pdf --pdf NCT02128555:tarva-sap.pdf --pdf ISRCTN12368131:april-sap.pdf \
+  --out-json results/development-latest.json --out-md results/development-2026-11-29/report.md
+```
+
+`benchmark/compare_runs.py` compares any two runs component by component, with a Wilson interval and a sign test.
 
 Repeat the retrieval command for `NCT02128555` and `ISRCTN12368131` with their PDFs and add a `--retrieval` argument for each. Add `--ocr` for the OCR rows. Source links and checksums are in the manifest. These runs used Ghostscript 10.02.1, Tesseract 5.3.4, and Poppler 24.02.0.
