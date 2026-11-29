@@ -6,7 +6,7 @@
 
 **Status on November 29, 2026.** The agent and the general-purpose LLM were changed and rerun on the 82 development components, three runs each on the pushed code. Section 5.6 holds those results and replaces section 5.4 as the current development numbers. The reference answers are still AI-written and unsigned, no person has reviewed a shell, no unmatched link has been adjudicated, and nothing has been run on held-out families.
 
-**Later on November 29, 2026.** The project received rulings on the seven questions listed in section 7. They were applied as section 5.7 describes: the retrieval rules that named development trials were replaced with a general one, the rulings were written into the shared rule text and proposed for the guides, the development references were rechecked by reviewers who saw no system output, and both systems were rerun. Section 5.7 holds the current development numbers. The guide changes and the reference changes await a teammate's approval, and the held-out references still follow the earlier guide.
+**Later on November 29, 2026.** The project received rulings on seven questions this report had listed as open. They were applied as section 5.7 describes: the retrieval rules that named development trials were replaced with a general one, the rulings were written into the shared rule text and proposed for the guides, the development references were rechecked by AI reviewers who saw no system output, and both systems were rerun. Section 5.7 holds the current development numbers. The guide changes and the reference changes await a teammate's approval, and the held-out references still follow the earlier guide.
 
 ## 1. Question
 
@@ -51,7 +51,7 @@ Each reference record can carry `challenge_cases` tags from the proposal's list.
 
 Also countable from the records: 40 components need more than one passage or claim, 7 have a needs-review reference status, and 6 have evidence on a scanned page. The one unsupported footnote became a needs-review record in the recheck, so development now has no record for that case.
 
-Unsupported footnotes, convention-only components, and alternative valid passages have one record or none. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
+Unsupported footnotes and convention-only components have one record or none, and alternative valid passages have two. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
 
 Six families is the final count unless a new family fills a gap. A rule in the [source notes](../data/README.md#adding-a-family-after-the-freeze) fixes the partition of any added family before its documents are opened.
 
@@ -270,12 +270,12 @@ Estimated API spend for this round is about $129, and about $141 since the first
 
 ### 5.7 After the rulings
 
-November 29, 2026. The project received answers to the seven questions in section 7. Four things followed, in this order.
+November 29, 2026. The project received answers to seven questions this report had listed as open: five about recurring annotation cases, one about adopting the two-finding rule in the guides, and one about the retrieval rules that named development trials. Four things followed, in this order.
 
-1. Retrieval. The patterns that named one sponsor, one protocol, and one trial's header were replaced by a rule that needs no knowledge of the document: a line that recurs on at least half of the pages, with its numbers masked, is a running header or footer. The heading rule for "Presentation of Treatment Groups" and the query boost for treatment columns were removed. On the three development SAPs the general rule removes the same lines as before, sends the same ten ANB020-004 pages to OCR, and also removes the TARVA article's running header. A test fails if any trial identifier from the manifest appears in the code every system runs.
-2. Rule text. The rulings were written into the one rule text all three systems are given, and proposed for the annotation guide and the terminology guide. Two display conventions were proposed for every shell: columns that only identify or locate a listing record, and figure styling.
-3. References. Two annotators who saw no system output rechecked all 82 development references independently under the amended guide, and an adjudicator reconciled each batch. Seven records changed and 75 stood. Each family has a log of both annotators' decisions and the adjudicator's reason in `recheck-2026-11-29.jsonl`.
-4. Reruns. Each system ran three times on the code as pushed (commit `9f520d9`), and the two ablations ran once.
+1. Retrieval. The patterns that named one sponsor, one protocol, and one trial's header were replaced by a rule that needs no knowledge of the document: a line that recurs within eight lines of the top or bottom of at least four pages in ten, with its numbers masked, is a running header or footer. A page is sent to OCR when its text layer has fewer than twenty words of its own. The heading rule for "Presentation of Treatment Groups" and the query boost for treatment columns were removed. On the three development SAPs the general rule removes the same lines as before, sends the same ten ANB020-004 pages to OCR, and also removes the TARVA article's running header. A test fails if any trial identifier from the manifest appears in the code every system runs. The scorer matches a link to a reference by page and quotation, never by passage ID (`benchmark/score_development_mappings.py`, `matched_reference_ids`).
+2. Rule text. The rulings were written into the one rule text all three systems are given, and proposed for the annotation guide and the terminology guide. Two display conventions were proposed for every shell: identifier and layout columns of a listing, and figure styling.
+3. References. Two AI annotators who saw no system output rechecked all 82 development references independently under the amended guide, and an AI adjudicator reconciled each batch. Seven records changed and 75 stood. Each family has a log of both annotators' decisions and the adjudicator's reason in `recheck-2026-11-29.jsonl`.
+4. Reruns. Each system ran three times on the code as pushed (commit `16c2946`), and the two ablations ran once.
 
 The seven reference changes:
 
@@ -292,36 +292,36 @@ Results against the rechecked references:
 | System | Status correct | Reference anchors found | Components with every evidence group covered | Quotations not verified |
 | --- | --- | --- | --- | --- |
 | Keyword search (BM25, 10 candidates) | not applicable | 86/127 | 37/67 | none cited |
-| General-purpose LLM | 75, 74, 73 of 82 | 107, 107, 106 of 127 | 54, 56, 55 of 67 | 0, 1, 0 |
-| Agent | 78, 78, 77 of 82 | 113, 110, 112 of 127 | 57, 55, 57 of 67 | 0, 0, 0 |
+| General-purpose LLM | 74, 72, 73 of 82 | 106, 105, 109 of 127 | 55, 53, 56 of 67 | 0, 0, 0 |
+| Agent | 75, 77, 76 of 82 | 110, 108, 108 of 127 | 55, 53, 53 of 67 | 0, 0, 0 |
 
-For one run of 82 components, the 95% Wilson interval is 88% to 98% for the agent and 82% to 95% for the general-purpose LLM. The intervals overlap.
+For one run of 82 components, the 95% Wilson interval is 85% to 97% for the agent and 80% to 94% for the general-purpose LLM. The intervals overlap. Run by run, the agent's lead is one, five, and three components.
 
 | Reference answer | Components | General-purpose LLM | Agent |
 | --- | ---: | --- | --- |
-| supported | 39 | 38, 38, 37 | 39, 38, 38 |
-| partially supported | 21 | 19, 18, 19 | 17, 18, 18 |
-| not found in the supplied SAP | 15 | 15, 15, 14 | 15, 15, 15 |
-| needs review | 7 | 3, 3, 3 | 7, 7, 6 |
+| supported | 39 | 37, 36, 37 | 36, 38, 37 |
+| partially supported | 21 | 19, 19, 19 | 18, 18, 18 |
+| not found in the supplied SAP | 15 | 15, 14, 14 | 14, 15, 14 |
+| needs review | 7 | 3, 3, 3 | 7, 6, 7 |
 
 | Trial | Components | General-purpose LLM | Agent |
 | --- | ---: | --- | --- |
-| ANB020-004 | 64 | 59, 58, 58 | 62, 62, 61 |
+| ANB020-004 | 64 | 59, 58, 59 | 62, 61, 62 |
 | TARVA | 7 | 5, 5, 5 | 5, 5, 5 |
-| APRIL | 11 | 11, 11, 10 | 11, 11, 11 |
+| APRIL | 11 | 10, 9, 9 | 8, 11, 9 |
 
 | Shell type | Components | General-purpose LLM, status | Agent, status |
 | --- | ---: | --- | --- |
-| Table | 57 | 53, 53, 52 | 55, 55, 54 |
+| Table | 57 | 52, 51, 51 | 52, 54, 53 |
 | Figure | 8 | 5, 5, 5 | 6, 6, 6 |
-| Listing | 17 | 17, 16, 16 | 17, 17, 17 |
+| Listing | 17 | 17, 16, 17 | 17, 17, 17 |
 
 | Configuration, one run each for the ablations | Status correct | Reference anchors found | Estimated cost per run |
 | --- | --- | --- | --- |
-| Agent, retrieved passages only | 72/82 | 101/127 | $8.11 |
-| Agent, whole SAP, no conflict check | 74/82 | 111/127 | $3.18 |
-| Agent, whole SAP and conflict check | 77 to 78 of 82 | 110 to 113 of 127 | about $4.10, or about $7.00 from a cold prompt cache |
-| General-purpose LLM | 73 to 75 of 82 | 106 to 107 of 127 | $2.10 to $2.60 |
+| Agent, retrieved passages only | 73/82 | 98/127 | $8.17 |
+| Agent, whole SAP, no conflict check | 71/82 | 109/127 | $3.09 |
+| Agent, whole SAP and conflict check | 75 to 77 of 82 | 108 to 110 of 127 | about $4.05, or $6.81 from a cold prompt cache |
+| General-purpose LLM | 72 to 74 of 82 | 105 to 109 of 127 | $2.07 to $2.62 |
 
 How much of the change in the totals comes from the references and how much from the systems:
 
@@ -329,20 +329,22 @@ How much of the change in the totals comes from the references and how much from
 | --- | --- | --- |
 | Before the rulings, earlier references (section 5.6) | 70, 70, 71 | 75, 74, 75 |
 | The same runs against the rechecked references | 74, 74, 74 | 75, 76, 77 |
-| Rulings in the rule text and general retrieval rules, first wording | 72, 70, 71 | 76, 74, 76 |
-| Listing-column rule held to the ruling (the code as pushed) | 75, 74, 73 | 78, 78, 77 |
+| Rulings in the rule text and general retrieval rules, first wording (commit `a3bad2c`) | 72, 70, 71 | 76, 74, 76 |
+| Listing-column rule narrowed (commit `9f520d9`) | 75, 74, 73 | 78, 78, 77 |
+| Rule text in the rulings' own terms (commit `16c2946`, the code as pushed) | 74, 72, 73 | 75, 77, 76 |
 
 What these runs show:
 
-- The reference changes alone raise the general-purpose LLM by about four components and the agent by about one. Four of the seven changed references moved to an answer both systems already gave. So the agent's lead narrows from four or five components to three to five.
-- The lead is still the conflict check. Without it the agent scores 74, level with the LLM. The agent answers needs review for six or seven of the seven such references and the LLM for three.
-- The lead is still on ANB020-004. On TARVA and APRIL the two systems are level within one component.
-- Removing the trial-specific retrieval rules cost nothing measurable on status. Keyword search alone found 81 of 120 anchors under the earlier references after the change, against 85 before. The four it lost had been found only through the query boost.
-- The first wording of the listing-column rule was broader than the ruling. It said a column is established when "a definition elsewhere in the SAP" names its variable, where the ruling says "the SAP defines it for that endpoint". Both systems then credited a demographics definition of age toward a spirometry listing, which both annotators had kept as not found. The wording was corrected to the ruling's scope and the systems were rerun. This correction was made after seeing those answers, so it is one more piece of tuning on development data.
+- The reference changes alone, with no change to either system, raise the general-purpose LLM by three or four components and the agent by none to two. Two of the seven changed references moved to an answer both systems gave in every run. The two APRIL arm columns moved to supported, which the LLM had given in five of six answers and the agent in two of six. So the agent's lead narrows: it was four or five components before the rulings and is one to five now.
+- The lead is still the conflict check. Without it the agent scores 71. The agent answers needs review for six or seven of the seven such references and the LLM for three.
+- The lead is still on ANB020-004. On TARVA the two systems are level, and on APRIL the agent ranges from 8 to 11 of 11.
+- The effect of the general retrieval rules on status was not measured apart from the rule text, because both changed in the same step. Keyword search alone found 81 of 120 anchors under the earlier references after the first version of the change, against 85 before. The four it lost had been found only through the query boost.
+- The wording of the shared rule text moves the totals by up to three components, with the systems otherwise unchanged. The last three rows of the table differ only in that wording. The first wording was broader than the ruling on listing columns, and both systems credited a demographics definition of age toward a spirometry listing. The second narrowed it after those answers were seen, which is one more piece of tuning on development data. The third was written after a sentence-by-sentence check against the rulings, without regard to its effect on the score, and it is the one in the code as pushed.
+- Where the rule text now follows a ruling word for word and the rechecked reference took another reading, the agent loses credit. The ruling asks whether the SAP says which population count heads a column. For the APRIL arm columns the SAP does not say whether the count is the randomised or the analysed number, the agent answers partially supported in three of six answers, and the reference says supported.
 
-The cautions of section 5.6 all still apply. The references are AI-written and unsigned, the same person-hours that tuned the agent also proposed the rule text, and ANB020-004 supplies 64 of the 82 components. One caution is new: the held-out references were written under the earlier guide and have not been opened. Before the freeze, someone who is not tuning the agent has to recheck them under the amended guide, or the held-out scores will measure the difference between the two guides.
+The cautions of section 5.6 all still apply. The references are AI-written, AI-rechecked, and unsigned. The same work that tuned the agent also wrote the guide text the annotators followed. ANB020-004 supplies 64 of the 82 components. Two cautions are new. The held-out references were written under the earlier guide and have not been opened: before the freeze, a person who is not tuning the agent has to recheck them under the amended guide, or the held-out scores will measure the difference between the two guides. And the guide and the recheck decide six points the rulings left open, which section 7 lists.
 
-Estimated API spend for this step is about $56, and about $196 since the first live call, using list prices.
+Estimated API spend for this step is about $94, and about $235 since the first live call, using list prices.
 
 ## 6. Reviewer effort
 
@@ -370,17 +372,28 @@ The procedure is run on development runs first so it is settled, then once on th
 
 ## 7. Failure review
 
-Section 5.6 listed the agent's misses as questions for the team. The project received rulings on them on November 29, 2026, and section 5.7 describes how they were applied. Against the rechecked references the agent is wrong in at least two of three runs on four components:
+An earlier version of this section listed the agent's misses as questions for the team. The project received rulings on them on November 29, 2026, and section 5.7 describes how they were applied. One of the earlier questions got no ruling and needs none now: whether "unless otherwise specified" in the APRIL effect-size footnote leaves something the SAP must settle. The reference stayed supported in the recheck.
+
+Against the rechecked references the agent is wrong in at least two of three runs on six components:
 
 | Component | Trial | Reference | Agent | What separates them |
 | --- | --- | --- | --- | --- |
-| At 26 weeks, mean (sd); At 52 weeks, mean (sd) | TARVA | partially supported | not found | The reference credits the visit, which the SAP prescribes, and finds mean and SD unsupported. The agent treats the row as a statistic that the SAP never prescribes. The adjudicator recorded doubt between the two. |
-| Mean Eosinophil Counts (units) | ANB020-004 | partially supported | supported | Both find that the SAP names the measure and gives no unit for it. The agent treats the empty (units) as layout and stops there. The reference follows the ruling's second step and leaves the unit unsupported. The two annotators disagreed on this one. |
-| Actual plot will have x- and y-axes and time points modified according to actual study data | ANB020-004 | supported | not found in two of three runs | The reference reads the time points as prescribed by Section 20 and the axes as styling. In two runs the agent reads the whole note as styling and records it under the figure-styling convention, which takes the not found status. The two annotators disagreed on this one too. |
+| At 26 weeks, mean (sd); At 52 weeks, mean (sd) | TARVA | partially supported | not found | The reference credits the visit, which the SAP prescribes, and finds mean and SD unsupported. The agent treats the row as a statistic that the SAP never prescribes, which is what the ruling on silence gives when the visit is taken as the item and not the claim. The adjudicator recorded doubt between the two. |
+| Intervention arm (N=) | APRIL | supported | partially supported in two of three runs | The agent asks the ruling's question, which population count heads the column, and finds that the SAP does not say whether it is the randomised or the analysed number. The reference treats the empty count as layout and the arm as provided for. The Control arm column varies the same way in one run. |
+| Mean Eosinophil Counts (units) | ANB020-004 | partially supported | supported | Both find that the SAP names the measure and gives no unit for it. The agent treats the empty (units) as layout and stops there. The reference leaves the unit unsupported. The two annotators disagreed on this one. |
+| Actual plot will have x- and y-axes and time points modified according to actual study data | ANB020-004 | supported | not found | The reference reads the time points as prescribed by Section 20 and the axes as styling. The agent reads the whole note as styling and records it under the figure-styling convention, which takes the not found status. The two annotators disagreed on this one too. |
+| P-value | APRIL | not found | needs review in two of three runs | The SAP says its results table is shown in an appendix, and that appendix page is the shell itself, which is kept out of the SAP evidence. The agent applies the rule that an absence cannot be claimed when the page that would settle it cannot be read. The reference records an absence. |
 
-Three more components change answer between runs: the figure's time axis, the Placebo column, and the plot note above.
+The guide and the recheck decide six points that the rulings left open. They are listed in `benchmark/annotation-guide.md` under "Points these texts decide that the rulings leave open", and four of the rows above turn on them. The team has to confirm or correct each one before sign-off:
 
-One interpretation in the guide needs the team's confirmation. The ruling on a general rule that leaves no room for the label and the ruling on silence about a statistic meet at a line the guide now draws like this: a rule that prescribes all, every, or only something leaves no room for a label that departs from it, and a list that omits an item is silent about that item.
+1. The line between a conflict and silence: a rule that prescribes all, every, or only something against a list that omits an item.
+2. A count slot where the SAP names the arm and the analysis set and does not say which count is meant.
+3. A row that names a visit and a statistic, where the SAP prescribes the visit and is silent on the statistic.
+4. A listing column whose variable the SAP defines only for another output.
+5. A figure note that is part claim and part styling.
+6. The two display conventions proposed for identifier and layout columns and for figure styling.
+
+A seventh follows from the P-value row: whether a page that holds the shell, and is therefore not supplied as SAP evidence, makes the search incomplete.
 
 The cause list for unmatched links still applies to the adjudication in section 6a:
 
@@ -426,7 +439,7 @@ python3 benchmark/evaluate.py --partition development \
 python3 benchmark/coverage_report.py
 ```
 
-The section 5.6 tables come from run files and a specification that names them:
+The section 5.7 tables come from run files and a specification that names them:
 
 ```sh
 python3 benchmark/development_report.py --spec results/development-2026-11-29-rulings/spec.json --runs-root runs \
