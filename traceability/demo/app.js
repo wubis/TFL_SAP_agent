@@ -35,7 +35,19 @@ const FINDING = {
   not_applicable: ["", "Not applicable"],
 };
 const DECISION = { accept: "Accepted", correct: "Corrected", reject: "Rejected", pending: "Pending" };
-const SYSTEM = { agent: "Traceability agent", llm_baseline: "General-purpose LLM", keyword_search: "Keyword search" };
+const SYSTEM = { agent: "Traceability agent", llm_baseline: "General-purpose LLM", llm_two_pass: "Two-pass LLM", keyword_search: "Keyword search" };
+// Why a difference the conflict check reported did not count, in the order code tests them.
+const SET_ASIDE = {
+  label_value_in_label: "the value is not in the component's own label",
+  quote_verified: "the quotation of the rule is not on the page it cites",
+  sap_value_in_quote: "the quotation does not carry the value said to be prescribed",
+  governs_this_component: "the rule is stated for another population, endpoint, visit, or analysis, or its scope could not be told",
+  scope_quote_verified: "the words that say what the rule applies to could not be located",
+};
+// A reported difference counts when every check passed. Runs saved before the checks were recorded carry two of them.
+const counts = slot => slot.relation === "different" && (Array.isArray(slot.set_aside_because)
+  ? slot.set_aside_because.length === 0 : slot.quote_verified !== false && slot.label_value_in_label !== false);
+const reasons = slot => (slot.set_aside_because || []).map(name => SET_ASIDE[name] || name).join("; ") || "code could not verify it";
 
 const state = {
   overview: null, trial: null, family: null, shell: null, selected: null,
@@ -192,10 +204,15 @@ function renderMode() {
   const live = state.overview.live, node = $("#mode");
   node.className = "mode" + (live.enabled ? " live" : "");
   node.textContent = live.enabled
-    ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of $${live.max_usd.toFixed(2)}`
-    : STATIC ? "Hosted copy · read-only" : "Replay only";
-  node.title = live.enabled ? "The agent can be run on a component from the Trace tab."
-    : STATIC ? "Saved runs are shown. Review and live runs work in the local demo." : "No API key was set, so saved runs are replayed.";
+    ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
+    : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
+  node.title = live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
+    : STATIC ? (state.overview.access === "restricted" ? "This copy holds documents whose redistribution has not been approved. It is for the team only. " : "")
+      + "Saved runs are shown. Review and live runs work in the local demo." : "No API key was set, so saved runs are replayed.";
+  if (state.overview.reviewer) {
+    node.textContent += ` · reviewer ${state.overview.reviewer}`;
+    node.title += " Decisions are saved in this reviewer's own folder, and the Results view is off.";
+  }
 }
 
 async function loadTrial(family, keep) {
@@ -315,19 +332,32 @@ function conflictRow(check) {
     return h("tr", {}, h("th", {}, "Conflict check"), h("td", {}, "The check returned no usable answer, so this status was not checked for a conflict."),
       h("td", { class: "state" }, h("span", { class: "dot part" }), "Not checked"));
   }
-  const clashes = (check.slots || []).filter(slot => slot.relation === "different" && slot.quote_verified !== false && slot.label_value_in_label !== false);
+  const clashes = (check.slots || []).filter(counts);
   const unproven = (check.slots || []).filter(slot => slot.relation === "different" && !clashes.includes(slot));
   if (!clashes.length && unproven.length) {
     return h("tr", {}, h("th", {}, "Conflict check"),
-      h("td", {}, "The check reported a difference that code could not verify, so the status stands: "
-        + unproven.map(slot => `${slot.slot}: '${slot.label_value}' against '${slot.sap_value}'`).join("; ")),
-      h("td", { class: "state" }, h("span", { class: "dot part" }), "Difference not verified"));
+      h("td", {}, "The check reported a difference that did not pass every test, so the status stands. ",
+        unproven.map(slot => h("div", { class: "scope" }, `${slot.slot}: '${slot.label_value}' against '${slot.sap_value}'. Set aside because ${reasons(slot)}.`))),
+      h("td", { class: "state" }, h("span", { class: "dot part" }), "Difference set aside"));
   }
+  const before = check.checks_before;
   const text = clashes.length
-    ? clashes.map(slot => `${slot.slot}: the label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'`).join("; ")
+    ? clashes.map(slot => h("div", {}, `${slot.slot}: the label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'.`,
+        slot.scope_quote ? h("div", { class: "scope" }, `What the rule applies to, SAP page ${slot.scope_page}: "${slot.scope_quote}"`) : null))
     : `Checked ${(check.slots || []).length} value${(check.slots || []).length === 1 ? "" : "s"} the label states against the SAP's rules.`;
-  return h("tr", {}, h("th", {}, "Conflict check"), h("td", {}, text),
+  return h("tr", {}, h("th", {}, "Conflict check"),
+    h("td", {}, text, clashes.length && before ? h("div", { class: "scope" },
+      `Before this check the claim was recorded as ${words(before.claim_finding)} and the status was ${STATUS[check.status_before] || check.status_before}. `
+      + "The check changed the claim finding, and the status follows from the findings.") : null),
     h("td", { class: "state" }, h("span", { class: "dot " + (clashes.length ? "clash" : "yes") }), clashes.length ? "Conflict found" : "No conflict"));
+}
+
+// The findings that give the status on record. A run saved before a conflict was written into the findings
+// still carries the assessor's own claim finding, so the conflict is applied here for display.
+function standingChecks(agent) {
+  const checks = agent.checks, check = agent.conflict_check;
+  if (checks && check && check.conflicts > 0 && checks.claim_finding !== "conflicting") return { ...checks, claim_finding: "conflicting" };
+  return checks;
 }
 
 function evidenceList(assessment, row, editable) {
@@ -356,7 +386,7 @@ function renderFinding() {
   }
   if (state.correcting) { renderCorrection(row, box); return; }
   const assessment = standing(row), corrected = row.review && row.review.action === "correct";
-  const checks = agent.checks, decision = decisionOf(row);
+  const checks = standingChecks(agent), decision = decisionOf(row);
   const parts = [
     h("div", { class: "section" },
       h("div", { class: "verdict" }, badge(assessment.status),
@@ -513,9 +543,13 @@ function stepNode(step, pending, record) {
         : unusable ? " returned no usable answer, so the status was not checked "
         : unproven ? " reported a difference that code could not verify, so the status stands " : " found no conflict ", clash ? badge(step.status) : null);
       const slots = step.slots || [];
+      const outcome = slot => slot.relation !== "different" ? slot.relation
+        : counts(slot) || (slot.set_aside_because === undefined && clash) ? "different: counts as a conflict" : `different: set aside, ${reasons(slot)}`;
       sub = slots.length ? h("table", { class: "slots" },
-        h("tr", {}, h("th", {}, "Value the label states"), h("th", {}, "SAP prescribes"), h("th", {}, "Relation")),
-        slots.map(slot => h("tr", { class: slot.relation }, h("td", {}, `${slot.slot}: ${slot.label_value}`), h("td", {}, slot.sap_value || ""), h("td", {}, slot.relation)))) : null;
+        h("tr", {}, h("th", {}, "Value the label states"), h("th", {}, "SAP prescribes"), h("th", {}, "Outcome")),
+        slots.map(slot => h("tr", { class: counts(slot) ? "different" : "" }, h("td", {}, `${slot.slot}: ${slot.label_value}`),
+          h("td", {}, slot.sap_value || "", slot.scope_quote ? h("div", { class: "scope" }, `Applies to (p. ${slot.scope_page}): "${slot.scope_quote}"`) : null),
+          h("td", {}, outcome(slot))))) : null;
       break;
     }
     case "handed_off":
@@ -644,8 +678,9 @@ function systemColumn(name, system) {
 async function renderCompare() {
   const row = current(), box = $("#tab-compare"), id = state.selected;
   const keyword = h("div", { class: "col" }, h("h4", {}, SYSTEM.keyword_search), h("p", { class: "small" }, "Loading..."));
-  box.replaceChildren(h("div", { class: "compare" }, keyword, systemColumn("llm_baseline", row.systems.llm_baseline), systemColumn("agent", row.systems.agent)),
-    h("p", { class: "footnote" }, "Keyword search only ranks passages. The general-purpose LLM reads the whole SAP once, with no tools and no check of its quotations. The agent reads the whole SAP, can search, has every quotation located on its page by code, and runs the conflict check."));
+  const twoPass = row.systems.llm_two_pass ? [systemColumn("llm_two_pass", row.systems.llm_two_pass)] : [];
+  box.replaceChildren(h("div", { class: "compare" + (twoPass.length ? " four" : "") }, keyword, systemColumn("llm_baseline", row.systems.llm_baseline), ...twoPass, systemColumn("agent", row.systems.agent)),
+    h("p", { class: "footnote" }, "Keyword search only ranks passages. The general-purpose LLM reads the whole SAP once, with no tools and no check of its quotations. The agent reads the whole SAP, can search, has every quotation located on its page by code, and runs the conflict check." + (twoPass.length ? " The two-pass LLM is the general-purpose LLM followed by the same conflict check, with no search and no second attempt." : "")));
   if (state.tab !== "compare") return;
   try {
     const key = `${state.family}:${id}`;
@@ -807,11 +842,33 @@ function renderResults() {
     h("thead", {}, h("tr", {}, h("th", {}, "Component"), h("th", {}, "Trial"), h("th", {}, "Reference answer"), h("th", {}, "Agent answered"))),
     h("tbody", {}, results.failures.map(item => h("tr", {}, h("td", {}, h("b", {}, item.label), h("div", { class: "of" }, words(item.kind))),
       h("td", {}, item.trial), h("td", {}, badge(item.reference_status)), h("td", {}, item.agent.map((status, index) => [index ? " " : "", badge(status)]))))));
+  const span = (low, high) => low === high ? `${low}` : `${low} to ${high}`, signed = value => (value > 0 ? "+" : "") + value;
+  const ranges = Object.fromEntries(results.headline.filter(system => system.status_range).map(system => [system.label, system.status_range]));
+  const trust = results.comparisons && results.comparisons.length ? h("table", { class: "table left" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Comparison"), h("th", {}, "Statuses correct, range over runs"), h("th", {}, "Difference, each run against each run"),
+      h("th", {}, "Only the first gets right"), h("th", {}, "Only the second gets right"), h("th", {}, "Sign test p"), h("th", {}, "Mean difference by trial"))),
+    h("tbody", {}, results.comparisons.map(item => h("tr", {}, h("td", {}, `${item.first} against ${item.second}`),
+      h("td", {}, `${span(...ranges[item.first])} against ${span(...ranges[item.second])}`),
+      h("td", {}, `${signed(item.difference_min)} to ${signed(item.difference_max)}, mean ${signed(item.difference_mean)}`,
+        h("div", { class: "of" }, `first ahead in ${item.run_pairs_where_first_leads} of ${item.run_pairs} run pairs`)),
+      h("td", {}, item.only_first_right.length), h("td", {}, item.only_second_right.length), h("td", {}, item.sign_test_p.toFixed(2)),
+      h("td", {}, Object.entries(item.by_trial || {}).map(([family, value]) => `${(results.trial_labels || {})[family] || family} ${signed(value)}`).join(", ")))))) : null;
+  const measured = results.headline.filter(system => system.quoted);
+  const evidence = measured.length ? h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, "Reference passages found"), h("th", {}, "Reference passages a quotation overlaps"),
+      h("th", {}, "All required evidence, quotation level"), h("th", {}, "Quotations verified on the cited page"), h("th", {}, "Verified quotations that overlap no reference passage"))),
+    h("tbody", {}, measured.map(system => h("tr", { class: system.key === "agent" ? "lead" : "" }, h("td", {}, system.label),
+      rate(system.anchors), rate(system.quoted), rate(system.complete_quoted), h("td", {}, system.verified.runs.join(", ")),
+      h("td", { title: `Runs: ${system.unaccounted.runs.join(", ")}` }, Number.isInteger(system.unaccounted.mean) ? system.unaccounted.mean : system.unaccounted.mean.toFixed(1)))))) : null;
   box.replaceChildren(
     h("h1", {}, "Development results"),
     h("p", { class: "lede" }, results.summary),
     h("p", {}, `${results.components} components from ${results.trials} development trials. Generated ${results.generated_on}. The held-out trials have not been run.`),
-    h("h2", {}, "The three systems"), headline, h("p", { class: "footnote" }, results.notes.headline),
+    h("h2", {}, "The systems"), headline, h("p", { class: "footnote" }, results.notes.headline),
+    ...(trust ? [h("h2", {}, "How far the comparison can be trusted"), trust,
+      h("p", { class: "footnote" }, "A component counts for a system when most of its runs get the status right. No confidence interval is given: repeated runs of one component are not independent, and components of one trial share a SAP. " + (results.notes.uncertainty || ""))] : []),
+    ...(evidence ? [h("h2", {}, "Evidence, three measures kept apart"), evidence,
+      h("p", { class: "footnote" }, "Found: the cited passage, on the reference page, contains the reference anchor. Overlaps: the quotation itself touches the anchor. Verified: the quotation is whole words of the page it cites. None of these says whether the quoted words carry the claim. A person has to judge the quotations that overlap no reference passage. " + (results.notes.evidence || ""))] : []),
     h("h2", {}, "Status correct, by reference answer"), byStatus, h("p", { class: "footnote" }, results.notes.by_reference_status),
     h("h2", {}, "Status correct, by trial"), byTrial, h("p", { class: "footnote" }, results.notes.by_trial),
     ...(byType ? [h("h2", {}, "By output type"), byType, h("p", { class: "footnote" }, results.notes.by_output_type || "")] : []),
@@ -855,7 +912,7 @@ function renderMethod() {
       h("li", {}, h("b", {}, "The model reads and judges. "), "It has the whole plan in context and may search it. It records two findings: whether the label's own claim is established, and whether the plan provides for the item the claim applies to."),
       h("li", {}, h("b", {}, "Code checks every quotation. "), "A quotation counts only when its exact words are on the page it cites. A failed check goes back to the model once. After two failures the component goes to a reviewer."),
       h("li", {}, h("b", {}, "Code derives the status. "), "The same pair of findings always gives the same status, so a reviewer can see which finding drove it."),
-      h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A conflict counts only when both sides can be verified: the value is in the label, and the rule is on the cited page."),
+      h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
       h("li", {}, h("b", {}, "A person decides. "), "The reviewer accepts, corrects, or rejects each proposal. Decisions are appended to a file and never overwritten.")),
     h("h2", {}, "The four statuses"),
     h("table", { class: "table left" }, h("tbody", {},

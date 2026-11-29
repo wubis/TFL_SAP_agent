@@ -8,15 +8,25 @@ over the SAP passages, and the Results view. It cannot run the agent and it reco
 decisions, because a static host has no server behind it and must never hold an API key.
 
 Everything in the folder is published once it is hosted: the full SAP text, every SAP page image,
-the shell labels, and each system's answers. The source manifest records, for the SAP and for every
-shell, whether it may be redistributed. A trial is exported only when all of them carry terms this
-script recognises as open (a Creative Commons licence, the public domain, or a project-authored
-fixture). Anything else, a missing field included, counts as unverified, and the trial is left out
-unless you pass --acknowledge-unverified. Do that only when access to the hosted copy is restricted
-to the team or the terms have been checked. Only development trials are ever exported.
+the shell labels, and each system's answers. So the export has two kinds of copy and no way to turn
+one into the other.
 
-The Results view covers every development trial and names the reference status of the components
-the agent gets wrong, so it is written only when no trial was left out, and never with --no-results.
+A public copy (--access public, the default) holds a trial only when two things are on record for its
+SAP and for every one of its shells. The source manifest gives redistribution terms this script
+recognises as open (a Creative Commons licence, the public domain, or a project-authored document).
+And data/public-hosting-approvals.json names the document, with who approved hosting it and when. No
+option overrides either condition. Today no development document is on that list.
+
+A restricted copy (--access restricted) holds every development trial, whatever its terms. It is for
+the team only, and the export enforces that at the host: it writes a middleware.js that Vercel runs
+before every request, which asks for a user name and password and serves nothing without them. Set
+SITE_USER and SITE_PASSWORD in the Vercel project. With either unset, every request is refused. Other
+static hosts ignore that file, so on any other host you must set up access control yourself before
+uploading. Turn on the host's own protection as well where the plan offers it.
+
+Only development trials are ever exported. The Results view covers every development trial and names
+the reference status of the components the agent gets wrong, so it is written only when no trial was
+left out, and never with --no-results.
 """
 
 import argparse
@@ -35,7 +45,42 @@ HEADERS = [{"key": "X-Robots-Tag", "value": "noindex, nofollow"}, {"key": "X-Fra
            {"key": "X-Content-Type-Options", "value": "nosniff"}, {"key": "Referrer-Policy", "value": "no-referrer"}]
 MARKER = ".traceability-export"
 # Everything an export writes at the top of its folder. A re-export replaces these and touches nothing else.
-OWN = ("index.html", "app.css", "app.js", "robots.txt", "vercel.json", "data", "pages", MARKER)
+OWN = ("index.html", "app.css", "app.js", "robots.txt", "vercel.json", "middleware.js", "package.json", "data", "pages", MARKER)
+APPROVALS = ROOT / "data" / "public-hosting-approvals.json"
+ACCESS = ("public", "restricted")
+# Vercel runs this file before every request to a restricted copy. It imports nothing: the response that lets
+# a request through is the one next() from @vercel/functions 3.12 returns, a header on an empty response.
+MIDDLEWARE = """// Written by traceability.demo_export for a restricted copy. Do not edit: a new export replaces it.
+// Vercel runs this before every request. It serves nothing without the user name and password set in the
+// project's environment variables SITE_USER and SITE_PASSWORD. With either unset, every request is refused.
+
+function same(given, expected) {
+  // Compares every character whatever the result, so the time taken does not reveal where two values differ.
+  const a = new TextEncoder().encode(given), b = new TextEncoder().encode(expected);
+  let difference = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) difference |= (a[i] ?? 0) ^ b[i];
+  return difference === 0;
+}
+
+const plain = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
+
+export default function middleware(request) {
+  const user = process.env.SITE_USER, password = process.env.SITE_PASSWORD;
+  if (!user || !password) {
+    return new Response("This copy is restricted and no password is configured, so nothing is served.", { status: 503, headers: plain });
+  }
+  const header = request.headers.get("authorization") || "";
+  if (header.startsWith("Basic ")) {
+    let given = "";
+    try { given = atob(header.slice(6)); } catch (error) { given = ""; }
+    const at = given.indexOf(":");
+    const userOk = at >= 0 && same(given.slice(0, at), user), passwordOk = at >= 0 && same(given.slice(at + 1), password);
+    if (userOk && passwordOk) return new Response(null, { headers: { "x-middleware-next": "1" } });
+  }
+  return new Response("A user name and password are required.", {
+    status: 401, headers: { ...plain, "WWW-Authenticate": 'Basic realm="Restricted copy", charset="UTF-8"' } });
+}
+"""
 OPEN_TERMS = re.compile(r"^(cc0\b|cc[ -]by\b|creative commons\b|public domain\b|project-authored\b)", re.IGNORECASE)
 
 
@@ -55,9 +100,25 @@ def open_terms(record):
     return isinstance(terms, str) and bool(OPEN_TERMS.match(terms.strip()))
 
 
-def unverified(trial):
-    """The SAP and every shell of the trial must carry open terms: the export publishes text from all of them."""
-    return not (open_terms(trial.sap) and all(open_terms(shell) for shell in trial.shells.values()))
+def load_approvals(path=None):
+    """Document IDs approved for public hosting. Each entry must say who approved it and when."""
+    path = APPROVALS if path is None else Path(path)
+    if not path.is_file():
+        return set()
+    entries = json.loads(path.read_text(encoding="utf-8")).get("approved", [])
+    for entry in entries:
+        if not all(isinstance(entry.get(key), str) and entry[key].strip() for key in ("document_id", "approved_by", "approved_on")):
+            raise ValueError(f"{path.name}: every approval needs document_id, approved_by, and approved_on")
+    return {entry["document_id"] for entry in entries}
+
+
+def documents(trial):
+    return [trial.sap, *trial.shells.values()]
+
+
+def publishable(trial, approved):
+    """A public copy publishes text from the SAP and from every shell, so each needs open terms and a recorded approval."""
+    return all(open_terms(record) and record.get("document_id") in approved for record in documents(trial))
 
 
 def remove(path):
@@ -67,8 +128,12 @@ def remove(path):
         shutil.rmtree(path)
 
 
-def export(bench, out, *, acknowledge_unverified=False, page_images=True):
+def export(bench, out, *, access="public", page_images=True, approved=None):
     """Write the site and return what was written. `bench` should hold no review state: none is exported either way.
+
+    `access` is "public" or "restricted". A public copy holds only trials whose every document has open
+    terms and is in `approved` (by default the list in data/public-hosting-approvals.json). A restricted
+    copy holds every trial and carries the middleware that asks for a password.
 
     The new copy is built beside `out` and moved into place only when it is complete, so a failure
     leaves an earlier export as it was. A folder that is not empty is accepted only when an earlier
@@ -80,16 +145,20 @@ def export(bench, out, *, acknowledge_unverified=False, page_images=True):
         raise ValueError(f"{out} must be a real folder")
     if out.exists() and any(out.iterdir()) and not (out / MARKER).is_file():
         raise ValueError(f"{out} is not empty and is not an earlier export. Choose another folder")
-    kept = {family_id: trial for family_id, trial in bench.trials.items() if acknowledge_unverified or not unverified(trial)}
+    if access not in ACCESS:
+        raise ValueError(f"access must be one of {', '.join(ACCESS)}")
+    approved = load_approvals() if approved is None else set(approved)
+    kept = {family_id: trial for family_id, trial in bench.trials.items()
+            if access == "restricted" or publishable(trial, approved)}
     left_out = sorted(bench.trials.keys() - kept.keys())
     if not kept:
-        raise ValueError("No trial can be exported: the manifest records no open redistribution terms for the SAP or a shell "
-                         "of every trial. Pass --acknowledge-unverified once access to the hosted copy is restricted "
-                         "or the terms have been checked")
+        raise ValueError("No trial can be in a public copy. Each one has a SAP or a shell without open redistribution terms "
+                         "in the manifest, or without an entry in data/public-hosting-approvals.json. Record the approval "
+                         "there once a person has given it, or write a restricted copy with --access restricted")
     out.parent.mkdir(parents=True, exist_ok=True)
     build = Path(tempfile.mkdtemp(prefix=".export-", dir=out.parent))
     try:
-        report = write_site(bench, build, kept, left_out, page_images)
+        report = write_site(bench, build, kept, left_out, page_images, access)
         out.mkdir(exist_ok=True)
         for name in OWN:
             remove(out / name)
@@ -101,7 +170,7 @@ def export(bench, out, *, acknowledge_unverified=False, page_images=True):
     return report
 
 
-def write_site(bench, out, kept, left_out, page_images):
+def write_site(bench, out, kept, left_out, page_images, access="public"):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/app.css"', 'href="app.css"')
     page = page.replace('<script src="/static/app.js"></script>',
@@ -114,11 +183,15 @@ def write_site(bench, out, kept, left_out, page_images):
         shutil.copyfile(STATIC / name, out / name)
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     write_json(out / "vercel.json", {"cleanUrls": False, "headers": [{"source": "/(.*)", "headers": HEADERS}]})
+    if access == "restricted":
+        (out / "middleware.js").write_text(MIDDLEWARE, encoding="utf-8")
+        write_json(out / "package.json", {"private": True, "type": "module"})
 
     overview = bench.overview()
     overview["trials"] = [{**item, "reviews": None} for item in overview["trials"] if item["family_id"] in kept]
     if left_out:
         overview["results"] = None  # the results cover every trial, including the ones left out
+    overview["access"] = access
     overview["live"] = {"enabled": False, "static": True, "model": bench.model, "effort": bench.effort,
                         "prices": bench.budget.rates, "estimated_usd": None, "max_usd": None, "exhausted": True}
 
@@ -170,7 +243,8 @@ def write_site(bench, out, kept, left_out, page_images):
     megabytes = round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)
     (out / MARKER).write_text("Written by traceability.demo_export. A re-export replaces the export's own files in this folder.\n",
                               encoding="utf-8")
-    return {**counts, "results_view": overview["results"] is not None, "left_out_as_unverified": left_out, "megabytes": megabytes}
+    return {**counts, "access": access, "results_view": overview["results"] is not None,
+            "left_out_as_unverified": left_out, "megabytes": megabytes}
 
 
 def main():
@@ -178,9 +252,9 @@ def main():
     parser.add_argument("--sources", type=Path, required=True, help="Folder holding the SAP PDFs from the source manifest")
     parser.add_argument("--runs", type=Path, required=True, help="Folder of saved run files to show")
     parser.add_argument("--out", type=Path, required=True, help="Folder to write. It must be empty or an earlier export")
-    parser.add_argument("--acknowledge-unverified", action="store_true",
-                        help="Include trials for which the manifest records no open redistribution terms. "
-                             "Use only when access to the hosted copy is restricted or the terms have been checked")
+    parser.add_argument("--access", choices=ACCESS, default="public",
+                        help="public: only trials whose every document has open terms and a recorded hosting approval. "
+                             "restricted: every development trial, with a middleware.js that makes Vercel ask for a password")
     parser.add_argument("--no-page-images", action="store_true",
                         help="Leave out the SAP and shell page images. Some pages carry signatures or a confidential mark")
     parser.add_argument("--no-results", action="store_true",
@@ -191,14 +265,17 @@ def main():
         manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as state:  # no review decisions or live results are exported
             bench = Workbench(manifest, args.sources, args.runs, state, ocr=not args.no_ocr, results=not args.no_results)
-            report = export(bench, args.out, acknowledge_unverified=args.acknowledge_unverified,
-                            page_images=not args.no_page_images)
+            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, indent=1))
     if report["left_out_as_unverified"]:
-        print("Left out because the manifest records no open redistribution terms for the SAP or a shell: "
+        print("Left out because a document has no open redistribution terms or no recorded hosting approval: "
               + ", ".join(report["left_out_as_unverified"]) + ". The Results view was left out with them.")
+    if report["access"] == "restricted":
+        print("This is a restricted copy. Before sharing its address: set SITE_USER and SITE_PASSWORD in the Vercel project, "
+              "deploy, open the site in a private window, and confirm it asks for the password. On any host other than "
+              "Vercel the middleware does nothing, so set up access control there first.")
 
 
 if __name__ == "__main__":

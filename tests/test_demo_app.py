@@ -287,13 +287,19 @@ def test_static_export_is_read_only_and_holds_no_review_state(bench, server, tmp
     post(server + "/api/review", {"family": "TEST", "mapping_id": done["mapping_id"], "action": "accept", "note": "private note"})
     out = tmp_path / "site"
 
-    # The fixture's manifest records no redistribution terms, which counts as unverified.
-    with pytest.raises(ValueError, match="No trial can be exported"):
+    # The fixture's manifest records no redistribution terms and nobody approved hosting, so a public copy holds nothing.
+    with pytest.raises(ValueError, match="No trial can be in a public copy"):
         demo_export.export(bench, out)
+    with pytest.raises(ValueError, match="access must be one of"):
+        demo_export.export(bench, out, access="anyone")
     assert not out.exists() and not list(tmp_path.glob(".export-*"))
 
-    report = demo_export.export(bench, out, acknowledge_unverified=True)
+    report = demo_export.export(bench, out, access="restricted")
     assert (report["trials"], report["components"], report["page_images"], report["left_out_as_unverified"]) == (1, 2, 1, [])
+    # A restricted copy carries the file that makes the host ask for a password, and says what it is.
+    assert report["access"] == "restricted" and "SITE_PASSWORD" in (out / "middleware.js").read_text()
+    assert json.loads((out / "package.json").read_text()) == {"private": True, "type": "module"}
+    assert json.loads((out / "data/overview.json").read_text())["access"] == "restricted"
     assert report["quotations_located"] == 1 and report["quotations_not_located"] == 0
     page = (out / "index.html").read_text()
     assert "TRACEABILITY_STATIC = true" in page and "/static/" not in page and "noindex" in page
@@ -319,7 +325,7 @@ def test_static_export_is_read_only_and_holds_no_review_state(bench, server, tmp
     (out / ".vercel").mkdir()
     (out / ".vercel" / "project.json").write_text("{}")
     (out / "README.md").write_text("hosting notes")
-    assert demo_export.export(bench, out, acknowledge_unverified=True, page_images=False)["page_images"] == 0
+    assert demo_export.export(bench, out, access="restricted", page_images=False)["page_images"] == 0
     detail = json.loads((out / "data/TEST/trial.json").read_text())
     assert not (out / "pages").exists() and detail["page_images"] is False
     assert not any(shell["has_image"] for shell in detail["shells"].values())
@@ -332,18 +338,18 @@ def test_static_export_is_read_only_and_holds_no_review_state(bench, server, tmp
     (other / "data" / "overview.json").write_text("{}")
     (other / "notes.txt").write_text("keep me")
     with pytest.raises(ValueError, match="not empty"):
-        demo_export.export(bench, other, acknowledge_unverified=True)
+        demo_export.export(bench, other, access="restricted")
     assert (other / "notes.txt").read_text() == "keep me" and (other / "data" / "overview.json").read_text() == "{}"
     link = tmp_path / "link"
     link.symlink_to(out)
     with pytest.raises(ValueError, match="real folder"):
-        demo_export.export(bench, link, acknowledge_unverified=True)
+        demo_export.export(bench, link, access="restricted")
 
     # A failure part way leaves the earlier export as it was.
     before = (out / "data/overview.json").read_text()
     bench.trial("TEST").keyword_candidates = lambda component: (_ for _ in ()).throw(ValueError("extraction failed"))
     with pytest.raises(ValueError, match="extraction failed"):
-        demo_export.export(bench, out, acknowledge_unverified=True)
+        demo_export.export(bench, out, access="restricted")
     assert (out / "data/overview.json").read_text() == before and not list(tmp_path.glob(".export-*"))
 
 
@@ -377,16 +383,36 @@ def test_static_export_follows_the_recorded_terms_of_the_sap_and_of_every_shell(
     monkeypatch.setattr(demo_app, "RESULTS", tmp_path / "results" / "development-latest.json")
     bench = demo_app.Workbench({"families": families}, sources, None, tmp_path / "state", ocr=False)
 
-    report = demo_export.export(bench, tmp_path / "site")
+    # Open terms alone do not put a trial in a public copy. A person's approval of every document has to be on record.
+    everything_approved = {"OPENFAM-TABLE-1", "SHUTFAM-TABLE-1", families[0]["sap"]["document_id"]}
+    with pytest.raises(ValueError, match="No trial can be in a public copy"):
+        demo_export.export(bench, tmp_path / "site", approved=set())
+    with pytest.raises(ValueError, match="No trial can be in a public copy"):
+        demo_export.export(bench, tmp_path / "site", approved={families[0]["sap"]["document_id"]})  # the shell is not approved
+    report = demo_export.export(bench, tmp_path / "site", approved=everything_approved)
     assert report["trials"] == 1 and report["left_out_as_unverified"] == ["SHUTFAM"] and report["results_view"] is False
+    assert report["access"] == "public" and not (tmp_path / "site/middleware.js").exists()
     overview = json.loads((tmp_path / "site/data/overview.json").read_text())
     assert [trial["family_id"] for trial in overview["trials"]] == ["OPENFAM"] and overview["results"] is None
     assert not (tmp_path / "site/data/SHUTFAM").exists() and not (tmp_path / "site/pages/SHUTFAM").exists()
     everything = "".join(path.read_text(errors="ignore") for path in (tmp_path / "site").rglob("*") if path.suffix in (".json", ".csv"))
     assert "SHUTFAM" not in everything  # no name, count, or result row of the trial that was left out
 
-    full = demo_export.export(bench, tmp_path / "all", acknowledge_unverified=True)
-    assert full["trials"] == 2 and full["results_view"] is True
+    full = demo_export.export(bench, tmp_path / "all", access="restricted")
+    assert full["trials"] == 2 and full["results_view"] is True and (tmp_path / "all/middleware.js").is_file()
+    # Writing a public copy over a restricted one removes the middleware with the rest of the restricted copy.
+    again = demo_export.export(bench, tmp_path / "all", approved=everything_approved)
+    assert again["trials"] == 1 and not (tmp_path / "all/middleware.js").exists() and not (tmp_path / "all/data/SHUTFAM").exists()
+
+    # The approval list names who approved each document and when. An entry without that is refused.
+    listing = tmp_path / "approvals.json"
+    listing.write_text(json.dumps({"approved": [{"document_id": "D1", "approved_by": "A. Reviewer", "approved_on": "2026-12-01"}]}))
+    assert demo_export.load_approvals(listing) == {"D1"} and demo_export.load_approvals(tmp_path / "missing.json") == set()
+    listing.write_text(json.dumps({"approved": [{"document_id": "D1", "approved_by": ""}]}))
+    with pytest.raises(ValueError, match="approved_by"):
+        demo_export.load_approvals(listing)
+    # The list in the repository is empty until a person approves a document.
+    assert demo_export.load_approvals(demo_export.APPROVALS) == set()
 
     # Terms are recognised from an allowlist. Anything else is unverified, a missing or odd value included.
     for terms, is_open in (("CC BY 4.0", True), ("cc-by 4.0", True), ("CC0", True), ("Public domain", True),
@@ -407,3 +433,70 @@ def test_a_run_file_entry_for_another_component_is_not_shown_or_counted(bench, t
     again = demo_app.Workbench(manifest, tmp_path / "sources", runs, tmp_path / "state2", ocr=False)
     assert list(again.trial("TEST").runs["agent"]) == ["TEST-TABLE-1:population"]
     assert sum(again.overview()["trials"][0]["statuses"]["agent"].values()) == 1
+
+
+def test_the_restricted_copy_refuses_every_request_without_the_password(tmp_path):
+    """The middleware Vercel runs before each request, called here as a function with Node."""
+    from traceability import demo_export
+
+    if shutil.which("node") is None:
+        pytest.skip("Node is not installed")
+    (tmp_path / "middleware.mjs").write_text(demo_export.MIDDLEWARE)
+    (tmp_path / "check.mjs").write_text('''
+import middleware from "./middleware.mjs";
+const basic = (user, password) => "Basic " + Buffer.from(user + ":" + password).toString("base64");
+const ask = header => middleware(new Request("https://example.test/data/overview.json", header ? { headers: { authorization: header } } : {}));
+const seen = response => [response.status, response.headers.get("x-middleware-next"), response.headers.get("www-authenticate") !== null];
+const out = {};
+out.unset = seen(ask(basic("team", "open sesame")));
+process.env.SITE_USER = "team"; process.env.SITE_PASSWORD = "open sesame: 1";
+out.none = seen(ask(null));
+out.right = seen(ask(basic("team", "open sesame: 1")));
+out.wrong_password = seen(ask(basic("team", "open sesame")));
+out.longer_password = seen(ask(basic("team", "open sesame: 1x")));
+out.wrong_user = seen(ask(basic("teams", "open sesame: 1")));
+out.empty = seen(ask(basic("", "")));
+out.garbage = seen(ask("Basic %%%"));
+out.bearer = seen(ask("Bearer open sesame: 1"));
+process.env.SITE_PASSWORD = "";
+out.blank_password = seen(ask(basic("team", "")));
+console.log(JSON.stringify(out));
+''')
+    out = json.loads(subprocess.check_output(["node", str(tmp_path / "check.mjs")], text=True))
+    assert out.pop("right") == [200, "1", False]  # the one request that is let through to the files
+    assert out.pop("unset") == [503, None, False] and out.pop("blank_password") == [503, None, False]
+    assert out and all(result == [401, None, True] for result in out.values()), out
+
+
+def test_a_reviewer_session_has_its_own_folder_no_results_and_tagged_decisions(bench, tmp_path, monkeypatch):
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps({"failures": [{"label": "names a reference answer"}]}))
+    monkeypatch.setattr(demo_app, "RESULTS", results)
+    manifest = {"families": [trial.family for trial in bench.trials.values()]}
+    sources, runs, state = tmp_path / "sources", tmp_path / "runs", tmp_path / "state"
+
+    def session(**options):
+        return demo_app.Workbench(manifest, sources, runs if runs.is_dir() else None, state, ocr=False, **options)
+
+    open_session = session()
+    assert open_session.overview()["results"] is not None and open_session.overview()["reviewer"] is None
+    first, second = session(reviewer="rev-a", results=True), session(reviewer="rev_b")
+    # Asking for results does not show them to a reviewer.
+    assert first.overview()["results"] is None and first.overview()["reviewer"] == "rev-a"
+    assert first.state == state / "reviewers" / "rev-a" and second.state == state / "reviewers" / "rev_b"
+    for name in ("", "../other", "a b", "x" * 41, "-lead"):
+        with pytest.raises(ValueError, match="reviewer name"):
+            session(reviewer=name)
+
+    # A decision is saved in the reviewer's own folder and tagged. The other reviewer's folder stays empty.
+    for workbench in (open_session, first, second):
+        for trial in workbench.trials.values():
+            trial.proposals.append(entry("population", "population_label", "Full Analysis Set"))
+    mapping_id = entry("population", "population_label", "Full Analysis Set")["mapping"]["mapping_id"]
+    first.trial("TEST").review(mapping_id, "accept", None, "ok")
+    open_session.trial("TEST").review(mapping_id, "reject", None, "seen with results")
+    timing = [json.loads(line) for line in (first.state / "TEST-reviews.jsonl.timing.jsonl").read_text().splitlines()]
+    assert timing[-1]["reviewer"] == "rev-a" and timing[-1]["results_visible"] is False and timing[-1]["action"] == "accept"
+    assert not second.state.exists() or not list(second.state.iterdir())
+    shared = [json.loads(line) for line in (state / "TEST-reviews.jsonl.timing.jsonl").read_text().splitlines()]
+    assert shared[-1]["results_visible"] is True and "reviewer" not in shared[-1]

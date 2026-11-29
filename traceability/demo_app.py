@@ -4,7 +4,7 @@
 
 `--sources` is a folder holding the SAP PDFs named in data/source-manifest.json. Files are matched by
 checksum, so their names do not matter. `--runs` is a folder of saved run files named
-`agent-<family>-run.jsonl` and `llm_baseline-<family>-run.jsonl`. Without an API key the page replays
+`agent-<family>-run.jsonl`, `llm_baseline-<family>-run.jsonl`, and `llm_two_pass-<family>-run.jsonl`. Without an API key the page replays
 the saved steps of each run. With ANTHROPIC_API_KEY set, the agent can also be run live on one
 component at a time, under a soft spending limit for the session. One live run happens at a time. The
 limit is checked before every model call and each call is counted as it returns, so the session can
@@ -12,7 +12,11 @@ pass the limit by the cost of one call at most.
 
 Only development trials are served. No code here opens a reference annotation file. The Results
 view shows the scored report a script wrote to results/, and that report names the reference status
-of the components the agent gets wrong. Start with --no-results when reviewers must not see it.
+of the components the agent gets wrong. A reviewer in a study must not see it. Start the demo for a
+reviewer with --reviewer NAME: the Results view is then off and cannot be turned on, decisions and
+live results go to that reviewer's own folder under the state folder, and every saved decision is
+tagged with the reviewer. Without --reviewer, each decision is tagged with whether the Results view
+was on, so decisions made beside the reference answers can be told apart later.
 
 The server listens on the loopback address. It refuses a request whose Host or Origin is not its
 own, and a live run needs the session token that only its own page can read, so another web page
@@ -24,6 +28,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import subprocess
 import threading
@@ -41,7 +46,8 @@ from traceability.review import ReviewStore, load_conventions, load_run, load_sc
 
 STATIC = Path(__file__).with_name("demo")
 CONTENT_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
-SYSTEMS = ("agent", "llm_baseline")
+SYSTEMS = ("agent", "llm_baseline", "llm_two_pass")
+REVIEWER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 MAX_BODY = 1_000_000
 RESULTS = ROOT / "results" / "development-latest.json"
 
@@ -57,8 +63,8 @@ def checksum(path):
 class Trial:
     """One development trial: its SAP, its shell components, and the saved runs for it."""
 
-    def __init__(self, family, pdf, runs, state, ocr=True):
-        self.family, self.pdf = family, pdf
+    def __init__(self, family, pdf, runs, state, ocr=True, tags=None):
+        self.family, self.pdf, self.tags = family, pdf, dict(tags or {})
         self.family_id, self.sap = family["family_id"], family["sap"]
         self.shells = {shell["document_id"]: shell for shell in family["shells"]}
         inventory = ROOT / "benchmark" / "development" / self.family_id / "components.jsonl"
@@ -223,14 +229,22 @@ class Trial:
 
     def review(self, mapping_id, action, correction, note):
         with self.write_lock:
-            return self.store.save(mapping_id, action, correction, note)
+            return self.store.save(mapping_id, action, correction, note, **self.tags)
 
 
 class Workbench:
     def __init__(self, manifest, sources, runs=None, state=None, *, client=None, model=DEFAULT_MODEL, effort="medium",
-                 max_usd=3.0, ocr=True, prices=None, results=True):
+                 max_usd=3.0, ocr=True, prices=None, results=True, reviewer=None):
         files = {checksum(path): path for path in sorted(Path(sources).iterdir()) if path.suffix.lower() == ".pdf"}
         self.state = Path(state) if state else Path("runs/demo")
+        if reviewer is not None:
+            if not REVIEWER_NAME.fullmatch(reviewer):
+                raise ValueError("A reviewer name is 1 to 40 letters, digits, hyphens, or underscores, starting with a letter or digit")
+            # Each reviewer has a folder of their own, so no reviewer sees or overwrites another's decisions,
+            # and a reviewer in a study never sees the Results view.
+            self.state, results = self.state / "reviewers" / reviewer, False
+        self.reviewer = reviewer
+        tags = {"reviewer": reviewer, "results_visible": bool(results)} if reviewer else {"results_visible": bool(results)}
         self.trials = {}
         for family in manifest["families"]:
             # Held-out trials are never served, whatever is in the folders.
@@ -238,7 +252,7 @@ class Workbench:
                 continue
             pdf = files.get(family["sap"].get("source_pdf_sha256"))
             if pdf is not None:
-                self.trials[family["family_id"]] = Trial(family, pdf, Path(runs) if runs else None, self.state, ocr)
+                self.trials[family["family_id"]] = Trial(family, pdf, Path(runs) if runs else None, self.state, ocr, tags)
         if not self.trials:
             raise ValueError("No development SAP PDF from the source manifest was found in the sources folder")
         self.client, self.model, self.effort = client, model, effort
@@ -260,7 +274,8 @@ class Workbench:
 
     def overview(self):
         results = json.loads(RESULTS.read_text(encoding="utf-8")) if self.show_results and RESULTS.is_file() else None
-        return {"trials": [trial.overview() for trial in self.trials.values()], "live": self.live(), "results": results}
+        return {"trials": [trial.overview() for trial in self.trials.values()], "live": self.live(), "results": results,
+                "reviewer": self.reviewer}
 
     def run_live(self, family_id, component_id, on_event):
         """Trace one component now. Returns the run entry and the decision on the proposal it replaced, if any.
@@ -477,12 +492,14 @@ def main():
     parser.add_argument("--model", default=os.environ.get("TRACEABILITY_MODEL", DEFAULT_MODEL))
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"))
     parser.add_argument("--max-usd", type=float, default=3.0,
-                        help="Spending cap for live runs in this session. It is checked before each run, so the "
-                             "session can pass it by one component's calls")
+                        help="Soft spending limit for live runs in this session. It is checked before every model call, "
+                             "so the session can pass it by the cost of one call")
     parser.add_argument("--usd-per-mtok", type=float, nargs=3, metavar=("INPUT", "OUTPUT", "CACHE_READ"),
                         help="Prices per million tokens, for a model with no recorded price")
     parser.add_argument("--no-results", action="store_true",
                         help="Leave out the Results view, which names the reference status of the agent's misses")
+    parser.add_argument("--reviewer", help="Name of the reviewer using this session. Decisions and live results go to "
+                                           "STATE/reviewers/NAME, each decision is tagged with the name, and the Results view is off")
     parser.add_argument("--no-ocr", action="store_true", help="Skip Tesseract for pages with no text layer")
     args = parser.parse_args()
     client = None
@@ -492,7 +509,7 @@ def main():
     try:
         server = make_server(args.sources, args.runs, args.state, port=args.port, client=client, model=args.model,
                              effort=args.effort, max_usd=args.max_usd, ocr=not args.no_ocr,
-                             prices=args.usd_per_mtok, results=not args.no_results)
+                             prices=args.usd_per_mtok, results=not args.no_results, reviewer=args.reviewer)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     mode = "live runs on" if client is not None else "replay only (no API key)"
