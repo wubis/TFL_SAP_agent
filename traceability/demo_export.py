@@ -7,14 +7,21 @@ steps in replay, SAP page images with the cited words marked, the three systems 
 over the SAP passages, and the Results view. It cannot run the agent and it records no review
 decisions, because a static host has no server behind it and must never hold an API key.
 
-The folder contains SAP text and page images. The source manifest records, for each SAP, whether it
-may be redistributed. A trial whose SAP is recorded as unverified is left out unless you pass
---acknowledge-unverified, which you should do only when access to the hosted copy is restricted to
-the team or the redistribution terms have been checked. Only development trials are ever exported.
+Everything in the folder is published once it is hosted: the full SAP text, every SAP page image,
+the shell labels, and each system's answers. The source manifest records, for the SAP and for every
+shell, whether it may be redistributed. A trial is exported only when all of them carry terms this
+script recognises as open (a Creative Commons licence, the public domain, or a project-authored
+fixture). Anything else, a missing field included, counts as unverified, and the trial is left out
+unless you pass --acknowledge-unverified. Do that only when access to the hosted copy is restricted
+to the team or the terms have been checked. Only development trials are ever exported.
+
+The Results view covers every development trial and names the reference status of the components
+the agent gets wrong, so it is written only when no trial was left out, and never with --no-results.
 """
 
 import argparse
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -26,6 +33,10 @@ from traceability.review import matrix_csv, matrix_json
 
 HEADERS = [{"key": "X-Robots-Tag", "value": "noindex, nofollow"}, {"key": "X-Frame-Options", "value": "DENY"},
            {"key": "X-Content-Type-Options", "value": "nosniff"}, {"key": "Referrer-Policy", "value": "no-referrer"}]
+MARKER = ".traceability-export"
+# Everything an export writes at the top of its folder. A re-export replaces these and touches nothing else.
+OWN = ("index.html", "app.css", "app.js", "robots.txt", "vercel.json", "data", "pages", MARKER)
+OPEN_TERMS = re.compile(r"^(cc0\b|cc[ -]by\b|creative commons\b|public domain\b|project-authored\b)", re.IGNORECASE)
 
 
 def safe(name):
@@ -38,25 +49,59 @@ def write_json(path, payload):
     path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+def open_terms(record):
+    """Whether a manifest record carries redistribution terms recognised as open. Anything else is unverified."""
+    terms = record.get("redistribution")
+    return isinstance(terms, str) and bool(OPEN_TERMS.match(terms.strip()))
+
+
 def unverified(trial):
-    """True unless the manifest records terms for the SAP. A missing record counts as unverified."""
-    return trial.sap.get("redistribution", "unverified") == "unverified"
+    """The SAP and every shell of the trial must carry open terms: the export publishes text from all of them."""
+    return not (open_terms(trial.sap) and all(open_terms(shell) for shell in trial.shells.values()))
+
+
+def remove(path):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
 
 
 def export(bench, out, *, acknowledge_unverified=False, page_images=True):
-    """Write the site. Returns what was written and which trials were left out."""
+    """Write the site and return what was written. `bench` should hold no review state: none is exported either way.
+
+    The new copy is built beside `out` and moved into place only when it is complete, so a failure
+    leaves an earlier export as it was. A folder that is not empty is accepted only when an earlier
+    export left its marker there, and then only the export's own files are replaced. Anything else in
+    the folder, such as .git or .vercel, is kept.
+    """
     out = Path(out)
-    if out.exists() and any(out.iterdir()) and not (out / "data" / "overview.json").is_file():
+    if out.is_symlink() or (out.exists() and not out.is_dir()):
+        raise ValueError(f"{out} must be a real folder")
+    if out.exists() and any(out.iterdir()) and not (out / MARKER).is_file():
         raise ValueError(f"{out} is not empty and is not an earlier export. Choose another folder")
     kept = {family_id: trial for family_id, trial in bench.trials.items() if acknowledge_unverified or not unverified(trial)}
     left_out = sorted(bench.trials.keys() - kept.keys())
     if not kept:
-        raise ValueError("Every trial's SAP is recorded as unverified for redistribution. "
-                         "Pass --acknowledge-unverified once access to the hosted copy is restricted")
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+        raise ValueError("No trial can be exported: the manifest records no open redistribution terms for the SAP or a shell "
+                         "of every trial. Pass --acknowledge-unverified once access to the hosted copy is restricted "
+                         "or the terms have been checked")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    build = Path(tempfile.mkdtemp(prefix=".export-", dir=out.parent))
+    try:
+        report = write_site(bench, build, kept, left_out, page_images)
+        out.mkdir(exist_ok=True)
+        for name in OWN:
+            remove(out / name)
+        for name in OWN:
+            if (build / name).exists():
+                os.replace(build / name, out / name)
+    finally:
+        shutil.rmtree(build, ignore_errors=True)
+    return report
 
+
+def write_site(bench, out, kept, left_out, page_images):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/app.css"', 'href="app.css"')
     page = page.replace('<script src="/static/app.js"></script>',
@@ -71,12 +116,13 @@ def export(bench, out, *, acknowledge_unverified=False, page_images=True):
     write_json(out / "vercel.json", {"cleanUrls": False, "headers": [{"source": "/(.*)", "headers": HEADERS}]})
 
     overview = bench.overview()
-    overview["trials"] = [item for item in overview["trials"] if item["family_id"] in kept]
+    overview["trials"] = [{**item, "reviews": None} for item in overview["trials"] if item["family_id"] in kept]
+    if left_out:
+        overview["results"] = None  # the results cover every trial, including the ones left out
     overview["live"] = {"enabled": False, "static": True, "model": bench.model, "effort": bench.effort,
                         "prices": bench.budget.rates, "estimated_usd": None, "max_usd": None, "exhausted": True}
-    write_json(out / "data" / "overview.json", overview)
 
-    counts = {"trials": len(kept), "components": 0, "page_images": 0, "quotations_located": 0}
+    counts = {"trials": len(kept), "components": 0, "page_images": 0, "quotations_located": 0, "quotations_not_located": 0}
     for family_id, trial in kept.items():
         folder = out / "data" / safe(family_id)
         detail = trial.detail()
@@ -94,17 +140,19 @@ def export(bench, out, *, acknowledge_unverified=False, page_images=True):
         write_json(folder / "passages.json", [{key: passage[key] for key in ("passage_id", "page", "section", "text", "extraction")}
                                               for passage in trial.index.passages])
         located = {}
-        for entries in trial.runs.values():
-            for entry in entries.values():
-                for item in entry["mapping"]["assessment"]["evidence"]:
-                    key = f"{item['page']}|{item['quote']}"
-                    if page_images and key not in located:
-                        try:
-                            located[key] = trial.locate(item["page"], item["quote"])["boxes"]
-                        except (ValueError, KeyError):
-                            located[key] = []
+        if page_images:
+            for row in detail["rows"]:  # only what the page shows: this trial's own components
+                for system in row["systems"].values():
+                    for item in system["assessment"]["evidence"]:
+                        key = f"{item['page']}|{item['quote']}"
+                        if key not in located:
+                            try:
+                                located[key] = trial.locate(item["page"], item["quote"])["boxes"]
+                            except (ValueError, KeyError):
+                                located[key] = []
         write_json(folder / "locate.json", located)
         counts["quotations_located"] += sum(bool(boxes) for boxes in located.values())
+        counts["quotations_not_located"] += sum(not boxes for boxes in located.values())
         (folder / "matrix.csv").write_text(matrix_csv(trial.agent_entries(), {}), encoding="utf-8")
         (folder / "matrix.json").write_text(matrix_json(trial.agent_entries(), {}), encoding="utf-8")
         if page_images:
@@ -118,8 +166,11 @@ def export(bench, out, *, acknowledge_unverified=False, page_images=True):
                 if shell_page is not None:
                     (images / f"shell-{safe(shell_id)}.png").write_bytes(trial.image(shell_page))
                     counts["page_images"] += 1
-    return {**counts, "left_out_as_unverified": left_out,
-            "megabytes": round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)}
+    write_json(out / "data" / "overview.json", overview)
+    megabytes = round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)
+    (out / MARKER).write_text("Written by traceability.demo_export. A re-export replaces the export's own files in this folder.\n",
+                              encoding="utf-8")
+    return {**counts, "results_view": overview["results"] is not None, "left_out_as_unverified": left_out, "megabytes": megabytes}
 
 
 def main():
@@ -128,9 +179,10 @@ def main():
     parser.add_argument("--runs", type=Path, required=True, help="Folder of saved run files to show")
     parser.add_argument("--out", type=Path, required=True, help="Folder to write. It must be empty or an earlier export")
     parser.add_argument("--acknowledge-unverified", action="store_true",
-                        help="Include trials whose SAP the manifest records as unverified for redistribution. "
+                        help="Include trials for which the manifest records no open redistribution terms. "
                              "Use only when access to the hosted copy is restricted or the terms have been checked")
-    parser.add_argument("--no-page-images", action="store_true", help="Leave out the SAP and shell page images")
+    parser.add_argument("--no-page-images", action="store_true",
+                        help="Leave out the SAP and shell page images. Some pages carry signatures or a confidential mark")
     parser.add_argument("--no-results", action="store_true",
                         help="Leave out the Results view, which names the reference status of the agent's misses")
     parser.add_argument("--no-ocr", action="store_true", help="Skip Tesseract for pages with no text layer")
@@ -145,8 +197,8 @@ def main():
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, indent=1))
     if report["left_out_as_unverified"]:
-        print("Left out because the manifest records the SAP's redistribution as unverified: "
-              + ", ".join(report["left_out_as_unverified"]))
+        print("Left out because the manifest records no open redistribution terms for the SAP or a shell: "
+              + ", ".join(report["left_out_as_unverified"]) + ". The Results view was left out with them.")
 
 
 if __name__ == "__main__":

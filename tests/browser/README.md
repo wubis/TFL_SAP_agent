@@ -38,7 +38,7 @@ Result on November 29, 2026: every check passed with no page errors, in replay m
 
 ## Static export
 
-`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server: the read-only notice, a highlighted quotation, the replay, search in the browser, the comparison, the matrix download, and the Results view. It fails if the page asks for anything other than files.
+`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, and the Results view when the export has one. It fails if the page asks for anything other than files.
 
 ```sh
 python3 -m traceability.demo_export --sources sources --runs runs/demo-runs --out site --acknowledge-unverified

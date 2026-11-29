@@ -5,6 +5,7 @@ scanned page. Everything comes from Ghostscript and Tesseract, the tools extract
 Coordinates are PDF points measured from the top-left corner of the page.
 """
 
+import html
 import re
 import struct
 import subprocess
@@ -16,7 +17,6 @@ GS = ["gs", "-q", "-dBATCH", "-dNOPAUSE"]
 OCR_DPI = 200
 CHARACTER = re.compile(r'<char bbox="(-?\d+) (-?\d+) (-?\d+) (-?\d+)" c="([^"]*)"/>')
 SPAN = re.compile(r'<span bbox="[^"]*" font="[^"]*" size="([\d.]+)">')
-ENTITIES = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'"}
 
 
 def page_arguments(pdf, pdf_page):
@@ -49,7 +49,7 @@ def text_characters(pdf, pdf_page):
         found = CHARACTER.search(line)
         if found:
             x0, baseline, x1, _, text = found.groups()
-            text = ENTITIES.get(text, text)
+            text = html.unescape(text)  # named and numeric references, such as &amp; and &#xb1;
             if text.strip():
                 characters.append((text, int(x0), int(baseline) - 0.82 * size, int(x1), int(baseline) + 0.24 * size))
     return characters

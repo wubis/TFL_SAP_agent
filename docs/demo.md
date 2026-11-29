@@ -40,7 +40,21 @@ python3 -m traceability.demo_export --sources sources --runs runs/demo-runs --ou
 
 The hosted copy shows the saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, the three systems side by side, and the Results view. It cannot run the agent and it saves no review decisions. A static host has no server behind it, and an API key must never sit on a public page. Live runs and review stay in the local demo.
 
-The folder contains SAP text and page images, so the export follows the `redistribution` field of the source manifest. A trial whose SAP is recorded as unverified is left out. Today that leaves TARVA, whose SAP is a CC BY 4.0 article. Pass `--acknowledge-unverified` to include ANB020-004 and APRIL only after the team has checked their terms or has restricted access to the hosted copy, for example with Vercel Authentication under the project's Deployment Protection settings. `--no-page-images` leaves out the page images and `--no-results` leaves out the Results view. The export also writes `robots.txt` and a `vercel.json` that asks search engines not to index the pages.
+Everything in the folder is published once it is hosted. Read this list before you put it anywhere:
+
+- The full text of each exported SAP and an image of every one of its pages. The APRIL SAP's cover page carries handwritten signatures, the ANB020-004 pages are headed CONFIDENTIAL and print an internal file path, and the TARVA article prints an author's email address.
+- The shell labels and where each sits in its shell.
+- Each system's status, rationale, and quotations for every component.
+- The Results view, which names the reference status of the components the agent gets wrong.
+
+The export therefore follows the `redistribution` fields of the source manifest. A trial is exported only when its SAP and every one of its shells carry terms the script recognises as open: a Creative Commons licence, the public domain, or a project-authored fixture. Today no development trial passes. The TARVA SAP is CC BY 4.0, but its shell, the ANB020-004 documents, and the APRIL documents are all recorded as unverified. So the command above refuses until one of two things is true:
+
+1. The team has checked the terms and updated the manifest.
+2. Access to the hosted copy is restricted to the team, and you pass `--acknowledge-unverified`. On Vercel that means turning on Vercel Authentication for the project under Deployment Protection, and checking in a private browser window that the address asks for a login before you share it.
+
+`--no-page-images` leaves out the page images, which removes the signatures and the page headers but keeps the SAP text. `--no-results` leaves out the Results view. When any trial is left out, the Results view is left out with it, because the results cover every trial. The export writes `robots.txt` and a `vercel.json` that ask search engines not to index the pages. That is a request to crawlers. It does not restrict access.
+
+The `site` and `sources` folders are ignored by git, because they hold SAP text. Deploy the folder directly, for example with `vercel deploy site`, and do not commit it. A second export into the same folder replaces the export's own files and keeps anything else there, such as `.vercel`.
 
 To check an export before publishing it, serve the folder locally and run the browser check:
 
@@ -67,5 +81,5 @@ Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.
 
 - Code parses, retrieves, locates every quotation, and derives the status from the model's two findings. The model reads and judges. A person makes the final decision.
 - The agent stops after a fixed number of lookups and attempts and hands the component to the reviewer.
-- Reference annotations are never shown to the agent or to this page. They are used only for scoring.
+- Reference annotations are never shown to the agent, and the page opens no reference file. They are used only for scoring. The Results view shows the scored report, which names the reference status of the components the agent gets wrong.
 - The development numbers are tuning numbers against reference answers no person has signed off, and the agent's lead over the general-purpose LLM comes from one trial, ANB020-004. The held-out trials have not been run.

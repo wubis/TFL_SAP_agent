@@ -62,11 +62,13 @@ class Trial:
         self.shells = {shell["document_id"]: shell for shell in family["shells"]}
         inventory = ROOT / "benchmark" / "development" / self.family_id / "components.jsonl"
         self.components = list(read_components(inventory))
-        self.runs = {}
+        self.runs, inventory_ids = {}, {component["component_id"] for component in self.components}
         for system in SYSTEMS:
             path = runs / f"{system}-{self.family_id}-run.jsonl" if runs else None
             if path is not None and path.is_file():
-                self.runs[system] = {entry["component"]["component_id"]: entry for entry in load_run(path)}
+                # Only this trial's own components. An entry for anything else in the file is never shown or counted.
+                self.runs[system] = {entry["component"]["component_id"]: entry for entry in load_run(path)
+                                     if entry["component"]["component_id"] in inventory_ids}
         self.state, self.ocr = state, ocr
         # Every proposal a decision may refer to: the saved ones and each live result of earlier sessions.
         self.proposals = list(self.runs.get("agent", {}).values())

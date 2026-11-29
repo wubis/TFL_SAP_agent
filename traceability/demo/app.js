@@ -83,18 +83,19 @@ function file(path) {
       if (!response.ok) throw new Error("This part of the hosted copy is missing.");
       return response.json();
     });
+    files[path].catch(() => { delete files[path]; });  // a failed load is tried again next time
   }
   return files[path];
 }
 const SEARCH_STOP = new Set("a an and as at be by for from in is of on or that the to using was will with".split(" "));
-const terms = text => (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter(term => !SEARCH_STOP.has(term));
+const terms = text => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(term => !SEARCH_STOP.has(term));
 function searchPassages(passages, query, limit = 8) {
   // Keyword ranking in the browser: rarer words count more, repeats count less.
   const wanted = [...new Set(terms(query))];
   if (!wanted.length) return [];
   const counted = passages.map(passage => {
     const counts = new Map();
-    for (const term of terms(passage.text)) counts.set(term, (counts.get(term) || 0) + 1);
+    for (const term of terms(`${passage.section || ""} ${passage.text}`)) counts.set(term, (counts.get(term) || 0) + 1);
     return counts;
   });
   const weight = new Map(wanted.map(term => {
@@ -174,8 +175,13 @@ async function start() {
   for (const trial of state.overview.trials) {
     pick.append(h("option", { value: trial.family_id }, `${trial.name} · ${trial.components} components`));
   }
-  pick.addEventListener("change", () => loadTrial(pick.value));
-  if (STATIC) $("#filter-decision").hidden = true;  // a hosted copy holds no review decisions
+  pick.addEventListener("change", () => loadTrial(pick.value).catch(error => { pick.value = state.family; toast(error.message); }));
+  if (STATIC) {  // a hosted copy holds no review decisions
+    $("#filter-decision").hidden = true;
+    const keys = $(".keys");
+    keys.textContent = "Keys: j k";
+    keys.title = "Keyboard: j and k move through the list";
+  }
   renderMode();
   renderResults();
   renderMethod();
@@ -201,11 +207,17 @@ async function loadTrial(family, keep) {
   if (!keep || !shells.includes(state.shell)) state.shell = shells[0];
   $("#page-count").textContent = state.trial.sap_pages.length;
   $("#page-number").max = state.trial.sap_pages.length;
-  $("#export-csv").href = exportLink(family, "csv");
-  $("#export-json").href = exportLink(family, "json");
+  for (const kind of ["csv", "json"]) {
+    const link = $("#export-" + kind);
+    link.href = exportLink(family, kind);
+    if (STATIC) link.download = `traceability-matrix-${safe(family)}.${kind}`;  // a static host sends no file name
+  }
   const images = state.trial.page_images !== false;
   $("#page-image").hidden = !images;
   $("#page-note").dataset.none = images ? "" : "Page images are not part of this hosted copy. Open the Passages tab for the SAP text.";
+  $("#shell-note").textContent = images ? "This shell is not a page of the SAP file, so no image is available."
+    : "Page images are not part of this hosted copy.";
+  if (!images && state.source !== "shell") { state.source = "passages"; renderSourceTabs(); }
   renderShells();
   renderList();
   if (!keep || !current()) {
@@ -249,7 +261,9 @@ function renderList() {
   const summary = state.trial.summary;
   $("#progress").textContent = summary
     ? `${summary.accept} accepted · ${summary.correct} corrected · ${summary.reject} rejected · ${summary.pending} pending`
-    : STATIC ? `${rows().length} components · proposals shown as the agent made them` : "No agent run is loaded for this trial.";
+    : STATIC ? (rows().some(row => row.systems.agent) ? `${rows().length} components · proposals shown as the agent made them`
+        : "No saved agent run is part of this hosted copy for this trial.")
+      : "No agent run is loaded for this trial.";
 }
 
 function select(id) {
@@ -337,7 +351,7 @@ function renderFinding() {
   const row = current(), box = $("#tab-finding");
   const agent = row.systems.agent;
   if (!agent) {
-    box.replaceChildren(h("p", { class: "none-note" }, "No agent run is loaded for this component. Open the Trace tab to run it."));
+    box.replaceChildren(h("p", { class: "none-note" }, STATIC ? "No saved agent run is part of this hosted copy for this component." : "No agent run is loaded for this component. Open the Trace tab to run it."));
     return;
   }
   if (state.correcting) { renderCorrection(row, box); return; }
@@ -646,7 +660,7 @@ function renderSourceTabs() {
 
 function showPage(page, quote) {
   const total = state.trial.sap_pages.length;
-  state.page = Math.max(1, Math.min(total, page || 1));
+  state.page = Math.max(1, Math.min(total, Math.round(page) || 1));
   state.quote = quote;
   $("#page-number").value = state.page;
   const info = state.trial.sap_pages[state.page - 1];
@@ -679,7 +693,7 @@ function drawMarks(boxes) {
 }
 
 function showEvidence(item) {
-  state.source = "page";
+  if (state.trial.page_images !== false) state.source = "page";  // with no page images, stay on the SAP text
   renderSourceTabs();
   showPage(item.page, item.quote);
   renderFinding();
@@ -751,7 +765,9 @@ function rate(cell) {
 function renderResults() {
   const results = state.overview.results, box = $("#results-body");
   if (!results) {
-    box.replaceChildren(h("h1", {}, "Development results"), h("p", {}, "No results file was found. Run benchmark/development_report.py to write results/development-latest.json."));
+    box.replaceChildren(h("h1", {}, "Development results"), h("p", {}, STATIC
+      ? "The results are not part of this hosted copy. They cover every development trial, so they are left out when a trial is."
+      : "No results file was found. Run benchmark/development_report.py to write results/development-latest.json."));
     return;
   }
   const head = h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, "Support statuses correct"), h("th", {}, "Reference passages found"),
@@ -887,6 +903,7 @@ function wire() {
     const list = visibleRows(), index = list.findIndex(row => row.component.component_id === state.selected);
     if (event.key === "j" && index < list.length - 1) select(list[index + 1].component.component_id);
     else if (event.key === "k" && index > 0) select(list[index - 1].component.component_id);
+    else if ((event.key === "a" || event.key === "x") && STATIC) toast("This hosted copy is read-only. Review works in the local demo.");
     else if (event.key === "a" && !state.correcting) decide("accept");
     else if (event.key === "x" && !state.correcting) decide("reject");
   });

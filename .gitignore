@@ -1,3 +1,6 @@
 __pycache__/
 .pytest_cache/
 runs/
+# SAP documents and anything exported from them. They contain SAP text and page images.
+sources/
+site/

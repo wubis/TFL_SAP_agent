@@ -271,7 +271,7 @@ def test_a_sources_folder_without_a_manifest_pdf_is_refused(tmp_path):
         demo_app.Workbench(manifest, tmp_path)
 
 
-def test_static_export_is_read_only_and_leaves_out_unverified_sources_unless_acknowledged(bench, server, tmp_path):
+def test_static_export_is_read_only_and_holds_no_review_state(bench, server, tmp_path):
     from traceability import demo_export
 
     component = "TEST-TABLE-1:population"
@@ -280,40 +280,122 @@ def test_static_export_is_read_only_and_leaves_out_unverified_sources_unless_ack
     out = tmp_path / "site"
 
     # The fixture's manifest records no redistribution terms, which counts as unverified.
-    with pytest.raises(ValueError, match="unverified for redistribution"):
+    with pytest.raises(ValueError, match="No trial can be exported"):
         demo_export.export(bench, out)
-    assert not out.exists()
+    assert not out.exists() and not list(tmp_path.glob(".export-*"))
 
     report = demo_export.export(bench, out, acknowledge_unverified=True)
     assert (report["trials"], report["components"], report["page_images"], report["left_out_as_unverified"]) == (1, 2, 1, [])
+    assert report["quotations_located"] == 1 and report["quotations_not_located"] == 0
     page = (out / "index.html").read_text()
     assert "TRACEABILITY_STATIC = true" in page and "/static/" not in page and "noindex" in page
     overview = json.loads((out / "data/overview.json").read_text())
     assert overview["live"] == {**overview["live"], "enabled": False, "static": True} and "token" not in overview["live"]
     assert [trial["family_id"] for trial in overview["trials"]] == ["TEST"]  # the held-out family is never exported
+    assert overview["trials"][0]["reviews"] is None
     detail = json.loads((out / "data/TEST/trial.json").read_text())
     row = next(item for item in detail["rows"] if item["component"]["component_id"] == component)
-    assert row["systems"]["agent"]["assessment"]["status"] == "supported" and row["review"] is None and detail["summary"] is None
-    located = json.loads((out / "data/TEST/locate.json").read_text())
-    assert len(located[f"1|{QUOTE}"]) == 2
-    matrix = (out / "data/TEST/matrix.csv").read_text()
-    assert QUOTE in matrix and "private note" not in matrix and ",accept," not in matrix  # decisions stay on the reviewer's machine
+    assert row["systems"]["agent"]["assessment"]["status"] == "supported"
+    assert row["review"] is None and row["reviewer_passages"] == [] and detail["summary"] is None
+    assert len(json.loads((out / "data/TEST/locate.json").read_text())[f"1|{QUOTE}"]) == 2
+    for name in ("matrix.csv", "matrix.json"):  # decisions and notes stay on the reviewer's machine
+        matrix = (out / "data/TEST" / name).read_text()
+        assert QUOTE in matrix and "private note" not in matrix and '"accept"' not in matrix and ",accept," not in matrix
     assert (out / "pages/TEST/sap-1.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert json.loads((out / "data/TEST/passages.json").read_text())[0]["page"] == 1
     assert json.loads((out / "data/TEST/keyword.json").read_text())[component]
     everything = "".join(path.read_text(errors="ignore") for path in out.rglob("*") if path.suffix in (".json", ".html", ".js", ".csv"))
     assert bench.token not in everything and "HIDDEN" not in everything and "reference-annotations" not in everything
 
-    # An earlier export is replaced. Any other non-empty folder is refused.
+    # A re-export replaces the export's own files and keeps whatever else was put in the folder for hosting.
+    (out / ".vercel").mkdir()
+    (out / ".vercel" / "project.json").write_text("{}")
+    (out / "README.md").write_text("hosting notes")
     assert demo_export.export(bench, out, acknowledge_unverified=True, page_images=False)["page_images"] == 0
-    assert not (out / "pages").exists() and json.loads((out / "data/TEST/trial.json").read_text())["page_images"] is False
+    detail = json.loads((out / "data/TEST/trial.json").read_text())
+    assert not (out / "pages").exists() and detail["page_images"] is False
+    assert not any(shell["has_image"] for shell in detail["shells"].values())
+    assert json.loads((out / "data/TEST/locate.json").read_text()) == {}
+    assert (out / ".vercel" / "project.json").read_text() == "{}" and (out / "README.md").read_text() == "hosting notes"
+
+    # A folder that only looks like an export, or any other non-empty folder, is refused and left alone.
     other = tmp_path / "other"
-    other.mkdir()
+    (other / "data").mkdir(parents=True)
+    (other / "data" / "overview.json").write_text("{}")
     (other / "notes.txt").write_text("keep me")
     with pytest.raises(ValueError, match="not empty"):
         demo_export.export(bench, other, acknowledge_unverified=True)
-    assert (other / "notes.txt").read_text() == "keep me"
+    assert (other / "notes.txt").read_text() == "keep me" and (other / "data" / "overview.json").read_text() == "{}"
+    link = tmp_path / "link"
+    link.symlink_to(out)
+    with pytest.raises(ValueError, match="real folder"):
+        demo_export.export(bench, link, acknowledge_unverified=True)
 
-    # A SAP with recorded terms is exported without the acknowledgement.
-    bench.trial("TEST").sap["redistribution"] = "CC BY 4.0"
-    assert demo_export.export(bench, tmp_path / "open")["trials"] == 1
+    # A failure part way leaves the earlier export as it was.
+    before = (out / "data/overview.json").read_text()
+    bench.trial("TEST").keyword_candidates = lambda component: (_ for _ in ()).throw(ValueError("extraction failed"))
+    with pytest.raises(ValueError, match="extraction failed"):
+        demo_export.export(bench, out, acknowledge_unverified=True)
+    assert (out / "data/overview.json").read_text() == before and not list(tmp_path.glob(".export-*"))
+
+
+def test_static_export_follows_the_recorded_terms_of_the_sap_and_of_every_shell(tmp_path, monkeypatch):
+    from traceability import demo_export
+
+    if shutil.which("gs") is None:
+        pytest.skip("Ghostscript is not installed")
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    (tmp_path / "page.ps").write_text(POSTSCRIPT)
+    pdf = sources / "sap.pdf"
+    subprocess.check_call(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", f"-sOutputFile={pdf}", str(tmp_path / "page.ps")])
+    families = []
+    for family_id in ("OPENFAM", "SHUTFAM"):
+        record = json.loads(json.dumps(family(pdf, family_id)).replace("TEST-TABLE-1", f"{family_id}-TABLE-1"))
+        components = [json.loads(json.dumps(entry("population", "population_label", "Full Analysis Set")["component"])
+                                 .replace("TEST-TABLE-1", f"{family_id}-TABLE-1").replace('"family_id": "TEST"', f'"family_id": "{family_id}"'))]
+        inventory = tmp_path / "benchmark" / "development" / family_id
+        inventory.mkdir(parents=True)
+        (inventory / "components.jsonl").write_text("".join(json.dumps(item) + "\n" for item in components))
+        families.append(record)
+    for record in families[0], *families[0]["shells"]:
+        record["redistribution"] = "CC BY 4.0 (published article)"
+    families[0]["sap"]["redistribution"] = "CC BY 4.0 (published article)"
+    families[1]["sap"]["redistribution"] = "CC BY 4.0"
+    families[1]["shells"][0]["redistribution"] = "unverified"  # an open SAP is not enough: the shell's text is published too
+    monkeypatch.setattr(demo_app, "ROOT", tmp_path)
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "development-latest.json").write_text(json.dumps({"failures": [{"label": "a SHUTFAM label"}]}))
+    monkeypatch.setattr(demo_app, "RESULTS", tmp_path / "results" / "development-latest.json")
+    bench = demo_app.Workbench({"families": families}, sources, None, tmp_path / "state", ocr=False)
+
+    report = demo_export.export(bench, tmp_path / "site")
+    assert report["trials"] == 1 and report["left_out_as_unverified"] == ["SHUTFAM"] and report["results_view"] is False
+    overview = json.loads((tmp_path / "site/data/overview.json").read_text())
+    assert [trial["family_id"] for trial in overview["trials"]] == ["OPENFAM"] and overview["results"] is None
+    assert not (tmp_path / "site/data/SHUTFAM").exists() and not (tmp_path / "site/pages/SHUTFAM").exists()
+    everything = "".join(path.read_text(errors="ignore") for path in (tmp_path / "site").rglob("*") if path.suffix in (".json", ".csv"))
+    assert "SHUTFAM" not in everything  # no name, count, or result row of the trial that was left out
+
+    full = demo_export.export(bench, tmp_path / "all", acknowledge_unverified=True)
+    assert full["trials"] == 2 and full["results_view"] is True
+
+    # Terms are recognised from an allowlist. Anything else is unverified, a missing or odd value included.
+    for terms, is_open in (("CC BY 4.0", True), ("cc-by 4.0", True), ("CC0", True), ("Public domain", True),
+                           ("project-authored fixture", True), ("unverified", False), ("Unverified ", False), ("", False),
+                           (None, False), ("not permitted", False), ("see publisher", False), (5, False)):
+        assert demo_export.open_terms({"redistribution": terms}) is is_open, terms
+    assert demo_export.open_terms({}) is False
+    assert demo_export.safe("A/B C:1") == "A_B_C_1"
+
+
+def test_a_run_file_entry_for_another_component_is_not_shown_or_counted(bench, tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    mine = entry("population", "population_label", "Full Analysis Set")
+    stray = json.loads(json.dumps(mine).replace("TEST-TABLE-1:population", "OTHER-TABLE-9:row"))
+    (runs / "agent-TEST-run.jsonl").write_text(json.dumps(mine) + "\n" + json.dumps(stray) + "\n")
+    manifest = {"families": [family(next((tmp_path / "sources").iterdir()))]}
+    again = demo_app.Workbench(manifest, tmp_path / "sources", runs, tmp_path / "state2", ocr=False)
+    assert list(again.trial("TEST").runs["agent"]) == ["TEST-TABLE-1:population"]
+    assert sum(again.overview()["trials"][0]["statuses"]["agent"].values()) == 1
