@@ -126,17 +126,25 @@ def test_live_run_streams_steps_then_the_result_can_be_reviewed_and_exported(ben
     assert status == 400 and "Unknown mapping ID" in refused["error"]
 
 
-def test_live_runs_add_up_to_the_cap_and_then_stop(bench, server):
+def test_live_runs_add_up_to_the_soft_limit_and_then_stop(bench, server):
     component = "TEST-TABLE-1:population"
     kind, data = events(run_url(server, "nope"))[-1]
     assert kind == "failed" and data["error"] == "Unknown component"
-    # The stand-in bills $0.0006 a call. One run makes two calls, so it passes this cap and the next run is refused.
+    # The stand-in bills $0.0006 a call. The limit is checked before each call: the second call starts below
+    # it and passes it, by one call's cost at most, and the next run is refused.
     bench.budget.max_usd = bench.max_usd = 0.001
     bench.client.turns.extend([[cite("supported", [(1, QUOTE)])], slots()])
     assert events(run_url(server, component))[-1][0] == "done"
     assert bench.budget.spent == pytest.approx(0.0012) and len(bench.client.calls) == 2
     kind, data = events(run_url(server, component))[-1]
-    assert kind == "failed" and "spending cap" in data["error"] and len(bench.client.calls) == 2
+    assert kind == "failed" and "spending limit" in data["error"] and len(bench.client.calls) == 2
+    # Reached between the two calls of one run: the second call is never made and nothing is recorded.
+    before = get(server + "/api/trial?family=TEST")[0]
+    bench.budget.max_usd = bench.max_usd = 0.0015
+    bench.client.turns.extend([[cite("supported", [(1, QUOTE)])], slots()])
+    kind, data = events(run_url(server, component))[-1]
+    assert kind == "failed" and "nothing was recorded" in data["error"] and len(bench.client.calls) == 3
+    assert bench.budget.spent == pytest.approx(0.0018) and get(server + "/api/trial?family=TEST")[0] == before
     bench.client = None
     assert "Live runs are off" in events(run_url(server, component))[-1][1]["error"]
 

@@ -8,7 +8,7 @@ from traceability import retrieval
 
 ROOT = Path(__file__).resolve().parents[1]
 # Code every system runs on every SAP. The shell readers for particular development layouts are not in this list.
-GENERAL_CODE = ("retrieval.py", "hybrid.py", "agent.py", "sap_text.py", "quotes.py", "rubric.py", "llm_baseline.py",
+GENERAL_CODE = ("retrieval.py", "hybrid.py", "agent.py", "conflicts.py", "sap_text.py", "quotes.py", "rubric.py", "llm_baseline.py",
                 "claude_assessor.py", "assessment.py", "mapping.py", "pages.py", "parallel.py", "budget.py")
 
 

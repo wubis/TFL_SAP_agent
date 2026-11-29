@@ -6,8 +6,9 @@
 checksum, so their names do not matter. `--runs` is a folder of saved run files named
 `agent-<family>-run.jsonl` and `llm_baseline-<family>-run.jsonl`. Without an API key the page replays
 the saved steps of each run. With ANTHROPIC_API_KEY set, the agent can also be run live on one
-component at a time, under a spending cap for the session. One live run happens at a time, and
-every model call is counted against the cap as it returns.
+component at a time, under a soft spending limit for the session. One live run happens at a time. The
+limit is checked before every model call and each call is counted as it returns, so the session can
+pass the limit by the cost of one call at most.
 
 Only development trials are served. No code here opens a reference annotation file. The Results
 view shows the scored report a script wrote to results/, and that report names the reference status
@@ -264,9 +265,10 @@ class Workbench:
     def run_live(self, family_id, component_id, on_event):
         """Trace one component now. Returns the run entry and the decision on the proposal it replaced, if any.
 
-        Raises when live runs are off, the cap is reached, or another live run is in progress. One run at a
-        time keeps the cap meaningful: it is checked before a run starts, and each model call is counted
-        as it returns, so the session can pass the cap by at most one component's calls.
+        Raises when live runs are off, the spending limit is reached, or another live run is in progress.
+        The limit is soft: it is checked before every model call and each call is counted as it returns.
+        With one run at a time, the session can pass the limit by the cost of one call at most. A run the
+        limit stops part-way records nothing.
         """
         if self.client is None:
             raise ValueError("Live runs are off. Start the demo with ANTHROPIC_API_KEY set")
@@ -278,8 +280,11 @@ class Workbench:
             raise ValueError("Another live run is in progress. Wait for it to finish")
         try:
             if self.budget.exhausted():
-                raise ValueError("The spending cap for this session has been reached")
+                raise ValueError("The spending limit for this session has been reached")
             return self._run(trial, component, on_event)
+        except budget.CapReached:
+            raise ValueError("The spending limit for this session was reached during this run, so the run was "
+                             "stopped before its next model call and nothing was recorded") from None
         finally:
             self.running.release()
 
@@ -289,7 +294,8 @@ class Workbench:
         context = index.context_for("auto")
         decision, shown, trace = trace_component(
             component, index, constructed, self.rules, self.client, self.model, self.effort, output_type=shell.get("type"),
-            context=context, conflict_check=context == "full", on_event=on_event, on_usage=self.budget.add)
+            context=context, conflict_check=context == "full", on_event=on_event, on_usage=self.budget.add,
+            before_call=self.budget.check)
         retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
                      "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
         run_id = "live-" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]

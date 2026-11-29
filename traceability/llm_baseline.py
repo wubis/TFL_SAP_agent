@@ -10,6 +10,11 @@ written in the run-file format, so the mapping scorer and the reviewer interface
       --components benchmark/development/FAMILY_ID/components.jsonl \
       --log runs/baseline-log.jsonl --summary runs/baseline-summary.json > runs/baseline-run.jsonl
 
+With --conflict-check the run is the two-pass baseline, recorded as the system llm_two_pass. An answer
+that found support gets the same second call the agent makes, which asks whether the SAP prescribes
+something else for a value the label states. There are still no tools, no lookups, and no retry of a
+rejected answer. Comparing it with the agent shows what the agent's loop adds beyond the second call.
+
 Credentials come from the environment (ANTHROPIC_API_KEY). Reference annotations are never read.
 """
 
@@ -27,6 +32,7 @@ import anthropic
 from jsonschema import Draft202012Validator
 
 from traceability import budget
+from traceability.conflicts import apply_conflicts, check_conflicts
 from traceability.provenance import run_settings
 from traceability.claude_assessor import DEFAULT_MODEL
 from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, RUBRIC, conventions_for, split_checks
@@ -170,29 +176,86 @@ def ask(client, model, effort, document, component, constructed, rules, log=None
     return answer, response.usage.model_dump(), response.model
 
 
-def run_baseline(family, components, pages, rules, client, model, effort, log=None, workers=1, on_usage=None, stop=None):
+class TextOnly:
+    """The SAP as the baseline sends it to the second call: the text, cached, with no page images and no search."""
+
+    def __init__(self, sap):
+        self.sap = sap
+
+    def document_blocks(self):
+        return [{"type": "text", "text": self.sap.document(), "cache_control": {"type": "ephemeral"}}]
+
+
+def second_pass(entry, component, output_type, view, client, model, effort, log=None, on_usage=None):
+    """Run the conflict check on a recorded answer that found support. Returns the call's usage and served model.
+
+    A conflict is written into the findings, the status is derived from them again, and the passage on
+    the other side is cited, exactly as for the agent.
+    """
+    assessment, record = entry["mapping"]["assessment"], entry["baseline"]
+    pool = {passage["passage_id"]: passage for passage in entry["retrieval"]["candidates"]}
+    decision = {"status": assessment["status"], "rationale": assessment["rationale"],
+                "evidence": [{"passage_id": item["passage_id"], "quote": item["quote"]} for item in assessment["evidence"]],
+                "open_questions": list(assessment["open_questions"])}
+    conflicts, found, usage, served = check_conflicts(component, output_type, decision, pool, view, client, model,
+                                                      effort, log, on_usage)
+    record["conflict_check"] = {**found, "status_before": assessment["status"], "checks_before": dict(record["checks"])}
+    if conflicts:
+        cited = {(item["passage_id"], item["quote"]) for item in assessment["evidence"]}
+        decision, record["checks"] = apply_conflicts(decision, record["checks"], conflicts, found["question"], pool)
+        for item in decision["evidence"]:
+            if (item["passage_id"], item["quote"]) not in cited:
+                passage = pool[item["passage_id"]]
+                assessment["evidence"].append({"passage_id": passage["passage_id"], "page": passage["page"],
+                                               "section": passage["section"] or "Unidentified section",
+                                               "quote": item["quote"], "extraction": passage["extraction"]})
+        entry["retrieval"]["candidates"] = list(pool.values())
+        assessment.update(status=decision["status"], rationale=decision["rationale"],
+                          open_questions=decision["open_questions"])
+    return usage, served
+
+
+def run_baseline(family, components, pages, rules, client, model, effort, log=None, workers=1, on_usage=None, stop=None,
+                 conflict_check=False, before_call=None):
     """Yield one run-file entry per component, in input order. With workers > 1, components run concurrently.
 
-    `on_usage` receives each call's usage as it returns. `stop` is asked before each component starts.
+    `on_usage` receives each call's usage as it returns. `stop` is asked before each component starts, and
+    `before_call` before every model call. With `conflict_check`, an answer that found support gets the
+    second call the agent makes.
     """
     sap = Sap(family["sap"], list(pages))
     shells = {shell["document_id"]: shell for shell in family["shells"]}
     document, run_id = sap.document(), "baseline-" + uuid.uuid4().hex
+    view = TextOnly(sap)
 
     def work(component):
         shell = shells.get(component["shell_id"])
         if component["family_id"] != family["family_id"] or shell is None or shell["linked_sap_id"] != sap.sap_id:
             raise ValueError(f"Component {component['component_id']} does not match the selected SAP")
         constructed = shell["authenticity"] == "constructed"
+        if before_call is not None:
+            before_call()
         answer, usage, served = ask(client, model, effort, document, component, constructed, rules, log,
                                     shell.get("type"), on_usage)
         usable = {rule["convention_id"] for rule in conventions_for(rules, constructed)}
         entry = to_entry(component, answer, sap, constructed, usable, run_id)
-        entry["baseline"]["usage"] = usage
-        entry["baseline"]["served_models"] = [served]
+        usage, models = Counter(numbers(usage)), [served]
+        if conflict_check and entry["mapping"]["assessment"]["status"] in ("supported", "partially_supported"):
+            if before_call is not None:
+                before_call()
+            extra, served = second_pass(entry, component, shell.get("type"), view, client, model, effort, log, on_usage)
+            usage.update(numbers(extra))
+            models += [served] if served not in models else []
+        entry["baseline"]["model_calls"] = 2 if "conflict_check" in entry["baseline"] else 1
+        entry["baseline"]["usage"] = dict(usage)
+        entry["baseline"]["served_models"] = models
         return entry
 
     yield from ordered_map(work, components, workers, stop)
+
+
+def numbers(usage):
+    return {key: value for key, value in usage.items() if isinstance(value, int) and not isinstance(value, bool)}
 
 
 def summarize(entries, model, effort):
@@ -210,6 +273,15 @@ def summarize(entries, model, effort):
         "citations_too_short_to_count": outcomes["too_short"],
         "citation_accuracy": round(outcomes["verified"] / total, 3) if total else None,
         "statuses": dict(Counter(entry["mapping"]["assessment"]["status"] for entry in entries)),
+        "model_calls": sum(entry["baseline"].get("model_calls", 1) for entry in entries),
+        "conflict_checks": {
+            "ran": sum(bool((entry["baseline"].get("conflict_check") or {}).get("ran")) for entry in entries),
+            "without_a_usable_answer": sum((entry["baseline"].get("conflict_check") or {}).get("usable_answer") is False
+                                           for entry in entries),
+            "changed_the_status": sum(bool((entry["baseline"].get("conflict_check") or {}).get("conflicts")) for entry in entries),
+            "with_a_difference_not_verified": sum(
+                bool((entry["baseline"].get("conflict_check") or {}).get("differences_not_verified")) for entry in entries),
+        },
         "token_usage": dict(usage),
     }
 
@@ -225,8 +297,10 @@ def main():
     parser.add_argument("--limit", type=int, help="Only the first N components, for a trial run")
     parser.add_argument("--log", type=Path, help="Append the model, full prompt, output, and usage of every call")
     parser.add_argument("--workers", type=int, default=1,
-                        help="Components processed at once. A spending cap can then be passed by the components "
+                        help="Components processed at once. The spending limit can then be passed by the calls "
                              "in flight when it is reached, at most this many")
+    parser.add_argument("--conflict-check", action="store_true",
+                        help="Two-pass baseline: after an answer that found support, make the second call the agent makes")
     budget.add_arguments(parser)
     parser.add_argument("--summary", type=Path, help="Write citation accuracy and usage totals to this JSON file")
     args = parser.parse_args()
@@ -242,11 +316,14 @@ def main():
         if not components or not all(validator.is_valid(component) for component in components):
             raise ValueError("Expected schema-valid component records")
         pages = extract_pages(family["sap"], args.pdf, ocr=args.ocr)
-        settings = run_settings("llm_baseline", model=args.model, effort=args.effort, tools="none", retries=0, ocr=args.ocr, limit=args.limit)
+        system = "llm_two_pass" if args.conflict_check else "llm_baseline"
+        settings = run_settings(system, model=args.model, effort=args.effort, tools="none", retries=0, ocr=args.ocr,
+                                limit=args.limit, conflict_check=args.conflict_check)
         entries, spend = [], budget.Budget(args.model, args.max_usd, args.usd_per_mtok)
         try:
             for entry in run_baseline(family, components, pages, rules, anthropic.Anthropic(), args.model, args.effort,
-                                      args.log, args.workers, on_usage=spend.add, stop=spend.exhausted):
+                                      args.log, args.workers, on_usage=spend.add, stop=spend.exhausted,
+                                      conflict_check=args.conflict_check, before_call=spend.check):
                 entry["run_settings"] = settings
                 entries.append(entry)
                 print(json.dumps(entry, ensure_ascii=False), flush=True)
@@ -263,7 +340,7 @@ def main():
             args.summary.write_text(report + "\n", encoding="utf-8")
         print(report, file=sys.stderr)
         if stopped:
-            parser.exit(2, f"Stopped at the spending cap after {len(entries)} of {len(components)} components.\n")
+            parser.exit(2, f"Stopped at the spending limit after {len(entries)} of {len(components)} components.\n")
     except TypeError as exc:
         if "authentication method" not in str(exc):
             raise

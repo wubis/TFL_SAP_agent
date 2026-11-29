@@ -46,9 +46,9 @@ class FakeClient:
                                usage=SimpleNamespace(model_dump=lambda: {"input_tokens": 100, "output_tokens": 10}))
 
 
-def run(client, **limits):
+def run(client, pages=None, **limits):
     components = [entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]]
-    return list(run_agent(FAMILY, components, PAGES, RULES, client, "claude-opus-5-5", "medium", SCHEMA, **limits))[0]
+    return list(run_agent(FAMILY, components, pages or PAGES, RULES, client, "claude-opus-5-5", "medium", SCHEMA, **limits))[0]
 
 
 def results_sent(client, call):
@@ -280,40 +280,136 @@ def test_no_images_are_sent_without_a_pdf_or_in_retrieved_context():
     assert [block["type"] for block in client.calls[0]["messages"][0]["content"]] == ["text", "text"]
 
 
+# A general rule of the fictional SAP that covers every summary table, and so the row under test.
+GENERAL = ("TEST-SAP-v1:p14:1", 14, "9.2 Summary tables",
+           "Every summary table of a continuous endpoint presents the median and the interquartile range by treatment group.")
+CONFLICT_PAGES = [*PAGES, (GENERAL[1], GENERAL[1] + 1, f"{GENERAL[2]}\n\n{GENERAL[3]}\n", "pdf_text")]
+RULE_QUOTE = "Every summary table of a continuous endpoint presents the median and the interquartile range"
+SCOPE_QUOTE = "Every summary table of a continuous endpoint"
+
+
+def slot(name, label, value, relation, page=0, quote="", governs="this_component", scope_page=None, scope_quote=None):
+    """One slot of a conflict-check answer. The scope quotation defaults to the rule quotation."""
+    return {"slot": name, "label_value": label, "sap_value": value, "relation": relation, "page": page, "quote": quote,
+            "governs": governs, "scope": "Why the rule covers this component.",
+            "scope_page": page if scope_page is None else scope_page, "scope_quote": quote if scope_quote is None else scope_quote}
+
+
 def slots(*items, question=""):
     """A conflict-check answer as the model returns it: one JSON text block."""
-    listed = [{"slot": slot, "label_value": label, "sap_value": value, "relation": relation, "page": page, "quote": quote}
-              for slot, label, value, relation, page, quote in items]
-    return [SimpleNamespace(type="text", text=json.dumps({"slots": listed, "question": question}))]
+    return [SimpleNamespace(type="text", text=json.dumps({"slots": list(items), "question": question}))]
+
+
+def general_conflict(**changes):
+    """The model reports that the general rule on page 14 prescribes another statistic for the row."""
+    return slot(**{"name": "statistic", "label": "LS mean (SE)", "value": "median and the interquartile range",
+                   "relation": "different", "page": GENERAL[1], "quote": RULE_QUOTE, "scope_quote": SCOPE_QUOTE, **changes})
+
+
+def checked(*answer, **limits):
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots(*answer))
+    return run(client, CONFLICT_PAGES, context="full", conflict_check=True, **limits)
 
 
 def test_conflict_check_turns_a_supported_answer_into_needs_review_and_cites_the_other_side():
     events = []
     client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                        slots(("statistic", "LS mean (SE)", "means and standard deviations", "different", OTHER_VISIT[1],
-                               "summarized with means and standard deviations"),
-                              ("time origin", "Change from baseline", "Change from baseline", "same", METHOD[1], ""),
-                              question="Does this row report LS means or raw means?"))
-    result = run(client, context="full", conflict_check=True, on_event=events.append)
+                        slots(general_conflict(),
+                              slot("time origin", "Change from baseline", "Change from baseline", "same"),
+                              question="Does this row report LS means or medians?"))
+    result = run(client, CONFLICT_PAGES, context="full", conflict_check=True, on_event=events.append)
     assessment = result["mapping"]["assessment"]
-    assert assessment["status"] == "needs_review" and assessment["open_questions"] == ["Does this row report LS means or raw means?"]
-    assert [item["page"] for item in assessment["evidence"]] == [METHOD[1], OTHER_VISIT[1]]
-    assert ("Conflict check: statistic: the label states 'LS mean (SE)', SAP page 11 prescribes "
-            "'means and standard deviations'.") in assessment["rationale"]
+    assert assessment["status"] == "needs_review" and assessment["open_questions"] == ["Does this row report LS means or medians?"]
+    assert [item["page"] for item in assessment["evidence"]] == [METHOD[1], GENERAL[1]]
+    assert ("Conflict check: statistic: the label states 'LS mean (SE)', SAP page 14 prescribes "
+            "'median and the interquartile range'.") in assessment["rationale"]
     check = result["agent"]["conflict_check"]
     assert (check["status_before"], check["conflicts"], len(check["slots"])) == ("supported", 1, 2)
+    assert check["slots"][0]["set_aside_because"] == []
     assert result["agent"]["model_calls"] == 2 and result["agent"]["usage"]["input_tokens"] == 200
     second = client.calls[1]
     assert "tools" not in second and second["output_config"]["format"]["type"] == "json_schema"
     assert "find out whether the SAP prescribes something else" in second["system"]
     assert json.loads(second["messages"][0]["content"][-1]["text"])["assessor_finding"]["status"] == "supported"
     assert events[-1]["type"] == "conflict_check" and events[-1]["status"] == "needs_review"
+    assert events[-1]["conflicts"][0]["scope_quote"] == SCOPE_QUOTE
+
+
+def test_a_conflict_is_written_into_the_findings_and_the_status_follows_from_them():
+    from traceability.rubric import derive_status
+
+    result = checked(general_conflict())
+    agent = result["agent"]
+    # The findings on record give the status on record. The assessor's own findings are kept beside the check.
+    assert agent["checks"]["claim_finding"] == "conflicting"
+    assert derive_status(agent["checks"]["claim_finding"], agent["checks"]["applies_to_finding"]) == "needs_review"
+    assert agent["conflict_check"]["checks_before"] == findings("supported")
+    assert agent["conflict_check"]["status_before"] == "supported"
+    assert agent["steps"][-1]["checks"]["claim_finding"] == "conflicting"
+    # Without a conflict the findings are the assessor's, untouched.
+    calm = checked(slot("statistic", "LS mean (SE)", "LS mean (SE)", "same"))
+    assert calm["agent"]["checks"] == findings("supported") == calm["agent"]["conflict_check"]["checks_before"]
+
+
+def test_a_status_that_does_not_follow_from_the_findings_is_refused(monkeypatch):
+    from traceability import agent
+
+    def forged(decision, checks, conflicts, question, pool):
+        return {**decision, "status": "needs_review"}, checks  # the status changes and the findings do not
+
+    monkeypatch.setattr(agent, "apply_conflicts", forged)
+    with pytest.raises(ValueError, match="does not follow from the recorded findings"):
+        checked(general_conflict())
+
+
+@pytest.mark.parametrize("change, failed", [
+    # The rule is stated for another population, endpoint, visit, or analysis, or the model cannot tell.
+    ({"governs": "another_population_endpoint_visit_or_analysis"}, "governs_this_component"),
+    ({"governs": "cannot_tell"}, "governs_this_component"),
+    # The words that say what the rule applies to are not in the SAP, or are not given.
+    ({"scope_quote": "applies to the primary endpoint at Week 12"}, "scope_quote_verified"),
+    ({"scope_quote": ""}, "scope_quote_verified"),
+    ({"scope_page": METHOD[1]}, "scope_quote_verified"),
+    # The quotation does not carry the value the model says the SAP prescribes.
+    ({"value": "geometric mean"}, "sap_value_in_quote"),
+    ({"value": ""}, "sap_value_in_quote"),
+    # The value said to be prescribed is the label's own value, so nothing differs.
+    ({"label": "median", "value": "median"}, "sap_value_in_quote"),
+    # The quotation of the rule is not on the cited page.
+    ({"page": METHOD[1], "scope_page": GENERAL[1]}, "quote_verified"),
+])
+def test_a_difference_that_fails_a_check_is_set_aside_with_the_reason(change, failed):
+    result = checked(general_conflict(**change))
+    check = result["agent"]["conflict_check"]
+    assert result["mapping"]["assessment"]["status"] == "supported" and result["agent"]["checks"] == findings("supported")
+    assert check["conflicts"] == 0 and check["differences_not_verified"] == 1
+    assert failed in check["slots"][0]["set_aside_because"]
+    assert result["agent"]["steps"][-1]["slots"][0]["set_aside_because"] == check["slots"][0]["set_aside_because"]
+
+
+def test_a_rule_for_another_visit_or_endpoint_is_no_conflict_however_similar_the_words():
+    """The row is the primary endpoint at Week 12. Page 11 gives the statistic for the secondary endpoint at Week 24."""
+    quote = "Change from baseline at Week 24 will be summarized with means and standard deviations"
+    # A careful answer records the mention as silence and says what the rule is stated for.
+    careful = checked(slot("statistic", "LS mean (SE)", "means and standard deviations", "silent",
+                           governs="another_population_endpoint_visit_or_analysis"))
+    assert careful["mapping"]["assessment"]["status"] == "supported"
+    assert careful["agent"]["conflict_check"]["differences_not_verified"] == 0
+    # An answer that calls it a difference and still says the rule is for another visit is set aside.
+    careless = checked(slot("statistic", "LS mean (SE)", "means and standard deviations", "different", OTHER_VISIT[1], quote,
+                            governs="another_population_endpoint_visit_or_analysis"))
+    assert careless["mapping"]["assessment"]["status"] == "supported"
+    assert careless["agent"]["conflict_check"]["slots"][0]["set_aside_because"] == ["governs_this_component"]
+    # The instruction tells the model which of the two this is.
+    system = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots())
+    run(system, CONFLICT_PAGES, context="full", conflict_check=True)
+    text = " ".join(system.calls[1]["system"].split())
+    assert "A value the SAP gives for another population, another endpoint, another visit, or another analysis is a mention." in text
+    assert "Do not report a difference that a more specific SAP statement resolves" in text
 
 
 def test_conflict_with_an_unverifiable_quote_is_dropped_and_the_answer_stands():
-    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                        slots(("statistic", "LS mean (SE)", "medians", "different", METHOD[1], "A rule the SAP does not contain.")))
-    result = run(client, context="full", conflict_check=True)
+    result = checked(general_conflict(quote="A rule the SAP does not contain.", value="rule"))
     assert result["mapping"]["assessment"]["status"] == "supported"
     check = result["agent"]["conflict_check"]
     assert check["conflicts"] == 0 and check["slots"][0]["quote_verified"] is False
@@ -321,12 +417,11 @@ def test_conflict_with_an_unverifiable_quote_is_dropped_and_the_answer_stands():
 
 def test_conflict_about_a_value_the_label_does_not_state_is_dropped():
     # The visit comes from the row's context, not from its label, so it is another component's claim.
-    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                        slots(("visit", "Week 12", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24")))
-    result = run(client, context="full", conflict_check=True)
+    result = checked(slot("visit", "Week 12", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24"))
     assert result["mapping"]["assessment"]["status"] == "supported"
-    slot = result["agent"]["conflict_check"]["slots"][0]
-    assert slot["label_value_in_label"] is False and slot["quote_verified"] is True
+    found = result["agent"]["conflict_check"]["slots"][0]
+    assert found["label_value_in_label"] is False and found["quote_verified"] is True
+    assert found["set_aside_because"] == ["label_value_in_label"]
 
 
 def test_conflict_check_runs_only_on_answers_that_found_support_and_only_in_full_context():
@@ -334,9 +429,7 @@ def test_conflict_check_runs_only_on_answers_that_found_support_and_only_in_full
     assert "conflict_check" not in run(absent, context="full", conflict_check=True)["agent"] and len(absent.calls) == 1
     retrieved = FakeClient([submit("supported", [(METHOD[0], METHOD_QUOTE)])])
     assert "conflict_check" not in run(retrieved, conflict_check=True)["agent"] and len(retrieved.calls) == 1
-    agreeing = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                          slots(("statistic", "LS mean (SE)", "LS mean (SE)", "same", METHOD[1], "")))
-    result = run(agreeing, context="full", conflict_check=True)
+    result = checked(slot("statistic", "LS mean (SE)", "LS mean (SE)", "same"))
     assert result["mapping"]["assessment"]["status"] == "supported" and result["agent"]["conflict_check"]["conflicts"] == 0
 
 
@@ -356,6 +449,27 @@ def test_an_unreadable_conflict_answer_leaves_the_assessment_unchanged():
     result = list(run_agent(FAMILY, [entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]], PAGES, RULES,
                             odd, "claude-opus-5-5", "medium", SCHEMA, context="full", conflict_check=True, on_usage=spend.add))[0]
     assert result["agent"]["conflict_check"]["usable_answer"] is False and spend.spent == pytest.approx(0.0012)
+
+
+def test_the_spending_limit_is_checked_before_every_model_call(tmp_path):
+    """A component whose next call the limit refuses is not recorded, and no call is made past the limit."""
+    from traceability.budget import Budget
+
+    components = [entry(name, "table_row", "Change from baseline, LS mean (SE)")["component"] for name in ("a", "b", "c")]
+    # Each stand-in call costs $0.0006. The limit is reached after the first component's two calls.
+    spend = Budget("claude-opus-5-5", max_usd=0.0011)
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots(),
+                        [cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots())
+    done = list(run_agent(FAMILY, components, PAGES, RULES, client, "claude-opus-5-5", "medium", SCHEMA, context="full",
+                          conflict_check=True, on_usage=spend.add, stop=spend.exhausted, before_call=spend.check))
+    assert [item["component"]["component_id"].split(":")[-1] for item in done] == ["a"] and len(client.calls) == 2
+
+    # Reached between the two calls of one component: the second call is not made and the component is not recorded.
+    spend = Budget("claude-opus-5-5", max_usd=0.0005)
+    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots())
+    done = list(run_agent(FAMILY, components, PAGES, RULES, client, "claude-opus-5-5", "medium", SCHEMA, context="full",
+                          conflict_check=True, on_usage=spend.add, stop=spend.exhausted, before_call=spend.check))
+    assert done == [] and len(client.calls) == 1 and spend.spent == pytest.approx(0.0006)
 
 
 def test_spend_is_reported_per_call_and_a_cap_stops_new_components_without_dropping_finished_ones():
@@ -404,22 +518,16 @@ def test_quotations_must_be_whole_words_and_long_enough():
     assert sap.check(METHOD[1], "a")[0] == "too_short" and sap.check(METHOD[1], "ANCOVA")[0] == "verified"
     assert sap.check(METHOD[1], "Least squares means")[0] == "verified"
     # A one-letter label value cannot be "found" inside another word of the label.
-    client = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                        slots(("statistic", "n", "Week 24", "different", OTHER_VISIT[1], "Change from baseline at Week 24")))
-    slot = run(client, context="full", conflict_check=True)["agent"]["conflict_check"]["slots"][0]
-    assert slot["label_value_in_label"] is False and slot["quote_verified"] is True
+    found = checked(slot("statistic", "n", "Week 24", "different", OTHER_VISIT[1],
+                         "Change from baseline at Week 24"))["agent"]["conflict_check"]["slots"][0]
+    assert found["label_value_in_label"] is False and found["quote_verified"] is True
 
 
 def test_a_one_word_rule_can_be_a_conflict_and_an_unverifiable_difference_is_counted():
-    component = [entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]]
-    one_word = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                          slots(("statistic", "LS mean (SE)", "ANCOVA", "different", METHOD[1], "ANCOVA")))
-    result = run(one_word, context="full", conflict_check=True)
+    result = checked(slot("statistic", "LS mean (SE)", "ANCOVA", "different", METHOD[1], "ANCOVA"))
     assert result["mapping"]["assessment"]["status"] == "needs_review" and result["agent"]["conflict_check"]["conflicts"] == 1
 
-    tiny = FakeClient([cite("supported", [(METHOD[1], METHOD_QUOTE)])],
-                      slots(("statistic", "LS mean (SE)", "FAS", "different", METHOD[1], "FAS")))
-    result = run(tiny, context="full", conflict_check=True)
+    result = checked(slot("statistic", "LS mean (SE)", "FAS", "different", METHOD[1], "FAS"))
     check = result["agent"]["conflict_check"]
     assert result["mapping"]["assessment"]["status"] == "supported" and check["conflicts"] == 0
     assert check["differences_not_verified"] == 1 and result["agent"]["steps"][-1]["differences_not_verified"] == 1

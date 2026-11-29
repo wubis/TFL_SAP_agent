@@ -1,7 +1,12 @@
-"""Estimate API spend from token usage and stop a run at a dollar cap.
+"""Estimate API spend from token usage and stop a run at a soft dollar limit.
 
 The estimate is a guard, not a bill. Cache writes are counted at twice the input rate so the
 estimate errs high. Check the provider's invoice for the real figure.
+
+The limit is soft. It is checked before every model call, and no call starts once estimated spend
+has reached it. A call already in flight is not interrupted, so spend can pass the limit by the
+cost of the calls in flight at that moment: one call per worker at most. A component whose next
+call was refused is not recorded, so a run file holds only components that ran to the end.
 """
 
 import threading
@@ -10,8 +15,12 @@ import threading
 PRICES = {"claude-opus-5-5": (4.00, 20.00, 0.20)}
 
 
+class CapReached(Exception):
+    """Estimated spend has reached the limit, so the next model call was not made."""
+
+
 class Budget:
-    """Thread-safe running estimate. Call add() once per model call, from whichever thread made it."""
+    """Thread-safe running estimate. Call check() before a model call and add() once after it."""
 
     def __init__(self, model, max_usd=None, prices=None):
         rates = prices or PRICES.get(model)
@@ -43,6 +52,11 @@ class Budget:
     def exhausted(self):
         return self.max_usd is not None and self.spent >= self.max_usd
 
+    def check(self):
+        """Raise CapReached when no further model call may start."""
+        if self.exhausted():
+            raise CapReached(f"Estimated spend ${self.spent:.2f} has reached the limit of ${self.max_usd:.2f}")
+
     def report(self):
         report = {"estimated_usd": round(self.spent, 4) if self.rates else None, "max_usd": self.max_usd}
         if self.other_models:
@@ -51,6 +65,8 @@ class Budget:
 
 
 def add_arguments(parser):
-    parser.add_argument("--max-usd", type=float, help="Stop before the next component once estimated spend reaches this amount")
+    parser.add_argument("--max-usd", type=float,
+                        help="Soft limit: no model call starts once estimated spend reaches this amount. "
+                             "Calls in flight finish, one per worker at most")
     parser.add_argument("--usd-per-mtok", type=float, nargs=3, metavar=("INPUT", "OUTPUT", "CACHE_READ"),
                         help="Prices per million tokens, for a model with no recorded price")

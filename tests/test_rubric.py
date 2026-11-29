@@ -88,7 +88,7 @@ def test_the_guide_and_the_shared_rule_carry_the_same_interpretations():
     """Where the texts decide something the rulings leave open, the annotator's text and the systems' text use the same words."""
     from pathlib import Path
 
-    from traceability.agent import CONFLICT_INSTRUCTIONS
+    from traceability.conflicts import CONFLICT_INSTRUCTIONS
 
     root = Path(__file__).resolve().parents[1]
     guide = " ".join((root / "benchmark/annotation-guide.md").read_text(encoding="utf-8").split())

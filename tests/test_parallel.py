@@ -47,7 +47,7 @@ def test_items_not_started_are_skipped_once_the_consumer_stops():
 
 
 def test_a_stop_check_ends_the_run_without_dropping_work_that_was_paid_for():
-    """A slow early item must not hide spend: every item that started is yielded, and none starts after the cap."""
+    """A slow early item must not hide spend: every item that started is yielded, and none starts after the limit."""
     spent, started, lock = [0], [], threading.Lock()
 
     def work(item):
@@ -60,7 +60,7 @@ def test_a_stop_check_ends_the_run_without_dropping_work_that_was_paid_for():
 
     results = list(ordered_map(work, range(40), workers=4, stop=lambda: spent[0] >= 3))
     assert results == sorted(started) == list(range(len(results)))  # a prefix, in order, nothing dropped
-    assert spent[0] == len(results) <= 3 + 4  # the cap, plus at most the four in flight when it was reached
+    assert spent[0] == len(results) <= 3 + 4  # the limit, plus at most the four in flight when it was reached
     assert list(ordered_map(work, range(3), workers=1, stop=lambda: True)) == []
     assert list(ordered_map(work, range(9), workers=3, stop=lambda: True)) == []
 

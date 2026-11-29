@@ -2,6 +2,8 @@
 
 import threading
 
+from traceability.budget import CapReached
+
 LOG_LOCK = threading.Lock()
 
 
@@ -10,9 +12,12 @@ def ordered_map(work, items, workers=1, stop=None):
 
     The first item runs alone, so the calls that follow can reuse the prompt cache it wrote. `stop` is
     asked, under one lock, each time a worker is about to take the next item. Once it answers true no
-    further item starts, so the items that ran are exactly the first N, and every one of them is yielded.
-    For a spending cap this means `work` must record its own spend as it goes, and the cap can then be
-    passed by at most the `workers` items in flight when it was reached.
+    further item starts, so the items that started are exactly the first N.
+
+    `work` may also raise CapReached when a spending limit stops it part-way. That item has no result.
+    No further item starts, the results before it are yielded, and the generator returns without an
+    error. Items in flight after it finish, so their spend is recorded, and their results are dropped,
+    so what is yielded is always an unbroken run of the first items.
 
     When `work` raises, no further item starts. Results before the failed item are yielded and then the
     error is raised. Items that were in flight after it finish, so their spend is recorded, and their
@@ -24,11 +29,19 @@ def ordered_map(work, items, workers=1, stop=None):
         for item in items:
             if stop():
                 return
-            yield work(item)
+            try:
+                result = work(item)
+            except CapReached:
+                return
+            yield result
         return
     if stop():
         return
-    yield work(items[0])
+    try:
+        first = work(items[0])
+    except CapReached:
+        return
+    yield first
 
     lock = threading.Lock()
     changed = threading.Condition(lock)
@@ -66,6 +79,8 @@ def ordered_map(work, items, workers=1, stop=None):
                     return
                 done, value = results.pop(index)
             if not done:
+                if isinstance(value, CapReached):
+                    return
                 raise value
             yield value
     finally:
