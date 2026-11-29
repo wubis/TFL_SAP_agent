@@ -26,7 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from benchmark.score_development_mappings import matched_reference_ids, sap_sources, trusted_sources  # noqa: E402
+from benchmark.score_development_mappings import (matched_reference_ids, same_extractor, sap_sources,  # noqa: E402
+                                                  trusted_sources)
 from traceability.review import load_run, read_jsonl  # noqa: E402
 
 STATUSES = ("supported", "partially_supported", "not_found_in_supplied_sap", "needs_review")
@@ -171,6 +172,8 @@ def compare(manifest, runs, pdfs=None):
                 saps[family_id] = sap_sources(families[family_id], pdfs[family_id])
         entries = load_run(path)
         require_complete(entries, references[family_id], str(path))
+        if family_id in saps:
+            same_extractor(entries, str(path))
         per_system[label].update(component_scores(entries, references[family_id], saps.get(family_id)))
     labels = list(per_system)
     return {"systems": {label: totals(per_system[label]) for label in labels},

@@ -38,8 +38,11 @@ def tokens(text):
     return [term for term in re.findall(r"[^\W_]+", text.casefold()) if term not in STOP_WORDS]
 
 
-# Bump when extraction changes, so cached page text from an older extractor is never reused.
-EXTRACTOR = "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/3"
+# Bump when extraction or segmentation changes. Cached page text from an older version is then never reused,
+# and a run records the version so that it is not scored against passages cut by another one.
+EXTRACTOR = "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4"
+EDGE_LINES = 8      # a running header or footer sits within this many lines of the top or bottom of a page
+SCANNED_WORDS = 20  # a text layer with fewer words than this outside its furniture is a stamp on a scanned page
 # One thread per Tesseract process. Its default threading stalls for minutes when several run at once.
 OCR_ENVIRONMENT = {**os.environ, "OMP_THREAD_LIMIT": "1"}
 
@@ -162,25 +165,49 @@ def masked(line):
     return re.sub(r"\d+", "#", " ".join(line.split())).casefold()
 
 
-def repeated_lines(texts):
-    """Lines that recur on at least half of a document's pages: its running headers and footers.
+def edge_lines(lines):
+    """Indices of the first and last EDGE_LINES lines of a page that are not blank."""
+    filled = [index for index, line in enumerate(lines) if line.strip()]
+    return set(filled[:EDGE_LINES]) | set(filled[-EDGE_LINES:])
 
-    The lines are compared with numbers masked. A document of fewer than four pages gives nothing,
-    because a repeat there says too little. Only lines that contain a letter are considered, so a
-    table of bare numbers is never taken for a header.
+
+def repeated_lines(texts):
+    """Running headers and footers: lines that recur at the top or bottom of many of a document's pages.
+
+    A line counts when it sits within EDGE_LINES lines of the top or bottom of at least four pages in
+    ten, and of at least three pages. Four in ten lets a header that alternates between odd and even
+    pages count. Lines are compared with numbers masked. A document of fewer than four pages gives
+    nothing, because a repeat there says too little. Only lines that contain a letter are
+    considered, so a row of bare numbers is never taken for a header.
     """
     texts = list(texts)
     if len(texts) < 4:
         return frozenset()
     seen = Counter()
     for text in texts:
-        seen.update({masked(line) for line in text.splitlines() if any(character.isalpha() for character in line)})
-    need = max(3, math.ceil(len(texts) / 2))
+        lines = text.splitlines()
+        seen.update({masked(lines[index]) for index in edge_lines(lines) if any(character.isalpha() for character in lines[index])})
+    need = max(3, math.ceil(0.4 * len(texts)))
     return frozenset(line for line, count in seen.items() if count >= need)
 
 
-def is_furniture(line, repeated):
-    return PAGE_FURNITURE.match(line) is not None or masked(line) in repeated
+def furniture_lines(text, repeated):
+    """Indices of the lines of a page that are furniture.
+
+    A confidentiality mark, a page counter, or a bare page number is furniture anywhere. A repeated
+    line is furniture only at the top or bottom of the page, so a sentence or a table header that
+    recurs in the body of many pages stays in the text.
+    """
+    lines = text.splitlines()
+    edges = edge_lines(lines)
+    return {index for index, line in enumerate(lines)
+            if PAGE_FURNITURE.match(line) is not None or (index in edges and masked(line) in repeated)}
+
+
+def own_words(text, repeated):
+    """How many words a page's text layer has outside its furniture."""
+    skip = furniture_lines(text, repeated)
+    return sum(len(tokens(line)) for index, line in enumerate(text.splitlines()) if index not in skip)
 
 
 def _extract(pdf, first, last, ocr):
@@ -189,13 +216,14 @@ def _extract(pdf, first, last, ocr):
     for pdf_page in range(first, last + 1):
         page_args = [f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-", str(pdf.resolve())]
         layers[pdf_page] = subprocess.check_output([*command, "-sDEVICE=txtwrite", *page_args], encoding="utf-8")
-    # A scanned page often still carries the document's header as text. Such a page has no words of its own.
+    # A scanned page often still carries a header or a stamp as text. Such a page has almost no words of its own,
+    # whether or not the header recurs often enough to be recognised as one.
     repeated = repeated_lines(layers.values())
     for pdf_page in range(first, last + 1):
         page_args = [f"-dFirstPage={pdf_page}", f"-dLastPage={pdf_page}", "-sOutputFile=-", str(pdf.resolve())]
         text = layers[pdf_page]
         method = "pdf_text"
-        if ocr and not any(tokens(line) for line in text.splitlines() if not is_furniture(line, repeated)):
+        if ocr and own_words(text, repeated) < SCANNED_WORDS:
             raster = subprocess.check_output([*command, "-sDEVICE=pnggray", "-r200", *page_args])
             text = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "3"], input=raster,
                                            env=OCR_ENVIRONMENT).decode("utf-8")
@@ -214,9 +242,11 @@ def segment_pages(sap_id, pages):
             section = None
         lines = []
         ordinal = 0
-        for line in [*text.splitlines(), None]:
+        # A recognized page is compared with the same header lines. Recognition often reproduces them exactly.
+        furniture = furniture_lines(text, repeated)
+        for number, line in enumerate([*text.splitlines(), None]):
             clean = " ".join(line.split()) if line is not None else ""
-            if is_furniture(clean, repeated) or re.search(r"\.{4,}\s*\d+\s*$", clean):
+            if number in furniture or PAGE_FURNITURE.match(clean) or re.search(r"\.{4,}\s*\d+\s*$", clean):
                 continue
             numbered = NUMBERED_HEADING.fullmatch(clean)
             heading = numbered is not None or UNNUMBERED_HEADING.fullmatch(clean) is not None

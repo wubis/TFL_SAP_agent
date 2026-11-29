@@ -28,22 +28,28 @@ A neighbouring row, a header, and a footnote each have their own record, so do n
 responsible for what they state.
 
 A shell has no values, so an unfilled slot in a label, such as (N=XX) or (units), is the layout and not a
-missing detail. Judge what the slot promises. For a count in a column header, ask whether the SAP provides for
-that group or population in this output. For a unit, ask whether the SAP names the measure and its unit. A
-label is incomplete only when it leaves out something needed to know what will be shown, such as a statistic
-row that names no statistic.
+missing detail. Trace what the slot promises, then judge it as any other claim. For a count in a column
+header, ask whether the SAP says which population count heads that column. For a unit, ask whether the SAP
+names the measure and its units. What the SAP does not say stays a detail without support. A label is an
+incomplete specification only when it leaves out something needed to know what will be shown, such as a
+statistic row that never names the statistic.
 
-For a listing column, one passage can cover several columns. The column is established when the passage
-that specifies this listing names its variable, or the SAP defines the variable for this endpoint. A
-definition the SAP gives for another output or analysis, such as a demographic summary, is a mention: it does
-not put the variable in this listing. The column is partly established when the SAP provides for its variable
-here and does not say how the value is derived. It is not established when the column shows a variable, a
-derived value, a flag, or membership of a population that the SAP never provides for in this listing or for
-this endpoint.
+A listing column does not need its own SAP sentence. It needs a passage that covers it, and one passage can
+be linked to several columns.
+- The listing passage names the variable, or the SAP defines it for that endpoint: established.
+- The column is an identifier or layout column, such as subject ID, site, or visit date: it rests on a
+  display convention and takes no SAP passage.
+- The column shows a derived value, a flag, or population membership that the SAP never mentions: not
+  established.
+- The SAP specifies the listing but not how that column is derived: partly established.
+The last line is for a column whose variable the SAP does provide for. A column whose variable the SAP never
+mentions falls under the line before it. A definition the SAP gives for another output or analysis is a
+relevant mention: it does not put the variable in this listing.
 
-For a note or a legend detail in a figure, ask whether changing it would change the numbers shown or which
-data appear. If it would, it is a claim the SAP should support: what is plotted, what an error bar means,
-which population, which visits. If it would not, it is styling.
+For a note about how a figure is drawn, ask whether changing it would change the numbers shown or which data
+appear. If it would, it is a claim the SAP should support: what is plotted, what the error bars mean, which
+population, which visits. If it would not, it is a display convention: colours, line styles, symbols, and
+offsets for readability.
 
 Record claim_finding:
 - established: a passage prescribes it for this kind of output, specifically or through a general rule that
@@ -57,11 +63,12 @@ Record claim_finding:
   Silence is an absence, also when a general rule lists other items and leaves this one out.
 - conflicting: a passage prescribes something incompatible with the label for this same output, or two
   applicable passages disagree, or the SAP can be read two ways that give different answers for this
-  component. A general rule conflicts with the label when it applies to this output and leaves no room for
-  what the label states, as a rule that every scheduled visit is shown leaves no room for a footnote that
-  omits some. Before you record a conflict, look for a more specific statement in the SAP that backs the
-  label: if there is one, the label is established. Cite both sides and state the question. Do not settle it
-  yourself, and do not call it a violation.
+  component. A general rule conflicts with the label when a passage exists, applies to this output, and
+  leaves no room for what the label states. A rule that prescribes all, every, or only something leaves no
+  room for a label that departs from it. A list that omits an item is silent about that item. Before you
+  record a conflict, search for an endpoint-specific exception: if one backs the label, the label is
+  established. Cite both sides and state the question. Do not settle it yourself, and do not call it a
+  violation.
 - undetermined: the lookups ran out before the evidence could settle it, or the page that would settle it
   cannot be read. An absence cannot be claimed from a search that could not be completed.
 

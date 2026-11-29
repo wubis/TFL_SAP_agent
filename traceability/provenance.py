@@ -51,6 +51,9 @@ def run_settings(system, root=ROOT, **settings):
 
     `sap_text_cache` says whether extracted SAP page text could come from TRACEABILITY_SAP_CACHE
     instead of the PDF in this run. The held-out evaluation refuses a run where it is true.
+    `extractor` names the version of extraction and segmentation that cut the passages. A scorer that
+    rebuilds passages from the PDF must use the same version, or passage IDs can name other text.
     """
+    from traceability.retrieval import EXTRACTOR  # imported here because retrieval is a heavier module
     return {"system": system, **settings, "sap_text_cache": bool(os.environ.get("TRACEABILITY_SAP_CACHE")),
-            **code_state(root)}
+            "extractor": EXTRACTOR, **code_state(root)}

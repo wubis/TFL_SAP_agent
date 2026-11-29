@@ -71,3 +71,14 @@ def test_unknown_component_and_held_out_family_are_refused(entries):
     manifest = {"families": [{"family_id": "HELD", "partition": "held_out"}]}
     with pytest.raises(ValueError, match="not a development family"):
         compare_runs.compare(manifest, [("a", "HELD", Path("x.jsonl"))])
+
+
+def test_a_run_cut_by_another_extractor_is_not_rescored_against_rebuilt_passages(entries):
+    from traceability.retrieval import EXTRACTOR
+
+    scorer = compare_runs.same_extractor
+    scorer(entries, "run.jsonl")  # a run that recorded no version is not checked
+    scorer([{**item, "run_settings": {"extractor": EXTRACTOR}} for item in entries], "run.jsonl")
+    with pytest.raises(ValueError, match="Score the run with the code that made it"):
+        scorer([{**item, "run_settings": {"extractor": "an-earlier-version/1"}} for item in entries], "run.jsonl")
+

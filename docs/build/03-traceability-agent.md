@@ -66,7 +66,7 @@ python3 -m traceability.shell_pipeline \
   --assessor-timeout 60 --assessor /path/to/assessor-command
 ```
 
-The request contains `instructions`, the shell component's `kind`, `label`, and `context` under `component`, the `sap_version`, a `constructed_shell` flag, `candidates` with their extraction metadata, and `display_conventions` when a constructed shell is in scope. The command gets the candidate evidence and receives no reference labels from the pipeline. Account for the source text the command receives when choosing where it runs.
+The request contains `instructions`, the shell component's `kind`, `label`, and `context` under `component`, the `sap_version`, a `constructed_shell` flag, `candidates` with their extraction metadata, and the `display_conventions` whose recorded scope covers the shell. The command gets the candidate evidence and receives no reference labels from the pipeline. Account for the source text the command receives when choosing where it runs.
 
 The response uses the same assessment fields as the reviewer file, with the component ID assigned by the pipeline. The pipeline checks quotations against retrieved passages, attaches page and section metadata, and validates the status and evidence structure. A timeout, invalid response, or failed citation stops the run before mapping output. A valid response can still require human review for contextual applicability. The adapter has been exercised with a deterministic smoke-test command. Model-backed accuracy is unmeasured.
 

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from benchmark.compare_runs import STATUSES, component_scores, require_complete, wilson  # noqa: E402
-from benchmark.score_development_mappings import sap_sources  # noqa: E402
+from benchmark.score_development_mappings import same_extractor, sap_sources  # noqa: E402
 from benchmark.score_development_retrieval import coverage  # noqa: E402
 from traceability.retrieval import read_components, retrieve_components, trial_name  # noqa: E402
 from traceability.review import load_run, read_jsonl  # noqa: E402
@@ -41,6 +41,8 @@ def score_folder(folder, system, families, references, saps):
         path = folder / f"{system}-{family_id}-run.jsonl"
         entries = load_run(path)
         require_complete(entries, references[family_id], str(path))
+        if saps.get(family_id):
+            same_extractor(entries, str(path))
         scores.update(component_scores(entries, references[family_id], saps.get(family_id)))
     for component_id, facts in scores.items():
         facts["component_id"] = component_id

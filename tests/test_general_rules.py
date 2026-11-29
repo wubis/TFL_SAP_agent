@@ -30,8 +30,10 @@ def trial_identifiers():
 def test_no_trial_identifier_appears_in_the_code_every_system_runs():
     identifiers = trial_identifiers()
     assert len(identifiers) > 8
+    # Whole words, in any letter case: the rule the test protects was matched without regard to case.
     offenders = [(name, identifier) for name in GENERAL_CODE for identifier in sorted(identifiers)
-                 if identifier in (ROOT / "traceability" / name).read_text(encoding="utf-8")]
+                 if re.search(rf"(?<![A-Za-z0-9]){re.escape(identifier)}(?![A-Za-z0-9])",
+                              (ROOT / "traceability" / name).read_text(encoding="utf-8"), re.IGNORECASE)]
     assert offenders == []
 
 
@@ -60,7 +62,9 @@ def test_running_headers_and_footers_are_found_by_repetition_not_by_name():
 def test_a_scanned_page_that_carries_only_the_header_as_text_is_sent_to_ocr(monkeypatch, tmp_path):
     pdf = tmp_path / "sap.pdf"
     pdf.write_bytes(b"fictional")
-    bodies = ["Populations are defined here.", "Endpoints are listed here.", "", "Methods follow.", "Missing data rules.", "Appendix."]
+    topics = ["populations", "endpoints", "", "methods", "missing data", "appendices"]
+    bodies = [f"This page sets out the {topic} of the trial in enough words that nobody could take its text layer "
+              f"for a stamp: the {topic} are defined, listed, explained, and cross-referenced here." if topic else "" for topic in topics]
     layers = {number: page(number, body) for number, body in enumerate(bodies, 1)}
     calls = []
 
@@ -78,6 +82,35 @@ def test_a_scanned_page_that_carries_only_the_header_as_text_is_sent_to_ocr(monk
     assert [method for _, _, _, method in pages] == ["pdf_text", "pdf_text", "ocr", "pdf_text", "pdf_text", "pdf_text"]
     assert pages[2][2] == "Recognized words of the scanned page." and calls == ["ocr"]
     assert all(method == "pdf_text" for _, _, _, method in retrieval._extract(pdf, 1, 6, False))
+
+    # A three-page range gives too few pages to recognise a header by repetition. A page that carries only a
+    # stamp as text is still seen as scanned, because it has almost no words of its own.
+    calls.clear()
+    layers.update({1: bodies[0], 2: "STATISTICAL ANALYSIS PLAN        Page 2 of 3", 3: bodies[1]})
+    assert [method for _, _, _, method in retrieval._extract(pdf, 1, 3, True)] == ["pdf_text", "ocr", "pdf_text"] and calls == ["ocr"]
+
+
+def test_a_line_that_recurs_in_the_body_of_many_pages_is_kept():
+    """Only the top and bottom of a page can hold a running header. A sentence or a table header that recurs lower down stays."""
+    filler = "\n".join(f"Sentence {letter} of the body stands alone on its line." for letter in "abcdefghijklmnopqr")
+    texts = [page(number, f"{filler}\nStatistic    n    Mean (SD)    Median\n{filler.upper()}") for number in range(1, 7)]
+    assert "statistic n mean (sd) median" not in retrieval.repeated_lines(texts)
+    passages = list(retrieval.segment_pages("S", [(number, number, text, "pdf_text") for number, text in enumerate(texts, 1)]))
+    for number in range(1, 7):  # the line is in the passages of every page
+        assert any("Statistic n Mean (SD) Median" in passage.text for passage in passages if passage.page == number)
+    assert "ACME" not in " ".join(passage.text for passage in passages)
+
+
+def test_headers_that_alternate_between_odd_and_even_pages_are_both_found():
+    def sheet(number):
+        header = "ACME Pharma" if number % 2 else "STUDY XY-101 ANALYSIS PLAN"
+        return f"{header}\n\nBody of page {number} says something of its own about topic {'abcdefghi'[number - 1]}.\n"
+
+    texts = [sheet(number) for number in range(1, 10)]  # nine pages: the even header is on four of them
+    assert retrieval.repeated_lines(texts) == {"acme pharma", "study xy-# analysis plan"}
+    # The share is four pages in ten, and never fewer than three pages.
+    assert retrieval.repeated_lines([sheet(1), sheet(2), sheet(3), sheet(4), sheet(6), sheet(8), sheet(8), sheet(8)]) == {"study xy-# analysis plan"}
+    assert retrieval.repeated_lines(texts[:3] + ["Other text only.\n"] * 2) == frozenset()
 
 
 def test_a_query_is_built_from_the_component_alone():

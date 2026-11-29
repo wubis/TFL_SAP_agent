@@ -398,6 +398,12 @@ function renderFinding() {
   box.replaceChildren(...parts);
 }
 
+// The conventions that can apply to this component's shell: one written for constructed shells is not offered elsewhere.
+function conventionsFor(row) {
+  const shell = state.trial.shells[row.component.shell_id] || {};
+  return (state.trial.conventions || []).filter(rule => shell.authenticity === "constructed" || rule.applies_to === "all_shells");
+}
+
 function beginCorrection(row) {
   const assessment = standing(row);
   state.correcting = {
@@ -422,8 +428,8 @@ function renderCorrection(row, box) {
       h("div", { class: "form-row" }, h("label", {}, "Status"), status),
       h("div", { class: "form-row" }, h("label", {}, "Rationale"), rationale),
       h("div", { class: "form-row" }, h("label", {}, "Open questions"), questions),
-      (state.trial.conventions || []).length ? h("div", { class: "form-row" }, h("label", {}, "Approved display convention that covers this label (kept separate from SAP evidence)"),
-        state.trial.conventions.map(rule => h("label", { class: "check", title: rule.scope || "" },
+      conventionsFor(row).length ? h("div", { class: "form-row" }, h("label", {}, "Display convention that covers this label (kept separate from SAP evidence, and recorded only with the not found status)"),
+        conventionsFor(row).map(rule => h("label", { class: "check", title: rule.scope || "" },
           h("input", { type: "checkbox", checked: draft.conventions.has(rule.convention_id),
             onchange: event => { event.target.checked ? draft.conventions.add(rule.convention_id) : draft.conventions.delete(rule.convention_id); } }),
           h("span", {}, rule.rule)))) : null),

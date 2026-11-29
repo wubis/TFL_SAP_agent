@@ -48,10 +48,25 @@ def matched_reference_ids(assessment, reference, sources):
     return matched, hits, unverified
 
 
+def same_extractor(entries, where):
+    """Refuse to check a run against passages rebuilt by another version of extraction and segmentation.
+
+    A passage ID names a position on a page. When the cutting changes, the same ID can name other text,
+    and true quotations would then be counted as unverified. A run made before versions were recorded
+    carries none and is not checked: score such a run with the code that made it.
+    """
+    from traceability.retrieval import EXTRACTOR
+    made_with = {(entry.get("run_settings") or {}).get("extractor") for entry in entries} - {None}
+    if made_with - {EXTRACTOR}:
+        raise ValueError(f"{where}: the run was made with extractor {sorted(made_with)}, and this code rebuilds passages "
+                         f"with {EXTRACTOR}. Score the run with the code that made it")
+
+
 def sap_sources(family, pdf):
     """Passages and page text rebuilt from the checksum-verified SAP, to check run files against.
 
-    OCR is always on so scanned pages are covered. Text-layer pages are the same either way.
+    OCR is always on so scanned pages are covered. A run made without OCR can therefore differ on a
+    document with scanned pages, because repeated lines are counted over the text-layer pages only.
     """
     from traceability.retrieval import extract_pages, segment_pages
     pages = list(extract_pages(family["sap"], pdf, ocr=True))

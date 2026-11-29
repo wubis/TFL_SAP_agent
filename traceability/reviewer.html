@@ -299,7 +299,8 @@ function renderDetail() {
     const rationale = el("textarea", {rows: 3, oninput: event => { draft.rationale = event.target.value; }}, draft.rationale);
     const questions = el("textarea", {rows: 2, placeholder: "One question per line. Required for partially supported and needs review.",
       oninput: event => { draft.open_questions = event.target.value; }}, draft.open_questions);
-    const conventions = entry.retrieval.constructed_shell ? state.conventions.map(rule =>
+    const inScope = state.conventions.filter(rule => entry.retrieval.constructed_shell || rule.applies_to === "all_shells");
+    const conventions = inScope.length ? inScope.map(rule =>
       el("label", {title: rule.rule}, el("input", {type: "checkbox", checked: draft.convention_ids.includes(rule.convention_id) ? "" : null,
         onchange: event => { draft.convention_ids = event.target.checked
           ? [...draft.convention_ids, rule.convention_id] : draft.convention_ids.filter(id => id !== rule.convention_id); }}),

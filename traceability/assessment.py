@@ -24,7 +24,6 @@ The record lists the searches that were run.
 
 def assess_components(components, results, rules, command, timeout, schema):
     assessments = {}
-    conventions = {rule["convention_id"] for rule in rules}
     validator = Draft202012Validator({"$ref": "#/$defs/assessment", "$defs": schema["$defs"]})
     for component in components:
         component_id = component["component_id"]
@@ -55,7 +54,7 @@ def assess_components(components, results, rules, command, timeout, schema):
         if not isinstance(decision, dict) or "component_id" in decision:
             raise ValueError(f"{component_id}: assessor must return a JSON object without a component ID")
         try:
-            checked = assessment_for(result, decision, conventions)
+            checked = assessment_for(result, decision, rules)
         except ValueError as exc:
             raise ValueError(f"{component_id}: {exc}") from exc
         error = next(validator.iter_errors(checked), None)
