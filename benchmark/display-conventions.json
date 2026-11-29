@@ -2,24 +2,8 @@
   "conventions": [
     {
       "convention_id": "not-applicable-em-dash",
-      "status": "approved",
-      "applies_to": "constructed_shells",
       "scope": "Constructed project fixtures that explicitly use an em dash for a cell that does not apply.",
       "rule": "Use an em dash to display a cell that does not apply. The symbol does not define missingness, change the denominator, or exclude an observation."
-    },
-    {
-      "convention_id": "listing-identifier-columns",
-      "status": "proposed",
-      "applies_to": "all_shells",
-      "scope": "Listing columns that identify or lay out a record, such as the subject ID, the site, or the visit date.",
-      "rule": "A listing carries identifier and layout columns that locate each row and state no analysis rule, so they take no SAP passage. A column that shows a derived value, a flag, or population membership is not covered."
-    },
-    {
-      "convention_id": "figure-styling",
-      "status": "proposed",
-      "applies_to": "all_shells",
-      "scope": "Notes about how a figure is drawn that change neither the numbers shown nor which data appear.",
-      "rule": "Colours, line styles, symbols, and offsets for readability are chosen for display. What is plotted, what the error bars mean, which population is shown, and which visits appear are not styling and need SAP support."
     }
   ]
 }
