@@ -81,7 +81,7 @@ const { chromium } = require('playwright');
 
   await page.locator('.views button', { hasText: 'Results' }).click();
   const results = await page.locator('#results-body').textContent();
-  check(overview.results ? results.includes('The three systems') : results.includes('not part of this hosted copy'),
+  check(overview.results ? results.includes('The systems') : results.includes('not part of this hosted copy'),
     overview.results ? 'the results view renders' : 'the results view says no results are part of this copy');
   await page.screenshot({ path: out + '/static-2-results.png' });
   await page.locator('.views button', { hasText: 'Workbench' }).click();

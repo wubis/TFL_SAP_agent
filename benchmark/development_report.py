@@ -190,7 +190,7 @@ def markdown(results):
     lines = ["# Development results", "", results["summary"], "",
              f"{results['components']} components from {results['trials']} development trials. Generated {results['generated_on']}. "
              "The held-out trials have not been run.", "",
-             "## The three systems", "",
+             "## The systems", "",
              "| System | Runs | Support statuses correct | Reference passages found | Components with all required evidence | Quotations not verified |",
              "| --- | ---: | --- | --- | --- | --- |"]
     for system in results["headline"]:

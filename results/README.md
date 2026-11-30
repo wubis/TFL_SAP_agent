@@ -11,6 +11,12 @@ Run files and prompt logs are not stored here because they contain SAP text whos
 
 | `development-2026-11-29-rulings/` | After the rulings of November 29: three runs each of the agent and the general-purpose LLM on the code as pushed (`r3_*`), and one run each of two agent ablations, scored against the rechecked references. `run-summaries/` also holds the summaries of the runs made with the second wording of the rule text (`r2_*`). |
 
+| `development-2026-11-30-implementation/` | After the review of the pull request, without the benchmark revision: three runs each of the agent, the two-pass LLM, and the general-purpose LLM (`a1_*`), scored against the references as they are on main. `report.json` holds the report as data. |
+| `development-2026-11-30-rulings/` | The same code with the benchmark revision: three runs each of the agent and the two-pass LLM (`r5_*`) and of the general-purpose LLM (`r4_base_*`), scored against the rechecked references. `run-summaries/` also holds the runs made with the first wording of the stricter conflict check (`r4_agent_*`, `r4_two_*`). The two agent ablations in its report are the runs of `development-2026-11-29-rulings/`. |
+| `conflict-probe/` | The conflict check on a fictional SAP with seven true conflicts and eleven traps, three calls per case. The SAP and the cases are in `benchmark/conflict-probe/`. |
+
+A report is scored against the references in the checkout that built it. The report in `development-2026-11-30-implementation/` was built with the references on main, and the reports in the two `-rulings` folders with the rechecked references. Build each one again only from a checkout that holds the references it names.
+
 The report in `development-2026-11-29/` was scored against the references as they stood before the recheck. Do not regenerate it: the scorer would now use the rechecked references.
 
-`development-latest.json` is the newest report as data. The demo page's Results view reads it.
+`development-latest.json` is the report the demo page's Results view reads. It is the report of `development-2026-11-30-rulings/`.

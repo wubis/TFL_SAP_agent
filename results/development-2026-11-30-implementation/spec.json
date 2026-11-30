@@ -1,0 +1,121 @@
+{
+ "generated_on": "2026-11-30",
+ "summary": "On the 82 development components, scored against the references as they are on main, the agent assigns the right support status to 75, 74, and 74 in three runs. A two-pass LLM, which reads the plan once and then makes the same conflict check with no tools and no second attempt, gets 74 in each run. A general-purpose LLM that reads the plan once gets 71, 70, and 71. The second call accounts for the gain. The agent's own loop adds about a third of a component over the two-pass LLM.",
+ "settings": {
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions",
+  "two_pass_llm": "the general-purpose LLM's one call, then the agent's conflict check on answers that found support. No tools, no retry",
+  "code": "the implementation without the benchmark revision: annotation guide, display conventions, and references as on main, and the rule text of commit c980563"
+ },
+ "systems": {
+  "llm_baseline": {
+   "label": "General-purpose LLM",
+   "runs": [
+    "a1_base_1",
+    "a1_base_2",
+    "a1_base_3"
+   ]
+  },
+  "llm_two_pass": {
+   "label": "Two-pass LLM",
+   "runs": [
+    "a1_two_1",
+    "a1_two_2",
+    "a1_two_3"
+   ]
+  },
+  "agent": {
+   "label": "Traceability agent",
+   "runs": [
+    "a1_agent_1",
+    "a1_agent_2",
+    "a1_agent_3"
+   ]
+  }
+ },
+ "ablations": [
+  {
+   "label": "General-purpose LLM, one pass",
+   "system": "llm_baseline",
+   "note": "Whole SAP in context, no tools, no check of quotations."
+  },
+  {
+   "label": "Two-pass LLM",
+   "system": "llm_two_pass",
+   "note": "The one pass, then the conflict check. No tools and no second attempt."
+  },
+  {
+   "label": "Agent, whole SAP and conflict check",
+   "system": "agent",
+   "note": "The full agent."
+  }
+ ],
+ "history": [
+  {
+   "label": "November 15, first run",
+   "llm_baseline": "51",
+   "agent": "50",
+   "note": "Original instructions. The agent sees retrieved passages only."
+  },
+  {
+   "label": "Claim-not-context wording",
+   "llm_baseline": "57, 60",
+   "agent": "47, 54",
+   "note": "Fixed many not found answers and broke partially supported ones. The agent moved by 7 between two identical runs."
+  },
+  {
+   "label": "Two recorded findings, status derived by code",
+   "llm_baseline": "70, 71",
+   "agent": "not run alone",
+   "note": "The model records whether the claim is established and whether the SAP provides for what it applies to."
+  },
+  {
+   "label": "Agent reads the whole SAP",
+   "llm_baseline": "70, 71",
+   "agent": "69, 70",
+   "note": "The SAP sits in cached context. Code locates each quotation on its page."
+  },
+  {
+   "label": "Output type shown to every system",
+   "llm_baseline": "69, 71",
+   "agent": "70, 71",
+   "note": "Each system is told whether the shell is a table, figure, or listing."
+  },
+  {
+   "label": "Conflict check, and column order on two-column pages",
+   "llm_baseline": "70",
+   "agent": "74, 75",
+   "note": "A second pass asks whether the SAP prescribes something else for a value the label states."
+  },
+  {
+   "label": "Before the review fixes",
+   "llm_baseline": "70, 70, 71",
+   "agent": "74, 74, 74",
+   "note": "Three runs of each system at commit 510e298."
+  },
+  {
+   "label": "Before the rulings",
+   "llm_baseline": "70, 70, 71",
+   "agent": "75, 74, 75",
+   "note": "Three runs of each system at commit 63752de, scored against the references as they then stood."
+  },
+  {
+   "label": "After the review of the pull request",
+   "llm_baseline": "71, 70, 71",
+   "agent": "75, 74, 74",
+   "note": "A conflict is written into the findings, the check asks what the rule applies to and reads the SAP's value as written, and the retrieval rules name no trial. Two-pass LLM: 74, 74, 74."
+  }
+ ],
+ "notes": {
+  "headline": "Statuses are compared with the AI-written reference answers on main. No person has signed them off. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote.",
+  "uncertainty": "Three runs of each system are few, and every run reads the same 82 components from the same three trials. Read the sign test as a rough guide. It treats components as independent, which they are not.",
+  "evidence": "The reference anchors were written by AI annotators and name one acceptable span for each claim, so a quotation that overlaps no anchor is not thereby wrong. No such quotation has been adjudicated by a person.",
+  "by_reference_status": "The gain of the two-pass LLM and of the agent over the one-pass LLM is in the needs review class: 6 of 8 against 2 of 8. Four of those are the treatment labels of ANB020-004 that the SAP's appendix renames. On the other three classes the three systems are within one component of each other.",
+  "by_trial": "The gain from the second call is on ANB020-004, which supplies 64 of the 82 components. On TARVA every system has 5 of 7 in every run. On APRIL the agent has 10 of 11 in each run and the two LLM systems 9 or 10. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
+  "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
+  "ablations": "Estimated API cost for one run of 82 components: general-purpose LLM $1.92 to $1.96 (82 calls), two-pass LLM $2.82 to $4.02 (143 calls), agent $3.84 to $5.75 (172 to 174 calls). The dearer run of each is the one that wrote the SAP to the prompt cache. The agent without the conflict check, and the agent on retrieved passages only, were not rerun in this state. Measured once each before the review they scored 71 and 73.",
+  "history": "Numbers are correct statuses out of 82, one per run, scored against the references as they stood at the time. Every change to the systems was made after reading mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
+  "failures": "Listed when the agent was wrong in at least two of its three runs. Several of these references are changed by the benchmark revision proposed in a separate pull request."
+ }
+}

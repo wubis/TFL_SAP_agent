@@ -33,3 +33,5 @@ These came out of the evaluations and need no framework:
 ## When to revisit
 
 Revisit if the agent grows a second model role with its own control flow, or if runs need to pause for a person in the middle of a component. Neither is planned.
+
+A measurement made on November 30, 2026 bears on this record. A general-purpose LLM that makes one call and then the agent's conflict check, with no tools and no loop, scored within one component of the agent on the development trials ([evaluation report, section 5.8](../evaluation-report.md#58-after-the-review-of-the-pull-request)). So on SAPs that fit in the model's context the loop is not shown to add status accuracy, and the choice of framework for the loop matters less than this record assumed. The loop still does three things the two-pass LLM does not: it checks every quotation before an answer is accepted, it hands a component to a reviewer after two failed attempts, and it can search a SAP too long to send whole. Whether those are worth the extra cost is for the held-out run to show.

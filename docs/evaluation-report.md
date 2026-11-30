@@ -8,6 +8,8 @@
 
 **Later on November 29, 2026.** The project received rulings on seven questions this report had listed as open. They were applied as section 5.7 describes: the retrieval rules that named development trials were replaced with a general one, the rulings were written into the shared rule text and proposed for the guides, the development references were rechecked by AI reviewers who saw no system output, and both systems were rerun. Section 5.7 holds the current development numbers. The guide changes and the reference changes await a teammate's approval, and the held-out references still follow the earlier guide.
 
+Status on November 30, 2026. A teammate's review of the pull request found two faults in the conflict check and asked for a stricter evidence measure, a different treatment of uncertainty, and a two-pass LLM baseline. Section 5.8 describes the changes and the results with the references as they are on main. Section 5.9 gives the same code with the benchmark revision of November 29, which is proposed in its own pull request and awaits a teammate's sign-off. The main finding is new: a general-purpose LLM that makes the agent's second call scores within one component of the agent.
+
 ## 1. Question
 
 Can an agent link individual components of table, figure, and listing (TFL) shells to the statistical analysis plan (SAP) passages that support them, so reviewers can inspect the basis for each reporting specification?
@@ -65,6 +67,7 @@ Reference annotations were written and source-audited by AI annotators. ANB020-0
 | Hybrid retrieval | The same | BM25 and embedding rankings combined by reciprocal rank fusion, with a local embedding model. | Run on development with two models |
 | General-purpose LLM | One component, the whole paired SAP as text, display conventions | One model call. No tools, no quote check before the answer is accepted, no retry. Records the same two findings as the agent, and code derives the status. | Run on development, 3 runs |
 | Agent | One component, the whole paired SAP as cached text, first candidates from BM25 as pointers, display conventions | One model with three lookup tools and a submit tool. It records two findings and code derives the status. Code locates every quotation on its cited page. At most 6 lookups and 2 submissions per component, then needs review. A second call checks answers that found support for a conflict with the SAP. | Run on development, 3 runs |
+| Two-pass LLM | The same as the general-purpose LLM | The general-purpose LLM's one call, then the agent's conflict check on answers that found support. No tools, no lookups, and no second attempt at a rejected answer. It separates what the second call adds from what the agent's loop adds. | Run on development, 3 runs |
 | Assessor only | One component, the top candidates | One model call on retrieved candidates with a quote check and one retry. An ablation of the agent without lookups. | Written, not run |
 
 All three language-model systems use the same model at the same effort, which the team confirmed for a fair comparison. Each logs the model, full prompt, output, and token usage of every call, and every run file records its settings and a fingerprint of the code that produced it. The settings to freeze are in `benchmark/evaluation-config.draft.json`. The limits of 8 first candidates, 6 lookups, and 2 submissions were set as defaults before any model run and have not been tuned on any family. The instructions, the two-finding rubric, the whole-SAP context, and the conflict check were all developed on the development families after reading mistakes there, as section 5.6 describes.
@@ -91,7 +94,15 @@ All three may answer not found in the supplied SAP after a documented search, an
 | Held-out families, by shell type | Pooled and per-type tables for the held-out partition, under a frozen configuration | `evaluate.py --partition held_out` |
 | Parsing-to-linking workflow as well as reference components | The same scorers on components produced by the shell readers | section 5.3 |
 
-A link matches a reference anchor when it cites the same SAP page and its 90-word passage window contains the anchor. This passage-level rule is applied to every system.
+Evidence is measured at three levels, reported apart and for every system:
+
+- Passage level. A link matches a reference anchor when it cites the same SAP page and its 90-word passage window contains the anchor. This says the right passage was found. It credits a quotation that sits in that passage beside the anchor.
+- Quotation level. The link counts only when its own quotation overlaps the anchor.
+- Verification. The quotation is whole words of the page it cites.
+
+None of the three says whether the quoted words carry the claim. A verified quotation that overlaps no reference anchor may be a valid alternative or may be irrelevant, and a person has to adjudicate it (section 6a).
+
+Uncertainty is reported without a confidence interval. Repeated runs of one component are not independent, and components of one trial share a SAP and its shells, so an interval that treats 82 components as independent draws would be too narrow, and three trials are too few for a bootstrap over trials. The reports give the range over runs, the difference for every run of one system against every run of another, the components only one system gets right by majority of its runs with an exact sign test on those, and the difference by trial.
 
 ## 5. Results on development data
 
@@ -213,7 +224,7 @@ November 29, 2026. Model `claude-opus-5-5` at medium effort served every call. E
 | General-purpose LLM | 70, 70, 71 of 82 | 98, 104, 100 of 120 | 53, 53, 53 of 66 | 0, 0, 0 |
 | Agent | 75, 74, 75 of 82 | 106, 105, 107 of 120 | 54, 53, 55 of 66 | 0, 0, 0 |
 
-For one run of 82 components, the 95% Wilson interval is 83% to 96% for the agent and 76% to 91% for the general-purpose LLM. The intervals overlap. The agent's lead is four or five components. Four are the same in every run: the two treatment columns and the two legend entries of ANB020-004.
+An earlier version of this report gave a 95% Wilson interval here. It was computed on the rounded mean of three runs and treated the components as independent, so it is withdrawn. The agent's lead is four or five components, run by run. Four are the same in every run: the two treatment columns and the two legend entries of ANB020-004.
 
 An earlier set of three runs of each system, made at commit `510e298` before the review fixes, gave 74, 74, 74 for the agent and 70, 70, 71 for the LLM. The prompts are the same in both sets, so the two sets together show the run-to-run variation: the agent's total moves by one component, and three APRIL components change answer between runs.
 
@@ -295,7 +306,7 @@ Results against the rechecked references:
 | General-purpose LLM | 74, 72, 73 of 82 | 106, 105, 109 of 127 | 55, 53, 56 of 67 | 0, 0, 0 |
 | Agent | 75, 77, 76 of 82 | 110, 108, 108 of 127 | 55, 53, 53 of 67 | 0, 0, 0 |
 
-For one run of 82 components, the 95% Wilson interval is 85% to 97% for the agent and 80% to 94% for the general-purpose LLM. The intervals overlap. Run by run, the agent's lead is one, five, and three components.
+An earlier version of this report gave a 95% Wilson interval here. It is withdrawn for the reason given in section 4. Each run of the agent against each run of the general-purpose LLM gives a difference of one to five components, three on average. By majority of three runs the agent alone gets four components right and the LLM alone gets one, which gives a sign test p of 0.38.
 
 | Reference answer | Components | General-purpose LLM | Agent |
 | --- | ---: | --- | --- |
@@ -346,6 +357,104 @@ The cautions of section 5.6 all still apply. The references are AI-written, AI-r
 
 Estimated API spend for this step is about $94, and about $235 since the first live call, using list prices.
 
+### 5.8 After the review of the pull request
+
+November 29 and 30, 2026. A teammate reviewed the pull request and asked for changes. This section covers the ones that touch the systems and the measurement. The annotation guide, the display conventions, and the references are as on main for every number in this section, and the shared rule text is the one from before the rulings.
+
+What changed:
+
+1. The status always follows from the findings on record. A conflict used to set the status to needs review and leave the two findings as the assessor wrote them, so a record could show an established claim beside a needs review status. A conflict now sets the claim finding to conflicting, code derives the status from the findings again, and the assessor's own findings are kept beside the check. A run entry whose status does not follow from its findings is refused.
+2. The conflict check has to show more before a difference counts. It used to need the disputed value in the component's own label and the SAP quotation on its page. It now also needs the prescribed value to be words of that quotation and different from the label's value, the model's explicit record that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and a located quotation of the words that say what the rule applies to. A difference that fails a check is set aside, counted, and shown with the reason. Code cannot judge whether a rule governs a component. It can refuse a claim whose parts do not check out, and it puts the words about scope in front of the reviewer.
+3. A two-pass LLM baseline. `python3 -m traceability.llm_baseline --conflict-check` makes the general-purpose LLM's one call and then the same second call, with no tools, no lookups, and no second attempt.
+4. Evidence is reported at three levels and uncertainty without an interval, as section 4 now describes.
+5. The spending limit is checked before every model call and is described as a soft limit: a call in flight finishes, so spend can pass the limit by one call per worker.
+
+#### A probe of the conflict check
+
+The development trials hold few conflicts and no labelled traps, so they cannot show whether the check tells a rule that governs a component from one that only looks like it. `benchmark/conflict_probe.py` runs the check on a fictional SAP of five pages with 18 cases: seven components that state a value the SAP overrules, and eleven traps where the SAP gives another value for another population, endpoint, visit, or analysis, names an exception that covers the component, says the same thing in other words, or says nothing.
+
+| Check | True conflicts reported | Traps left alone |
+| --- | --- | --- |
+| As pushed, three calls per case | 21 of 21 | 33 of 33 |
+| As it stood before the review, three calls per case | 21 of 21 | 33 of 33 |
+
+Both versions answer every call correctly, and in neither did a code check set a difference aside. So the probe does not reproduce the failure the review describes, and it shows no measured gain in accuracy from the new checks. What the change provides is a guard that fires if the model does make that mistake, a record of what each rule was taken to apply to, and a regression test. The cases were written by the authors of the check and say nothing about how often real SAPs produce these patterns. Results are in `results/conflict-probe/`.
+
+#### A side effect, and one sentence added for it
+
+In the first three runs with the stricter instruction the check changed the status of 2, 2, and 3 components per run, where the check before it had changed 3 or 4. The cause was one pattern: the model now set aside the display labels in the ANB020-004 SAP's own presentation table as placeholders, and so reported no difference. One sentence was added to the instruction: a value the governing passage gives is the prescribed value however unexpected, and whether it should stand is for the reviewer. Replaying only the second call on the saved first-pass answers of one run, the four treatment labels were reported in 20 of 20 replays, no conflict was reported on 57 other components, and the probe still gave 54 of 54. In the final runs the check changes 4 or 5 components per run. That sentence was written after seeing an error on a development trial, like every other change here.
+
+#### Results with the references as on main
+
+Three runs of each system. The run folders are `a1_*` in `results/development-2026-11-30-implementation/`.
+
+| System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Model calls per run | Estimated cost per run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Keyword search (BM25, 10 candidates) | not applicable | 81/120 | not applicable | 37/66 | none cited | none | none |
+| General-purpose LLM | 71, 70, 71 of 82 | 103, 101, 101 of 120 | 83, 81, 83 | 53, 52, 51 of 66 | 0, 0, 1 | 82 | $1.92 to $1.96 |
+| Two-pass LLM | 74, 74, 74 | 99, 104, 103 | 81, 82, 83 | 51, 53, 54 | 1, 0, 0 | 143 | $2.82 to $4.02 |
+| Agent | 75, 74, 74 | 107, 106, 106 | 86, 89, 86 | 55, 54, 54 | 0, 0, 0 | 172 to 174 | $3.84 to $5.75 |
+
+The dearer run of each system is the one that wrote the SAP to the prompt cache.
+
+| Comparison | Difference, each run against each run | Components only the first gets right, by majority of runs | Only the second | Sign test p | Mean difference by trial |
+| --- | --- | ---: | ---: | ---: | --- |
+| Two-pass LLM against general-purpose LLM | +3 to +4, mean +3.3 | 4 | 0 | 0.12 | ANB020-004 +3.7, TARVA 0, APRIL -0.3 |
+| Agent against general-purpose LLM | +3 to +5, mean +3.7 | 5 | 0 | 0.06 | ANB020-004 +3.0, TARVA 0, APRIL +0.7 |
+| Agent against two-pass LLM | 0 to +1, mean +0.3 | 1 | 0 | 1.00 | ANB020-004 -0.7, TARVA 0, APRIL +1.0 |
+
+| Reference answer | Components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | --- | --- | --- |
+| supported | 35 | 35, 35, 35 | 35, 34, 35 | 35, 35, 35 |
+| partially supported | 23 | 19, 18, 18 | 18, 19, 18 | 19, 18, 18 |
+| not found in the supplied SAP | 16 | 15, 15, 16 | 15, 15, 15 | 15, 15, 15 |
+| needs review | 8 | 2, 2, 2 | 6, 6, 6 | 6, 6, 6 |
+
+What these runs show:
+
+- The second call accounts for the gain over a one-pass LLM. It moves the needs review class from 2 of 8 to 6 of 8 for both systems that make it, and leaves the other classes where they were.
+- The agent's own loop adds about a third of a component over the two-pass LLM. The loop is the lookups, the check of every quotation before an answer is accepted, and the second attempt. An earlier single run of the agent without the second call scored 71, at or below the one-pass LLM. On these three trials, whose SAPs fit in the model's context, the loop is not shown to improve the status.
+- The agent does find more of the reference evidence: 106 or 107 reference passages against 99 to 104, and 86 to 89 at the quotation level against 81 to 83. It cites about 200 quotations per run, where the LLM systems cite about 180.
+- The agent costs about 1.4 times the two-pass LLM per run and makes about 30 more model calls.
+- The passage-level measure overstates agreement with the reference evidence. About 20 reference passages per run are counted as found where no quotation touches the anchor. More than half of each system's verified quotations overlap no reference anchor: about 94 for the general-purpose LLM, 97 for the two-pass LLM, and 114 for the agent. Nobody has adjudicated them, so these runs cannot say how many are valid alternatives.
+- The gain from the second call is on one trial, ANB020-004, and four of its components are the treatment labels that the check was written for.
+
+The cautions of section 5.6 still apply: the references are AI-written and unsigned, every change was made after reading mistakes on these same components, and ANB020-004 supplies 64 of the 82.
+
+Estimated API spend for this step is about $92 across the two states measured, and about $327 since the first live call, using list prices.
+
+### 5.9 The same code with the benchmark revision
+
+The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](../benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
+
+| System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Model calls per run | Estimated cost per run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Keyword search (BM25, 10 candidates) | not applicable | 86/127 | not applicable | 37/67 | none cited | none | none |
+| General-purpose LLM | 73, 73, 72 of 82 | 108, 104, 105 of 127 | 88, 86, 86 | 55, 53, 54 of 67 | 0, 0, 0 | 82 | $2.06 to $2.08 |
+| Two-pass LLM | 76, 78, 76 | 107, 114, 111 | 88, 95, 91 | 54, 58, 56 | 0, 0, 0 | 141 to 144 | $2.98 to $3.25 |
+| Agent | 77, 77, 77 | 108, 111, 109 | 93, 93, 92 | 53, 55, 53 | 0, 0, 0 | 179 to 182 | $4.10 to $5.98 |
+
+| Comparison | Difference, each run against each run | Components only the first gets right, by majority of runs | Only the second | Sign test p | Mean difference by trial |
+| --- | --- | ---: | ---: | ---: | --- |
+| Two-pass LLM against general-purpose LLM | +3 to +6, mean +4.0 | 6 | 0 | 0.03 | ANB020-004 +3.7, TARVA +0.3, APRIL 0 |
+| Agent against general-purpose LLM | +4 to +5, mean +4.3 | 6 | 1 | 0.12 | ANB020-004 +3.7, TARVA 0, APRIL +0.7 |
+| Agent against two-pass LLM | -1 to +1, mean +0.3 | 0 | 1 | 1.00 | ANB020-004 0, TARVA -0.3, APRIL +0.7 |
+
+| Reference answer | Components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | --- | --- | --- |
+| supported | 39 | 37, 37, 37 | 36, 36, 37 | 37, 37, 37 |
+| partially supported | 21 | 19, 18, 18 | 18, 20, 18 | 18, 18, 18 |
+| not found in the supplied SAP | 15 | 14, 15, 14 | 15, 15, 14 | 15, 15, 15 |
+| needs review | 7 | 3, 3, 3 | 7, 7, 7 | 7, 7, 7 |
+
+The picture is the same as in section 5.8. The second call gives the gain, and the agent is within one component of the two-pass LLM in every pairing of runs. With the first wording of the stricter check, before the sentence described in section 5.8 was added, the agent scored 75, 76, and 75 and the two-pass LLM 76, 73, and 75.
+
+How much of the difference from section 5.8 is the references: the same runs scored against the references on main give 71, 71, 70 for the general-purpose LLM, 74, 75, 74 for the two-pass LLM, and 75, 76, 76 for the agent. So the reference changes add about two components to each LLM system and about one to the agent.
+
+Two of the seven changed references need a decision before any of these numbers is final. The TARVA rows "At 26 weeks, mean (sd)" and "At 52 weeks, mean (sd)" were rechecked as partially supported. Every system answers not found on both in every run, and the ruling on silence supports that answer. If a teammate decides they are not found, every system gains two components in every run and no comparison changes. The sign-off request sets out both readings. The references were left as rechecked, because changing the key after the systems' answers were known is a decision for a person.
+
+The agent ablations were not rerun. Neither makes the second call, and the code they use has not changed: on retrieved passages only the agent scored 73 in one run, and without the conflict check 71.
+
 ## 6. Reviewer effort
 
 Not yet run. The design the team agreed is a small crossover on development families.
@@ -374,7 +483,7 @@ The procedure is run on development runs first so it is settled, then once on th
 
 An earlier version of this section listed the agent's misses as questions for the team. The project received rulings on them on November 29, 2026, and section 5.7 describes how they were applied. One of the earlier questions got no ruling and needs none now: whether "unless otherwise specified" in the APRIL effect-size footnote leaves something the SAP must settle. The reference stayed supported in the recheck.
 
-Against the rechecked references the agent is wrong in at least two of three runs on six components:
+The table below is from the runs of section 5.7. In the runs of section 5.9 the agent is wrong in at least two of three runs on five components: the same rows without P-value, which the agent now gets right in at least two of its three runs. Against the rechecked references the agent was wrong in at least two of three runs on six components:
 
 | Component | Trial | Reference | Agent | What separates them |
 | --- | --- | --- | --- | --- |
@@ -420,7 +529,7 @@ Before it opens any held-out reference, the runner checks that:
 - the frozen file is the one committed in the repository and was never edited after it was committed;
 - the protected files are unchanged since the freeze and the current commit is tagged. They are the agent package, the schema, every benchmark script and record including the reference annotations, the manifest, and the pinned dependencies;
 - every held-out family's annotations are signed off by someone other than the annotator;
-- runs were given for exactly the systems the frozen file names, one per held-out family, each covering exactly the components in the inventory;
+- runs were given for exactly the systems the frozen file names, one per held-out family, each covering exactly the components in the inventory. The draft configuration names four: keyword search, the general-purpose LLM, the two-pass LLM, and the agent;
 - each run file's recorded model, effort, limits, retrieval, OCR setting, and code fingerprint equal the frozen ones, and the frozen model served every call;
 - the SAP PDF was supplied for every family, so quotations and passage text are checked against the source and not against what a run file claims.
 
@@ -439,14 +548,16 @@ python3 benchmark/evaluate.py --partition development \
 python3 benchmark/coverage_report.py
 ```
 
-The section 5.7 tables come from run files and a specification that names them:
+The tables of sections 5.7 to 5.9 come from run files and a specification that names them. A report is scored against the references in the checkout, so build each one from a checkout whose references are the ones it names:
 
 ```sh
-python3 benchmark/development_report.py --spec results/development-2026-11-29-rulings/spec.json --runs-root runs \
+python3 benchmark/development_report.py --spec results/development-2026-11-30-rulings/spec.json --runs-root runs \
   --pdf NCT03469934:SAP_001.pdf --pdf NCT02128555:tarva-sap.pdf --pdf ISRCTN12368131:april-sap.pdf \
-  --out-json results/development-latest.json --out-md results/development-2026-11-29-rulings/report.md
+  --out-json results/development-latest.json --out-md results/development-2026-11-30-rulings/report.md
 ```
 
-`benchmark/compare_runs.py` compares any two runs component by component, with a Wilson interval and a sign test.
+The two-pass LLM is `python3 -m traceability.llm_baseline --conflict-check`, with its run files named `llm_two_pass-<family>-run.jsonl`. The conflict probe is `python3 benchmark/conflict_probe.py --repeats 3`.
+
+`benchmark/compare_runs.py` compares any two runs component by component. It reports the three evidence measures apart, a sign test, and a Wilson interval for a single run that treats components as independent and is labelled as such.
 
 Repeat the retrieval command for `NCT02128555` and `ISRCTN12368131` with their PDFs and add a `--retrieval` argument for each. Add `--ocr` for the OCR rows. Source links and checksums are in the manifest. These runs used Ghostscript 10.02.1, Tesseract 5.3.4, and Poppler 24.02.0.
