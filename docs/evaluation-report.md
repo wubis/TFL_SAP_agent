@@ -423,7 +423,7 @@ What these runs show:
 
 The cautions of section 5.6 still apply: the references are AI-written and unsigned, every change was made after reading mistakes on these same components, and ANB020-004 supplies 64 of the 82.
 
-Estimated API spend for this step is about $92 across the two states measured, and about $327 since the first live call, using list prices.
+Estimated API spend for this step is about $89, using list prices: $83 recorded by the nine development runs of each state and the three runs with the first wording, $1.21 recorded by the probes, $1.59 for the fictional trial, and an estimated $3 for 177 probe and replay calls that kept no spend record. That makes about $324 since the first live call.
 
 ### 5.9 The same code with the benchmark revision
 
