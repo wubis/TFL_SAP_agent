@@ -281,6 +281,8 @@ Estimated API spend for this round is about $129, and about $141 since the first
 
 ### 5.7 After the rulings
 
+This section and section 5.9 are scored against the development references as rechecked on November 29. The recheck, the amended annotation and terminology guides, the two proposed display conventions, and the rulings in the shared rule text are in a separate pull request, the benchmark revision on branch `claude/benchmark-rulings`. In this branch the references, the guides, the conventions, and the rule text are as they were before the rulings. The general retrieval rule in point 1 below is in this branch.
+
 November 29, 2026. The project received answers to seven questions this report had listed as open: five about recurring annotation cases, one about adopting the two-finding rule in the guides, and one about the retrieval rules that named development trials. Four things followed, in this order.
 
 1. Retrieval. The patterns that named one sponsor, one protocol, and one trial's header were replaced by a rule that needs no knowledge of the document: a line that recurs within eight lines of the top or bottom of at least four pages in ten, with its numbers masked, is a running header or footer. A page is sent to OCR when its text layer has fewer than twenty words of its own. The heading rule for "Presentation of Treatment Groups" and the query boost for treatment columns were removed. On the three development SAPs the general rule removes the same lines as before, sends the same ten ANB020-004 pages to OCR, and also removes the TARVA article's running header. A test fails if any trial identifier from the manifest appears in the code every system runs. The scorer matches a link to a reference by page and quotation, never by passage ID (`benchmark/score_development_mappings.py`, `matched_reference_ids`).
@@ -425,7 +427,7 @@ Estimated API spend for this step is about $92 across the two states measured, a
 
 ### 5.9 The same code with the benchmark revision
 
-The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](../benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
+The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](https://github.com/wubis/TFL_SAP_agent/blob/claude/benchmark-rulings/benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
 
 | System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Model calls per run | Estimated cost per run |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -493,7 +495,7 @@ The table below is from the runs of section 5.7. In the runs of section 5.9 the 
 | Actual plot will have x- and y-axes and time points modified according to actual study data | ANB020-004 | supported | not found | The reference reads the time points as prescribed by Section 20 and the axes as styling. The agent reads the whole note as styling and records it under the figure-styling convention, which takes the not found status. The two annotators disagreed on this one too. |
 | P-value | APRIL | not found | needs review in two of three runs | The SAP says its results table is shown in an appendix, and that appendix page is the shell itself, which is kept out of the SAP evidence. The agent applies the rule that an absence cannot be claimed when the page that would settle it cannot be read. The reference records an absence. |
 
-The guide and the recheck decide six points that the rulings left open. They are listed in `benchmark/annotation-guide.md` under "Points these texts decide that the rulings leave open", and three of the rows above turn on them: the TARVA rows, the APRIL arm column, and the plot note. The team has to confirm or correct each one before sign-off:
+The guide and the recheck decide six points that the rulings left open. They are listed in the amended `benchmark/annotation-guide.md` of the benchmark revision under "Points these texts decide that the rulings leave open", and three of the rows above turn on them: the TARVA rows, the APRIL arm column, and the plot note. The team has to confirm or correct each one before sign-off:
 
 1. The line between a conflict and silence: a rule that prescribes all, every, or only something against a list that omits an item.
 2. A count slot where the SAP names the arm and the analysis set and does not say which count is meant.

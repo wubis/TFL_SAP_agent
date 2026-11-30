@@ -19,4 +19,4 @@ A report is scored against the references in the checkout that built it. The rep
 
 The report in `development-2026-11-29/` was scored against the references as they stood before the recheck. Do not regenerate it: the scorer would now use the rechecked references.
 
-`development-latest.json` is the report the demo page's Results view reads. It is the report of `development-2026-11-30-rulings/`.
+`development-latest.json` is the report the demo page's Results view reads. In this branch it is the report of `development-2026-11-30-implementation/`, which is scored against the references in this branch. The two `-rulings` folders are scored against the references proposed in the benchmark revision (branch `claude/benchmark-rulings`) and are kept here as records.
