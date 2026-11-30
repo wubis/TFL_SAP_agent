@@ -19,4 +19,4 @@ The `a1_*` runs record commit `f9a20a7`, a temporary commit that was not pushed.
 
 The report in `development-2026-11-29/` was scored against the references as they stood before the recheck. Do not regenerate it: the scorer would now use the rechecked references.
 
-`development-latest.json` is the report the demo page's Results view reads. In this branch it is the report of `development-2026-11-30-implementation/`, which is scored against the references in this branch. The two `-rulings` folders are scored against the references proposed in the benchmark revision (branch `claude/benchmark-rulings`) and are kept here as records.
+`development-latest.json` is the report the demo page's Results view reads. With the benchmark revision it is the report of `development-2026-11-30-rulings/`, which is scored against the rechecked references. The report of `development-2026-11-30-implementation/` is scored against the references as they were before the revision.

@@ -281,7 +281,7 @@ Estimated API spend for this round is about $129, and about $141 since the first
 
 ### 5.7 After the rulings
 
-This section and section 5.9 are scored against the development references as rechecked on November 29. The recheck, the amended annotation and terminology guides, the two proposed display conventions, and the rulings in the shared rule text are in a separate pull request, the benchmark revision on branch `claude/benchmark-rulings`. In this branch the references, the guides, the conventions, and the rule text are as they were before the rulings. The general retrieval rule in point 1 below is in this branch.
+This section and section 5.9 are scored against the development references as rechecked on November 29. The recheck, the amended annotation and terminology guides, the two proposed display conventions, and the rulings in the shared rule text form the benchmark revision, which is proposed in its own pull request apart from the changes to the systems. The general retrieval rule in point 1 below belongs to the systems.
 
 November 29, 2026. The project received answers to seven questions this report had listed as open: five about recurring annotation cases, one about adopting the two-finding rule in the guides, and one about the retrieval rules that named development trials. Four things followed, in this order.
 
@@ -427,7 +427,7 @@ Estimated API spend for this step is about $89, using list prices: $83 recorded 
 
 ### 5.9 The same code with the benchmark revision
 
-The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](https://github.com/wubis/TFL_SAP_agent/blob/claude/benchmark-rulings/benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
+The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](../benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
 
 | System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Model calls per run | Estimated cost per run |
 | --- | --- | --- | --- | --- | --- | --- | --- |

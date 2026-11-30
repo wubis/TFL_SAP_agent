@@ -25,7 +25,33 @@ Decide in two steps and record both. Code turns the two findings into the status
 Step 1, the claim. State what this component's own label says will be shown: one thing, such as a statistic,
 a column, a visit, a population, a parameter, an axis, or a footnote rule. Judge only what this label states.
 A neighbouring row, a header, and a footnote each have their own record, so do not hold this component
-responsible for what they state. Record claim_finding:
+responsible for what they state.
+
+A shell has no values, so an unfilled slot in a label, such as (N=XX) or (units), is the layout and not a
+missing detail. Trace what the slot promises, then judge it as any other claim. For a count in a column
+header, ask whether the SAP says which population count heads that column. For a unit, ask whether the SAP
+names the measure and its units. What the SAP does not say stays a detail without support. A label is an
+incomplete specification only when it leaves out something needed to know what will be shown, such as a
+statistic row that never names the statistic.
+
+A listing column does not need its own SAP sentence. It needs a passage that covers it, and one passage can
+be linked to several columns.
+- The listing passage names the variable, or the SAP defines it for that endpoint: established.
+- The column is an identifier or layout column, such as subject ID, site, or visit date: it rests on a
+  display convention and takes no SAP passage.
+- The column shows a derived value, a flag, or population membership that the SAP never mentions: not
+  established.
+- The SAP specifies the listing but not how that column is derived: partly established.
+The last line is for a column whose variable the SAP does provide for. A column whose variable the SAP never
+mentions falls under the line before it. A definition the SAP gives for another output or analysis is a
+relevant mention: it does not put the variable in this listing.
+
+For a note about how a figure is drawn, ask whether changing it would change the numbers shown or which data
+appear. If it would, it is a claim the SAP should support: what is plotted, what the error bars mean, which
+population, which visits. If it would not, it is a display convention: colours, line styles, symbols, and
+offsets for readability.
+
+Record claim_finding:
 - established: a passage prescribes it for this kind of output, specifically or through a general rule that
   covers it. A rule that continuous variables are summarized with n, mean, SD, median, minimum and maximum
   covers a Median row.
@@ -37,8 +63,14 @@ responsible for what they state. Record claim_finding:
   Silence is an absence, also when a general rule lists other items and leaves this one out.
 - conflicting: a passage prescribes something incompatible with the label for this same output, or two
   applicable passages disagree, or the SAP can be read two ways that give different answers for this
-  component. Cite both sides and state the question. Do not settle it yourself.
-- undetermined: the lookups ran out before the evidence could settle it.
+  component. A general rule conflicts with the label when a passage exists, applies to this output, and
+  leaves no room for what the label states. A rule that prescribes all, every, or only something leaves no
+  room for a label that departs from it. A list that omits an item is silent about that item. Before you
+  record a conflict, search for an endpoint-specific exception: if one backs the label, the label is
+  established. Cite both sides and state the question. Do not settle it yourself, and do not call it a
+  violation.
+- undetermined: the lookups ran out before the evidence could settle it, or the page that would settle it
+  cannot be read. An absence cannot be claimed from a search that could not be completed.
 
 Step 2, what the claim applies to. Name the item this label describes or belongs to in the shell, using the
 context and the surrounding labels. For a statistic row it is the parameter and visit being summarized. For a
@@ -61,8 +93,10 @@ How the findings become the status:
 
 Cite the passages that establish the claim and, where one exists, the passage that provides for the item it
 applies to. Do not cite passages that only describe other context. A component that rests only on a supplied
-display convention takes claim_finding not_established with the convention ID and no SAP passage. Apply a
-display convention only when its scope matches, and never cite a SAP passage for a convention.
+display convention takes claim_finding not_established with the convention ID and no SAP passage. That covers
+a listing column that only identifies or locates a record, and figure styling, when a supplied convention's
+scope includes them. Apply a display convention only when its scope matches, and never cite a SAP passage for
+a convention. Where the SAP itself specifies the detail, judge it by the SAP passage.
 """
 
 
