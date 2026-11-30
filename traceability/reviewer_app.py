@@ -208,6 +208,20 @@ def apply_plan(entries, plan, reviewer):
     return [by_id[component_id] for component_id in plan["order"][reviewer]], conditions
 
 
+def decided_by(timing_path):
+    """Names of the reviewers whose saved decisions a review file's timing record holds."""
+    names = set()
+    if Path(timing_path).is_file():
+        for line in Path(timing_path).read_text(encoding="utf-8").splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("event") == "saved" and isinstance(event.get("reviewer"), str):
+                names.add(event["reviewer"])
+    return names
+
+
 def make_server(run, reviews, *, family=None, pdf=None, ocr=False, host="127.0.0.1", port=8765, plan=None, reviewer=None):
     manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
     entries = load_run(run)
@@ -226,7 +240,12 @@ def make_server(run, reviews, *, family=None, pdf=None, ocr=False, host="127.0.0
         if {(entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]) for entry in entries} != {(sap["document_id"], sap["version"])}:
             raise ValueError("The run file was made against a different SAP version than the one being searched")
         index = build_index(manifest, family, pdf, ocr)
-    session = Session(entries, ReviewStore(reviews, entries), manifest, index, pdf, reviewer, conditions)
+    store = ReviewStore(reviews, entries)
+    others = sorted(decided_by(store.timing_path) - {reviewer})
+    if reviewer is not None and others:
+        raise ValueError(f"{Path(reviews).name} already holds decisions by {', '.join(others)}. "
+                         "Give each reviewer a review file of their own")
+    session = Session(entries, store, manifest, index, pdf, reviewer, conditions)
     return ThreadingHTTPServer((host, port), handler_for(session))
 
 
@@ -238,7 +257,8 @@ def main():
     parser.add_argument("--pdf", type=Path, help="Original paired SAP PDF from the source manifest")
     parser.add_argument("--ocr", action="store_true", help="Use Tesseract for SAP pages with no usable text layer")
     parser.add_argument("--plan", type=Path, help="Crossover plan from benchmark/crossover_plan.py")
-    parser.add_argument("--reviewer", help="Reviewer name. Recorded with timing, and required with --plan")
+    parser.add_argument("--reviewer", help="Reviewer name. Recorded with timing, and required with --plan. "
+                                           "A review file that holds another reviewer's decisions is refused")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     try:

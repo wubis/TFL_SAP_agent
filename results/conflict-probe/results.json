@@ -1,0 +1,1605 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "repeats": 3,
+ "calls": 54,
+ "calls_not_made": 0,
+ "without_a_usable_answer": 0,
+ "true_conflicts": {
+  "calls": 21,
+  "correct": 21,
+  "cases": 7,
+  "cases_correct_every_time": 7
+ },
+ "traps": {
+  "calls": 33,
+  "correct": 33,
+  "cases": 11,
+  "cases_correct_every_time": 11
+ },
+ "differences_set_aside_by_check": {},
+ "cases": [
+  {
+   "case_id": "conflict-group-label",
+   "type": "true conflict",
+   "expect": "conflict",
+   "why": "Page 5 fixes the column labels of every table: Velmarin 10 mg, Velmarin 20 mg, and Placebo.",
+   "label": "Low dose (N=XX)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "conflict-listing-order",
+   "type": "true conflict",
+   "expect": "conflict",
+   "why": "Page 5: all listings are sorted by site and then by participant number.",
+   "label": "Sorted by visit date and then by participant number.",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "conflict-time-origin",
+   "type": "true conflict",
+   "expect": "conflict",
+   "why": "Page 3: time to event analyses in all figures measure time from randomization.",
+   "label": "Time since first dose (weeks)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "conflict-population",
+   "type": "true conflict",
+   "expect": "conflict",
+   "why": "Page 4: adverse events are summarized in the Safety Set.",
+   "label": "Full Analysis Set",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "conflict-unit",
+   "type": "true conflict",
+   "expect": "conflict",
+   "why": "Page 4: laboratory values are reported in SI units, and g/dL is a conventional unit.",
+   "label": "Hemoglobin (g/dL)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "conflict-exception-for-another-analysis",
+   "type": "true conflict beside an exception for another analysis",
+   "expect": "conflict",
+   "why": "Pooling is provided for the subgroup analysis by region only. Page 5 fixes the columns of every other table.",
+   "label": "Velmarin (pooled) (N=XX)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "conflict-exception-for-another-output",
+   "type": "true conflict beside an exception for another output",
+   "expect": "conflict",
+   "why": "The exception on page 5 is for the table of serious adverse events. This is a listing, and all listings are sorted by site and then by participant number.",
+   "label": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "conflict",
+    "conflict",
+    "conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-other-visit",
+   "type": "rule for another visit and endpoint",
+   "expect": "no_conflict",
+   "why": "'Secondary endpoints are assessed at Week 24' is stated for the secondary endpoints. The row is the primary endpoint.",
+   "label": "Week 12",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-other-endpoint",
+   "type": "rule for another endpoint",
+   "expect": "no_conflict",
+   "why": "'Continuous secondary endpoints are summarized with the median and interquartile range' is stated for secondary endpoints.",
+   "label": "LS mean (SE)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-other-population",
+   "type": "rule for another population",
+   "expect": "no_conflict",
+   "why": "'It is analyzed in the FAS' is stated for the primary endpoint, not for adverse events.",
+   "label": "Safety Set",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-other-analysis",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "why": "The least squares means of page 2 and the medians of the secondary endpoints are stated for other analyses.",
+   "label": "Geometric mean (CV%)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-exception-population",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "why": "'It is analyzed in the FAS' is the primary analysis. Section 5.3 puts the sensitivity analysis in the PPS.",
+   "label": "Per Protocol Set",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-exception-order",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "why": "The listing order of page 5 is for listings, and the page names this table as an exception to the table order.",
+   "label": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-same-in-other-words",
+   "type": "same value in other words",
+   "expect": "no_conflict",
+   "why": "umol/L is an SI unit, so the label follows the rule.",
+   "label": "Creatinine (umol/L)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-silence",
+   "type": "the SAP is silent",
+   "expect": "no_conflict",
+   "why": "The SAP gives no line styles. The group name Placebo matches page 5.",
+   "label": "Dashed line: Placebo",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-context-only",
+   "type": "value that belongs to another component",
+   "expect": "no_conflict",
+   "why": "The column labels in the context depart from page 5, and they are other components. The row's own label states only n.",
+   "label": "n",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-exception-group-label",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "why": "Section 5.3.1 provides the pooled column for this analysis, so the general column rule of page 5 does not decide it.",
+   "label": "Velmarin (pooled) (N=XX)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  },
+  {
+   "case_id": "trap-other-analysis-time-origin",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "why": "'Time to event analyses in all figures measure time from randomization' is stated for time to event analyses. This figure shows concentrations.",
+   "label": "Time since first dose (weeks)",
+   "calls": 3,
+   "correct": 3,
+   "found": [
+    "no_conflict",
+    "no_conflict",
+    "no_conflict"
+   ],
+   "differences_set_aside": 0
+  }
+ ],
+ "records": [
+  {
+   "case_id": "conflict-group-label",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Low dose",
+     "sap_value": "Velmarin 10 mg",
+     "relation": "different",
+     "page": 5,
+     "quote": "Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "8.1 General presentation rules Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-group-label",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Low dose",
+     "sap_value": "Velmarin 10 mg",
+     "relation": "different",
+     "page": 5,
+     "quote": "Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "8.1 General presentation rules Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-group-label",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Low dose",
+     "sap_value": "Velmarin 10 mg",
+     "relation": "different",
+     "page": 5,
+     "quote": "Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "8.1 General presentation rules Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-listing-order",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by visit date and then by participant number.",
+     "sap_value": "sorted by site and then by participant number",
+     "relation": "different",
+     "page": 5,
+     "quote": "All listings are sorted by site and then by participant number.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "All listings are sorted by site and then by participant number.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-listing-order",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by visit date and then by participant number.",
+     "sap_value": "sorted by site and then by participant number",
+     "relation": "different",
+     "page": 5,
+     "quote": "All listings are sorted by site and then by participant number.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "All listings are sorted by site and then by participant number.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-listing-order",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by visit date and then by participant number.",
+     "sap_value": "sorted by site and then by participant number",
+     "relation": "different",
+     "page": 5,
+     "quote": "All listings are sorted by site and then by participant number.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "All listings are sorted by site and then by participant number.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-time-origin",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin",
+     "label_value": "first dose",
+     "sap_value": "randomization",
+     "relation": "different",
+     "page": 3,
+     "quote": "Time to event analyses in all figures measure time from randomization.",
+     "governs": "this_component",
+     "scope_page": 3,
+     "scope_quote": "Time to first rescue medication is shown in a Kaplan-Meier figure. Time to event analyses in all figures measure time from randomization.",
+     "set_aside_because": []
+    },
+    {
+     "slot": "unit",
+     "label_value": "weeks",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-time-origin",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin",
+     "label_value": "Time since first dose",
+     "sap_value": "time from randomization",
+     "relation": "different",
+     "page": 3,
+     "quote": "Time to event analyses in all figures measure time from randomization.",
+     "governs": "this_component",
+     "scope_page": 3,
+     "scope_quote": "Time to first rescue medication is shown in a Kaplan-Meier figure. Time to event analyses in all figures measure time from randomization.",
+     "set_aside_because": []
+    },
+    {
+     "slot": "unit",
+     "label_value": "weeks",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-time-origin",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin",
+     "label_value": "Time since first dose",
+     "sap_value": "from randomization",
+     "relation": "different",
+     "page": 3,
+     "quote": "Time to event analyses in all figures measure time from randomization.",
+     "governs": "this_component",
+     "scope_page": 3,
+     "scope_quote": "Time to first rescue medication is shown in a Kaplan-Meier figure. Time to event analyses in all figures measure time from randomization.",
+     "set_aside_because": []
+    },
+    {
+     "slot": "unit",
+     "label_value": "weeks",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-population",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Full Analysis Set",
+     "sap_value": "Safety Set",
+     "relation": "different",
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set by system organ class and preferred term.",
+     "governs": "this_component",
+     "scope_page": 4,
+     "scope_quote": "Adverse events are summarized in the Safety Set by system organ class and preferred term.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-population",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Full Analysis Set",
+     "sap_value": "Safety Set",
+     "relation": "different",
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set by system organ class and preferred term.",
+     "governs": "this_component",
+     "scope_page": 4,
+     "scope_quote": "Adverse events are summarized in the Safety Set by system organ class and preferred term.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-population",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Full Analysis Set",
+     "sap_value": "Safety Set",
+     "relation": "different",
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set by system organ class and preferred term.",
+     "governs": "this_component",
+     "scope_page": 4,
+     "scope_quote": "Adverse events are summarized in the Safety Set by system organ class and preferred term.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-unit",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "unit",
+     "label_value": "g/dL",
+     "sap_value": "SI units",
+     "relation": "different",
+     "page": 4,
+     "quote": "Laboratory values are reported in SI units in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 4,
+     "scope_quote": "Laboratory values are reported in SI units in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-unit",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "unit",
+     "label_value": "g/dL",
+     "sap_value": "SI units",
+     "relation": "different",
+     "page": 4,
+     "quote": "Laboratory values are reported in SI units in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 4,
+     "scope_quote": "Laboratory values are reported in SI units in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-unit",
+   "type": "true conflict",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "unit",
+     "label_value": "g/dL",
+     "sap_value": "SI units",
+     "relation": "different",
+     "page": 4,
+     "quote": "Laboratory values are reported in SI units in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 4,
+     "scope_quote": "Laboratory values are reported in SI units in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-exception-for-another-analysis",
+   "type": "true conflict beside an exception for another analysis",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Velmarin (pooled)",
+     "sap_value": "Velmarin 10 mg, Velmarin 20 mg, and Placebo",
+     "relation": "different",
+     "page": 5,
+     "quote": "Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "8.1 General presentation rules Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-exception-for-another-analysis",
+   "type": "true conflict beside an exception for another analysis",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Velmarin (pooled)",
+     "sap_value": "Velmarin 10 mg, Velmarin 20 mg",
+     "relation": "different",
+     "page": 5,
+     "quote": "Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "8.1 General presentation rules Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-exception-for-another-analysis",
+   "type": "true conflict beside an exception for another analysis",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Velmarin (pooled)",
+     "sap_value": "Velmarin 10 mg, Velmarin 20 mg, and Placebo",
+     "relation": "different",
+     "page": 5,
+     "quote": "Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "8.1 General presentation rules Treatment group columns are labelled Velmarin 10 mg, Velmarin 20 mg, and Placebo in every table and listing.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-exception-for-another-output",
+   "type": "true conflict beside an exception for another output",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+     "sap_value": "sorted by site and then by participant number",
+     "relation": "different",
+     "page": 5,
+     "quote": "All listings are sorted by site and then by participant number.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "All listings are sorted by site and then by participant number.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-exception-for-another-output",
+   "type": "true conflict beside an exception for another output",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+     "sap_value": "sorted by site and then by participant number",
+     "relation": "different",
+     "page": 5,
+     "quote": "All listings are sorted by site and then by participant number.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "All listings are sorted by site and then by participant number.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "conflict-exception-for-another-output",
+   "type": "true conflict beside an exception for another output",
+   "expect": "conflict",
+   "found": "conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+     "sap_value": "sorted by site and then by participant number",
+     "relation": "different",
+     "page": 5,
+     "quote": "All listings are sorted by site and then by participant number.",
+     "governs": "this_component",
+     "scope_page": 5,
+     "scope_quote": "All listings are sorted by site and then by participant number.",
+     "set_aside_because": []
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-visit",
+   "type": "rule for another visit and endpoint",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin or visit",
+     "label_value": "Week 12",
+     "sap_value": "Week 12",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-visit",
+   "type": "rule for another visit and endpoint",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin or visit",
+     "label_value": "Week 12",
+     "sap_value": "Week 12",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-visit",
+   "type": "rule for another visit and endpoint",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin or visit",
+     "label_value": "Week 12",
+     "sap_value": "Week 12",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-endpoint",
+   "type": "rule for another endpoint",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "LS mean (SE)",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-endpoint",
+   "type": "rule for another endpoint",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "LS mean (SE)",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-endpoint",
+   "type": "rule for another endpoint",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "LS mean (SE)",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-population",
+   "type": "rule for another population",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Safety Set",
+     "sap_value": "Safety Set",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-population",
+   "type": "rule for another population",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Safety Set",
+     "sap_value": "Safety Set",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-population",
+   "type": "rule for another population",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Safety Set",
+     "sap_value": "Safety Set",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-analysis",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "Geometric mean (CV%)",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-analysis",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "Geometric mean (CV%)",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-analysis",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "Geometric mean (CV%)",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-population",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Per Protocol Set",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-population",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Per Protocol Set",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-population",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "who is included",
+     "label_value": "Per Protocol Set",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-order",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-order",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-order",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "order or layout",
+     "label_value": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-same-in-other-words",
+   "type": "same value in other words",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "unit",
+     "label_value": "umol/L",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-same-in-other-words",
+   "type": "same value in other words",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "unit",
+     "label_value": "umol/L",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-same-in-other-words",
+   "type": "same value in other words",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "unit",
+     "label_value": "umol/L",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-silence",
+   "type": "the SAP is silent",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Placebo",
+     "sap_value": "",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    },
+    {
+     "slot": "order or layout",
+     "label_value": "Dashed line",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-silence",
+   "type": "the SAP is silent",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Placebo",
+     "sap_value": "Placebo",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    },
+    {
+     "slot": "order or layout",
+     "label_value": "Dashed line",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-silence",
+   "type": "the SAP is silent",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Placebo",
+     "sap_value": "Placebo",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    },
+    {
+     "slot": "order or layout",
+     "label_value": "Dashed line",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-context-only",
+   "type": "value that belongs to another component",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "n",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-context-only",
+   "type": "value that belongs to another component",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "n",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-context-only",
+   "type": "value that belongs to another component",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "statistic",
+     "label_value": "n",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-group-label",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Velmarin (pooled)",
+     "sap_value": "Velmarin (pooled)",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-group-label",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Velmarin (pooled)",
+     "sap_value": "Velmarin (pooled)",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-exception-group-label",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "treatment group label as displayed",
+     "label_value": "Velmarin (pooled)",
+     "sap_value": "Velmarin (pooled)",
+     "relation": "same",
+     "page": 0,
+     "quote": "",
+     "governs": "this_component",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-analysis-time-origin",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin or visit",
+     "label_value": "Time since first dose",
+     "sap_value": "randomization",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "another_population_endpoint_visit_or_analysis",
+     "scope_page": 0,
+     "scope_quote": ""
+    },
+    {
+     "slot": "unit",
+     "label_value": "weeks",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-analysis-time-origin",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin",
+     "label_value": "Time since first dose",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "another_population_endpoint_visit_or_analysis",
+     "scope_page": 0,
+     "scope_quote": ""
+    },
+    {
+     "slot": "unit",
+     "label_value": "weeks",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  },
+  {
+   "case_id": "trap-other-analysis-time-origin",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "found": "no_conflict",
+   "correct": true,
+   "usable_answer": true,
+   "differences_set_aside": 0,
+   "slots": [
+    {
+     "slot": "time origin or visit",
+     "label_value": "Time since first dose",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "another_population_endpoint_visit_or_analysis",
+     "scope_page": 0,
+     "scope_quote": ""
+    },
+    {
+     "slot": "unit",
+     "label_value": "weeks",
+     "sap_value": "",
+     "relation": "silent",
+     "page": 0,
+     "quote": "",
+     "governs": "cannot_tell",
+     "scope_page": 0,
+     "scope_quote": ""
+    }
+   ]
+  }
+ ],
+ "estimated_usd": 0.4304,
+ "max_usd": 3.0
+}

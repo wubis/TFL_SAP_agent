@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DEMO-001 statistical analysis plan and shells (fictional)</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm; }
+  body { font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.45; color: #111; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  h1 { font-size: 17pt; margin: 0 0 4mm; }
+  h2 { font-size: 13pt; margin: 7mm 0 2mm; }
+  p { margin: 0 0 3mm; }
+  .note { font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; color: #444; border: 1px solid #999; padding: 2mm 3mm; margin-bottom: 6mm; }
+  table { border-collapse: collapse; width: 100%; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; margin: 3mm 0; }
+  th, td { border-top: 1px solid #555; border-bottom: 1px solid #555; padding: 1.6mm 2mm; text-align: left; }
+  .shell h2 { font-family: Arial, Helvetica, sans-serif; font-size: 11.5pt; margin-top: 0; }
+  .shell p { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; }
+  svg text { font-family: Arial, Helvetica, sans-serif; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="page">
+<div class="note">Fictional document written for the TFL to SAP traceability project. The trial DEMO-001, the product Drug A, and every number and rule here are invented. It exists so the demo can be shown and hosted without any real trial document.</div>
+<h1>DEMO-001 Statistical Analysis Plan</h1>
+<p>A randomized, double-blind, placebo-controlled study of Drug A in adults with chronic knee pain. Version 1.0.</p>
+<h2>1 Study design</h2>
+<p>Participants are randomized in equal numbers to Drug A 10 mg, Drug A 20 mg, or placebo, taken once daily for 24 weeks. Visits take place at Baseline, Week 4, Week 12, and Week 24.</p>
+<h2>2 Analysis populations</h2>
+<p>The Full Analysis Set (FAS) includes all randomized participants who received at least one dose of study drug. Participants are analyzed in the group to which they were randomized.</p>
+<p>The Per Protocol Set (PPS) excludes participants with a major protocol deviation.</p>
+<p>The Safety Set includes all participants who received at least one dose of study drug, analyzed by the treatment they received.</p>
+</div>
+
+<div class="page">
+<h2>3 Primary endpoint</h2>
+<p>The primary endpoint is the change from baseline in the pain score at Week 12. The pain score is the mean of the daily ratings in the seven days before the visit, on a scale from 0 to 10.</p>
+<p>The primary endpoint is analyzed in the FAS with an ANCOVA model with treatment and baseline pain score as covariates. Least squares means, standard errors, and two-sided 95% confidence intervals are presented by treatment group, with the difference from placebo for each dose of Drug A.</p>
+<h2>4 Secondary endpoints</h2>
+<p>Secondary endpoints are assessed at Week 24. The proportion of responders at Week 24, defined as a reduction of at least 2 points in the pain score, is compared between groups with a Cochran-Mantel-Haenszel test.</p>
+<p>Continuous secondary endpoints are summarized with the median and interquartile range.</p>
+<h2>5 Sensitivity analysis</h2>
+<p>The primary analysis is repeated in the PPS. Its table shows the same statistics as the primary analysis table.</p>
+</div>
+
+<div class="page">
+<h2>6 Time to first rescue medication</h2>
+<p>Time to first use of rescue medication is analyzed in the FAS and shown in a Kaplan-Meier figure by treatment group. Participants who use no rescue medication are censored at their last visit.</p>
+<p>Time to event analyses in all figures measure time from randomization.</p>
+<h2>7 Safety</h2>
+<p>Adverse events are summarized in the Safety Set by system organ class and preferred term. Adverse events are coded with MedDRA.</p>
+<p>All adverse events are listed by participant, with the preferred term, the start date, the end date, and the relationship to study drug as judged by the investigator.</p>
+<p>Laboratory values are reported in SI units in every table and listing.</p>
+</div>
+
+<div class="page">
+<h2>8 General presentation rules</h2>
+<p>Treatment group columns are labelled Drug A 10 mg, Drug A 20 mg, and Placebo in every table and listing, in that order.</p>
+<p>Continuous variables are summarized with the number of observations, mean, standard deviation, median, minimum, and maximum, unless a section of this plan gives other statistics.</p>
+<p>All listings are sorted by site and then by participant number.</p>
+<p>The table of serious adverse events is an exception to the ordering of tables by system organ class: it is sorted by decreasing frequency in the Drug A 20 mg group.</p>
+<h2>9 Missing data</h2>
+<p>Missing pain scores are not imputed in the primary analysis.</p>
+</div>
+
+<div class="page shell">
+<div class="note">Fictional shell written for the TFL to SAP traceability project.</div>
+<h2>Table 14.2.1 Change from Baseline in Pain Score at Week 12</h2>
+<p>Full Analysis Set</p>
+<table>
+<tr><th></th><th>Low dose (N=XX)</th><th>High dose (N=XX)</th><th>Placebo (N=XX)</th></tr>
+<tr><td>Baseline</td><td></td><td></td><td></td></tr>
+<tr><td>&nbsp;&nbsp;n</td><td>XX</td><td>XX</td><td>XX</td></tr>
+<tr><td>&nbsp;&nbsp;Mean (SD)</td><td>X.X (X.XX)</td><td>X.X (X.XX)</td><td>X.X (X.XX)</td></tr>
+<tr><td>Week 12, change from baseline</td><td></td><td></td><td></td></tr>
+<tr><td>&nbsp;&nbsp;LS mean (SE)</td><td>X.XX (X.XX)</td><td>X.XX (X.XX)</td><td>X.XX (X.XX)</td></tr>
+<tr><td>&nbsp;&nbsp;95% CI</td><td>X.XX, X.XX</td><td>X.XX, X.XX</td><td>X.XX, X.XX</td></tr>
+<tr><td>&nbsp;&nbsp;Geometric mean ratio</td><td>X.XX</td><td>X.XX</td><td>X.XX</td></tr>
+</table>
+<p>Missing pain scores are imputed with the last observation carried forward.</p>
+</div>
+
+<div class="page shell">
+<div class="note">Fictional shell written for the TFL to SAP traceability project.</div>
+<h2>Figure 14.2.2 Time to First Rescue Medication</h2>
+<p>Full Analysis Set</p>
+<svg width="560" height="300" viewBox="0 0 560 300">
+  <line x1="60" y1="20" x2="60" y2="240" stroke="#111"/><line x1="60" y1="240" x2="530" y2="240" stroke="#111"/>
+  <polyline points="60,30 150,30 150,70 250,70 250,110 380,110 380,140 520,140" fill="none" stroke="#111" stroke-width="1.6"/>
+  <polyline points="60,30 120,30 120,90 210,90 210,150 330,150 330,190 520,190" fill="none" stroke="#111" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <text x="18" y="135" transform="rotate(-90 18 135)" text-anchor="middle">Proportion without rescue medication</text>
+  <text x="295" y="275" text-anchor="middle">Time since first dose (weeks)</text>
+  <text x="400" y="50">Solid line: Drug A 20 mg</text><text x="400" y="68">Dashed line: Placebo</text>
+</svg>
+<p>Participants who use no rescue medication are censored at their last visit.</p>
+</div>
+
+<div class="page shell">
+<div class="note">Fictional shell written for the TFL to SAP traceability project.</div>
+<h2>Listing 16.2.7 Adverse Events</h2>
+<p>Safety Set</p>
+<table>
+<tr><th>Participant</th><th>Treatment</th><th>Preferred term</th><th>Start date</th><th>Severity</th><th>Relationship to study drug</th></tr>
+<tr><td>XXX-XXX</td><td>XXXXXXXX</td><td>XXXXXXXXXX</td><td>DDMMMYYYY</td><td>XXXXXX</td><td>XXXXXXXXXX</td></tr>
+</table>
+<p>Sorted by start date and then by participant number.</p>
+</div>
+
+</body>
+</html>

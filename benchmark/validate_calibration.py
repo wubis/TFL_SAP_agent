@@ -89,7 +89,7 @@ def main():
         raise ValueError(f"{review_states['draft']} annotations still require review")
 
     convention_path = ROOT / "benchmark" / "display-conventions.json"
-    conventions = {item["convention_id"] for item in json.loads(convention_path.read_text(encoding="utf-8"))["conventions"]}
+    conventions = {item["convention_id"]: item for item in json.loads(convention_path.read_text(encoding="utf-8"))["conventions"]}
     passages = {}
     for component_id, annotation in annotations.items():
         component = components[component_id]
@@ -100,8 +100,14 @@ def main():
                 or annotation["sap_version"] != sap["version"]):
             raise ValueError(f"{component_id}: inconsistent source IDs or versions")
         evidence = annotation["assessment"]["evidence"]
-        if not set(annotation["assessment"]["convention_ids"]) <= conventions:
+        used = annotation["assessment"]["convention_ids"]
+        if not set(used) <= conventions.keys():
             raise ValueError(f"{component_id}: unknown display convention")
+        # A convention is recorded only within its scope, and only for a component with no SAP evidence.
+        constructed = shell["authenticity"] == "constructed"
+        if used and (evidence or annotation["assessment"]["status"] != "not_found_in_supplied_sap"
+                     or any(not constructed and conventions[item].get("applies_to") != "all_shells" for item in used)):
+            raise ValueError(f"{component_id}: a display convention applies only within its scope and with no SAP evidence")
         evidence_ids = {passage["passage_id"] for passage in evidence}
         grouped_ids = {
             pid for group in annotation["evidence_groups"]

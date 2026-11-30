@@ -99,7 +99,7 @@ def main():
             decisions = assess_components(
                 components, results, rules["conventions"], args.assessor, args.assessor_timeout, schema,
             )
-        mappings = build_mappings(results, decisions, {rule["convention_id"] for rule in rules["conventions"]}, schema)
+        mappings = build_mappings(results, decisions, rules["conventions"], schema)
         for component, mapping in zip(components, mappings, strict=True):
             print(json.dumps({"component": component, "retrieval": results[component["component_id"]],
                               "mapping": mapping}, ensure_ascii=False))

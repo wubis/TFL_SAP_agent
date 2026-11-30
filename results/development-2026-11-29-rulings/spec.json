@@ -1,0 +1,139 @@
+{
+ "generated_on": "2026-11-29",
+ "summary": "On the 82 development components the agent assigns the right support status to 75 to 77 (91% to 94%) in three runs, against 72 to 74 (88% to 90%) for a general-purpose LLM that reads the same plan once. The references were rechecked on November 29 by AI reviewers under the rulings the project received. Code locates every quotation the agent cites on its page.",
+ "settings": {
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions",
+  "code_commit": "16c2946"
+ },
+ "systems": {
+  "llm_baseline": {
+   "label": "General-purpose LLM",
+   "runs": [
+    "r3_base_1",
+    "r3_base_2",
+    "r3_base_3"
+   ]
+  },
+  "agent": {
+   "label": "Traceability agent",
+   "runs": [
+    "r3_agent_1",
+    "r3_agent_2",
+    "r3_agent_3"
+   ]
+  }
+ },
+ "ablations": [
+  {
+   "label": "General-purpose LLM, one pass",
+   "system": "llm_baseline",
+   "note": "Whole SAP in context, no tools, no check of quotations."
+  },
+  {
+   "label": "Agent, retrieved passages only",
+   "system": "agent",
+   "runs": [
+    "r3_abl_retrieved"
+   ],
+   "note": "The earlier design: the model sees only what search returns."
+  },
+  {
+   "label": "Agent, whole SAP, no conflict check",
+   "system": "agent",
+   "runs": [
+    "r3_abl_noconflict"
+   ],
+   "note": "Whole-SAP reading with quotation checks and no second pass."
+  },
+  {
+   "label": "Agent, whole SAP and conflict check",
+   "system": "agent",
+   "note": "The full agent."
+  }
+ ],
+ "history": [
+  {
+   "label": "November 15, first run",
+   "llm_baseline": "51",
+   "agent": "50",
+   "note": "Original instructions. The agent sees retrieved passages only."
+  },
+  {
+   "label": "Claim-not-context wording",
+   "llm_baseline": "57, 60",
+   "agent": "47, 54",
+   "note": "Fixed many not found answers and broke partially supported ones. The agent moved by 7 between two identical runs."
+  },
+  {
+   "label": "Two recorded findings, status derived by code",
+   "llm_baseline": "70, 71",
+   "agent": "not run alone",
+   "note": "The model records whether the claim is established and whether the SAP provides for what it applies to."
+  },
+  {
+   "label": "Agent reads the whole SAP",
+   "llm_baseline": "70, 71",
+   "agent": "69, 70",
+   "note": "The SAP sits in cached context. Code locates each quotation on its page."
+  },
+  {
+   "label": "Output type shown to every system",
+   "llm_baseline": "69, 71",
+   "agent": "70, 71",
+   "note": "Each system is told whether the shell is a table, figure, or listing."
+  },
+  {
+   "label": "Conflict check, and column order on two-column pages",
+   "llm_baseline": "70",
+   "agent": "74, 75",
+   "note": "A second pass asks whether the SAP prescribes something else for a value the label states."
+  },
+  {
+   "label": "Before the review fixes",
+   "llm_baseline": "70, 70, 71",
+   "agent": "74, 74, 74",
+   "note": "Three runs of each system at commit 510e298."
+  },
+  {
+   "label": "Before the rulings",
+   "llm_baseline": "70, 70, 71",
+   "agent": "75, 74, 75",
+   "note": "Three runs of each system at commit 63752de, scored against the references as they then stood."
+  },
+  {
+   "label": "Same runs, rechecked references",
+   "llm_baseline": "74, 74, 74",
+   "agent": "75, 76, 77",
+   "note": "No code changed. Seven references changed. Two moved to an answer both systems gave in every run. The two APRIL arm columns moved to supported, which the LLM had given in five of six answers and the agent in two of six."
+  },
+  {
+   "label": "Rulings in the rule text, general retrieval rules",
+   "llm_baseline": "72, 70, 71",
+   "agent": "76, 74, 76",
+   "note": "Commit a3bad2c. First wording. The listing-column rule was broader than the ruling."
+  },
+  {
+   "label": "Listing-column rule narrowed",
+   "llm_baseline": "75, 74, 73",
+   "agent": "78, 78, 77",
+   "note": "Commit 9f520d9. Second wording. A sentence-by-sentence check against the rulings then found it still differed from them in several places."
+  },
+  {
+   "label": "Rule text in the rulings' own terms",
+   "llm_baseline": "74, 72, 73",
+   "agent": "75, 77, 76",
+   "note": "Commit 16c2946, the code as pushed."
+  }
+ ],
+ "notes": {
+  "headline": "Statuses are compared with AI-written reference answers that AI reviewers rechecked on November 29, 2026 under the rulings the project received. No person has signed them off yet. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote. On 82 components the 95% interval for a single run is 85% to 97% for the agent and 80% to 94% for the general-purpose LLM. Run by run, the agent's lead is one, five, and three components.",
+  "by_reference_status": "The agent's gain is in the needs review class: the four treatment labels of ANB020-004 that the SAP's appendix renames. On partially supported references the general-purpose LLM is one component ahead.",
+  "by_trial": "The agent's lead is on ANB020-004, which supplies 64 of the 82 components. On TARVA the two systems are level. On APRIL the agent ranges from 8 to 11 of 11 and the general-purpose LLM from 9 to 10. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
+  "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
+  "ablations": "One run each for the two ablations. Without the conflict check the agent scores 71, below the general-purpose LLM's 72 to 74. Estimated API cost for one run of 82 components: agent about $4.05 when the SAP is already in the prompt cache and $6.81 from a cold cache, general-purpose LLM $2.07 to $2.62, agent without the conflict check $3.09, agent with retrieved passages only $8.17.",
+  "history": "Numbers are correct statuses out of 82, one per run. Rows up to \"Before the rulings\" are scored against the references as they stood at the time. The rows after it use the references rechecked on November 29. The row \"Same runs, rechecked references\" shows the effect of the reference changes with no change to either system: they raise the general-purpose LLM by three or four components and the agent by none to two. The last three rows differ mainly in the wording of the shared rule text, and the totals move by up to three components between them. The last row also carries one more sentence in the conflict-check instruction and a narrower header rule, which left the passages of the development SAPs the same in number. Every change to the systems was made after reading mistakes on these same components, so these are tuning numbers. The held-out trials are the test.",
+  "failures": "Listed when the agent was wrong in at least two of its three runs. The APRIL arm column, the two TARVA rows, and the plot note are among the six points the annotation guide lists as decided without a ruling. On the (units) axis and the plot note the two AI annotators disagreed. On P-value the agent answers needs review because the page that holds the shell is not part of the supplied SAP."
+ }
+}

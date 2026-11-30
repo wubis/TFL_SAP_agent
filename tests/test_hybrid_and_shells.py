@@ -116,3 +116,83 @@ def test_readers_reproduce_the_benchmark_inventory(family_id, pdf, shell_file):
     key = lambda record: record["component_id"]
     strip = lambda record: {name: record[name] for name in ("component_id", "kind", "label", "context")}
     assert sorted(map(strip, parsed), key=key) == sorted(map(strip, inventory), key=key)
+
+
+def test_page_text_cache_is_keyed_by_checksum_range_ocr_and_extractor(tmp_path, monkeypatch):
+    import hashlib
+    from traceability import retrieval
+
+    pdf = tmp_path / "sap.pdf"
+    pdf.write_bytes(b"fictional pdf bytes")
+    sap = {"source_pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(), "pdf_pages": [2, 3]}
+    calls = []
+
+    def fake_extract(path, first, last, ocr):
+        calls.append((first, last, ocr))
+        return iter([(1, 2, "page one", "pdf_text"), (2, 3, "page two", "ocr")])
+
+    monkeypatch.setattr(retrieval, "_extract", fake_extract)
+    monkeypatch.delenv("TRACEABILITY_SAP_CACHE", raising=False)
+    assert len(list(retrieval.extract_pages(sap, pdf, ocr=True))) == 2 and len(calls) == 1
+    list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert len(calls) == 2  # no cache unless asked for
+
+    monkeypatch.setenv("TRACEABILITY_SAP_CACHE", str(tmp_path / "cache"))
+    first = list(retrieval.extract_pages(sap, pdf, ocr=True))
+    again = list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert first == again == [(1, 2, "page one", "pdf_text"), (2, 3, "page two", "ocr")] and len(calls) == 3
+    list(retrieval.extract_pages(sap, pdf, ocr=False))
+    assert len(calls) == 4  # the OCR setting is part of the key
+    monkeypatch.setattr(retrieval, "EXTRACTOR", "another-extractor/2")
+    list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert len(calls) == 5  # so is the extractor version
+    list(retrieval.extract_pages({**sap, "pdf_pages": [2, 4]}, pdf, ocr=True))
+    assert len(calls) == 6  # and the page range
+    monkeypatch.setattr(retrieval, "tool_versions", lambda: ("gs 99", "tesseract 99"))
+    list(retrieval.extract_pages(sap, pdf, ocr=True))
+    assert len(calls) == 7  # and the installed tool versions
+    from traceability.provenance import run_settings
+    assert run_settings("agent")["sap_text_cache"] is True  # a run records that the cache was on
+    monkeypatch.delenv("TRACEABILITY_SAP_CACHE")
+    assert run_settings("agent")["sap_text_cache"] is False
+    pdf.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="checksum"):
+        list(retrieval.extract_pages(sap, pdf, ocr=True))
+
+
+def two_column_page(rows=20):
+    left = [f"Left column sentence number {index:02d} runs to the gutter here." for index in range(rows)]
+    right = [f"Right column sentence number {index:02d} sits beside it." for index in range(rows)]
+    return left, right, "\n".join(f"   {a:<52}    {b}" for a, b in zip(left, right))
+
+
+def test_two_column_page_is_read_down_the_left_column_then_the_right():
+    from traceability.retrieval import reorder_columns
+    left, right, page = two_column_page()
+    ordered = [line.strip() for line in reorder_columns(page).split("\n")]
+    assert ordered == [*left, *right]
+    assert sorted(reorder_columns(page).split()) == sorted(page.split())  # only the order changes
+
+
+def test_a_full_width_line_stays_in_place_and_separates_blocks_of_columns():
+    from traceability.retrieval import reorder_columns
+    left, right, page = two_column_page()
+    lines = page.split("\n")
+    heading = "A HEADING THAT RUNS ACROSS THE WHOLE WIDTH OF THE PAGE, OVER BOTH COLUMNS OF TEXT BELOW"
+    ordered = [line.strip() for line in reorder_columns("\n".join([*lines[:10], heading, *lines[10:]])).split("\n")]
+    assert ordered == [*left[:10], *right[:10], heading, *left[10:], *right[10:]]
+
+
+def test_one_column_pages_and_label_value_tables_are_left_alone():
+    from traceability.retrieval import find_gutter, reorder_columns
+    prose = "\n".join(f"   One column of running text, sentence number {index:02d}, goes right across the page width."
+                      for index in range(30))
+    assert reorder_columns(prose) == prose
+    table = "\n".join(f"   {label:<50}    Value for row {index:02d} is described at length here."
+                      for index, label in enumerate(["Mean", "SD", "Median", "Min", "Max"] * 5))
+    assert find_gutter(table.split("\n")) is None and reorder_columns(table) == table
+    _, _, columns = two_column_page()
+    margin_stamp = columns + "\n" + "\n".join(f"   Long single column line number {index:02d} with no second column at all on it."
+                                              for index in range(60))
+    assert reorder_columns(margin_stamp) == margin_stamp  # a few two-part lines do not make a two-column page
+    assert reorder_columns("short page") == "short page"

@@ -2,8 +2,9 @@ import json
 from types import SimpleNamespace
 
 from traceability.claude_assessor import assess, problems
+from traceability.rubric import split_checks
 
-from conftest import METHOD, OTHER_VISIT, POPULATION
+from conftest import METHOD, OTHER_VISIT, POPULATION, findings
 
 
 def request():
@@ -17,7 +18,7 @@ def request():
 
 
 def answer(status="supported", evidence=(), questions=(), conventions=()):
-    return {"status": status, "rationale": "Checked population, endpoint, visit, and statistic.",
+    return {**findings(status), "rationale": "Checked population, endpoint, visit, and statistic.",
             "evidence": [{"passage_id": pid, "quote": quote} for pid, quote in evidence],
             "open_questions": list(questions), "convention_ids": list(conventions)}
 
@@ -36,30 +37,38 @@ class FakeClient:
                                model=kwargs["model"], usage=SimpleNamespace(model_dump=lambda: {"output_tokens": 1}))
 
 
+def decided(model_answer):
+    """The record the pipeline receives: the answer without its findings, with the derived status."""
+    return split_checks(model_answer)[0]
+
+
 GOOD = answer(evidence=[(METHOD[0], "Least squares means and standard errors will be presented by treatment group, using the FAS.")])
 WRONG_VISIT_QUOTE = answer(evidence=[(METHOD[0], "Change from baseline at Week 24 will be summarized")])
 
 
 def test_problems_catches_what_the_pipeline_would_reject():
     req = request()
-    assert problems(GOOD, req) == []
-    assert "not an exact continuous substring" in problems(WRONG_VISIT_QUOTE, req)[0]
-    assert "not one of the supplied candidates" in problems(answer(evidence=[("unknown", "x")]), req)[0]
-    assert "needs at least one quotation" in problems(answer(), req)[0]
-    assert "needs at least one open question" in problems(answer("needs_review"), req)[0]
-    assert "must have empty evidence" in problems(answer("not_found_in_supplied_sap", GOOD["evidence"] and [(METHOD[0], "ANCOVA model")]), req)[0]
-    assert "was not supplied" in problems(answer("not_found_in_supplied_sap", conventions=["not-applicable-em-dash"]), req)[0]
+    assert problems(decided(GOOD), req) == []
+    assert "not an exact continuous substring" in problems(decided(WRONG_VISIT_QUOTE), req)[0]
+    assert "whole words" in problems(decided(answer(evidence=[(METHOD[0], "NCOVA model")])), req)[0]  # starts inside a word
+    assert "too short" in problems(decided(answer(evidence=[(METHOD[0], "FAS")])), req)[0]
+    assert "not one of the supplied candidates" in problems(decided(answer(evidence=[("unknown", "x")])), req)[0]
+    assert "needs at least one quotation" in problems(decided(answer()), req)[0]
+    assert "needs at least one open question" in problems(decided(answer("needs_review")), req)[0]
+    assert "must have empty evidence" in problems(decided(answer("not_found_in_supplied_sap", [(METHOD[0], "ANCOVA model")])), req)[0]
+    assert "was not supplied" in problems(decided(answer("not_found_in_supplied_sap", conventions=["not-applicable-em-dash"])), req)[0]
 
 
 def test_valid_answer_returns_after_one_call_and_logs_prompt_and_model(tmp_path):
     client, log = FakeClient(GOOD), tmp_path / "log.jsonl"
-    assert assess(request(), client, "claude-opus-5-5", "medium", 2, log) == GOOD
+    assert assess(request(), client, "claude-opus-5-5", "medium", 2, log) == decided(GOOD)
     call = client.calls[0]
     assert call["model"] == "claude-opus-5-5" and call["output_config"]["effort"] == "medium"
     assert call["output_config"]["format"]["type"] == "json_schema" and call["fallbacks"] == "default"
     assert "instructions" not in json.loads(call["messages"][0]["content"])
     record = json.loads(log.read_text())
     assert record["requested_model"] == "claude-opus-5-5" and record["check_failures"] == []
+    assert record["checks"]["claim_finding"] == "established"
     assert "exact string match" in record["system"] and record["messages"][0]["role"] == "user"
 
 
@@ -81,7 +90,7 @@ def test_shared_instructions_allow_not_found_after_a_search():
 
 def test_failed_quote_gets_one_retry_naming_the_failure():
     client = FakeClient(WRONG_VISIT_QUOTE, GOOD)
-    assert assess(request(), client, "claude-opus-5-5", "medium", 2) == GOOD
+    assert assess(request(), client, "claude-opus-5-5", "medium", 2) == decided(GOOD)
     retry = client.calls[1]["messages"]
     assert [message["role"] for message in retry] == ["user", "assistant", "user"]
     assert "not an exact continuous substring" in retry[2]["content"]

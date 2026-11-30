@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 from conftest import METHOD, POPULATION, SAP_ID, SAP_VERSION, cited
 
 spec = importlib.util.spec_from_file_location(
@@ -75,6 +77,34 @@ def test_unverified_links_never_earn_credit(entries):
     assert result["matched_anchors"] == 0
 
 
+def test_a_quotation_cut_from_inside_a_word_or_too_short_is_unverified_everywhere(entries):
+    from traceability.mapping import assessment_for
+
+    inside, short, whole = "eceived at least one dose", "FAS", "received at least one dose"
+    entries[1]["mapping"]["assessment"] = {"status": "supported", "rationale": "x", "convention_ids": [], "open_questions": [],
+                                           "evidence": [cited(POPULATION, inside), cited(POPULATION, short), cited(POPULATION, whole)]}
+    result = scorer.report("all", scorer.score(entries, references(), {})["all"])
+    assert result["unverified_links"] == 2
+    # The evaluation report's citation count uses the same rule as the scorer.
+    spec = importlib.util.spec_from_file_location("evaluate_for_test", Path(__file__).resolve().parents[1] / "benchmark/evaluate.py")
+    evaluate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluate)
+    counts = evaluate.citation_counts([entries[1]], None)
+    assert (counts["citations"], counts["verified_citations"]) == (3, 1)
+    # So does the check a reviewer's correction passes through.
+    answer = lambda quote: {"status": "supported", "rationale": "r", "open_questions": [], "convention_ids": [],
+                            "evidence": [{"passage_id": POPULATION[0], "quote": quote}]}
+    assert assessment_for(entries[1]["retrieval"], answer(whole), set())["evidence"][0]["quote"] == whole
+    for quote, message in ((inside, "whole words"), (short, "too short")):
+        with pytest.raises(ValueError, match=message):
+            assessment_for(entries[1]["retrieval"], answer(quote), set())
+    # A cut-out passage in a run file is trusted only when it is whole words of the page.
+    page_text = {POPULATION[1]: POPULATION[3]}
+    span = lambda text: {"passage_id": "X:p4:span:1", "page": POPULATION[1], "text": text}
+    assert scorer.trusted_sources([span("all randomized participants")], ({}, page_text)) == {"X:p4:span:1": "all randomized participants"}
+    assert scorer.trusted_sources([span("andomized participants")], ({}, page_text)) == {}
+
+
 def test_reviewer_found_passage_counts_only_with_its_saved_text(entries):
     found = {"passage_id": "TEST-SAP-v1:p4:found", "page": 4, "pdf_page": 5, "section": "4.1", "extraction": "pdf_text",
              "text": "Participants in the FAS received at least one dose of study treatment.", "score": 1.0}
@@ -98,3 +128,21 @@ def test_review_decisions_change_what_is_scored(entries):
                entries[0]["mapping"]["mapping_id"]: {"action": "reject"}}
     result = scorer.report("all", scorer.score(entries, references(), {}, reviews)["all"])
     assert (result["status_correct"], result["proposed_links"], result["complete_components"]) == (1, 1, 1)
+
+
+def test_a_quotation_beside_the_anchor_is_credited_at_the_passage_level_only():
+    """The passage holds the reference anchor. A quotation elsewhere in it has found the passage and not the evidence."""
+    reference = references()["TEST-TABLE-1:ls-mean"]
+    sources = {METHOD[0]: METHOD[3]}
+    link = lambda quote: {"evidence": [cited(METHOD, quote)]}
+    beside = scorer.evidence_facts(link("will be analyzed with an ANCOVA model"), reference, sources)
+    assert beside["matched"] == {"ls-means"} and beside["quoted"] == set()
+    assert (beside["links_matched"], beside["links_quoting"], beside["unverified"]) == (1, 0, 0)
+    # A quotation that contains the anchor, or shares words with it, counts at both levels.
+    for quote in ("Least squares means and standard errors will be presented", "squares means and standard errors"):
+        on_it = scorer.evidence_facts(link(quote), reference, sources)
+        assert on_it["matched"] == on_it["quoted"] == {"ls-means"} and on_it["links_quoting"] == 1
+    # A quotation that is not in the passage earns nothing at either level.
+    invented = scorer.evidence_facts(link("Least squares means and medians"), reference, sources)
+    assert invented == {"matched": set(), "quoted": set(), "links_matched": 0, "links_quoting": 0, "unverified": 1}
+    assert scorer.matched_reference_ids(link("will be analyzed with an ANCOVA model"), reference, sources) == ({"ls-means"}, 1, 0)

@@ -24,3 +24,28 @@ python3 benchmark/score_development_mappings.py --family NCT03469934 \
 Phase 1 corrects the table's population label with two candidate passages and the listing's population label with a passage found by search. Phase 2 checks, after a restart, that the decisions, the correction, and the searched passage are all shown again, and downloads the matrix.
 
 Result on November 15, 2026: both phases passed with no page errors. The exported matrix had 65 rows. Scoring the reviewed assessments gave 3 links, 2 matched to reference anchors, 0 unverified, and 1 component with complete evidence, against 0 links before review.
+
+## Demo page
+
+`demo_workflow.js` drives the demo page: browse, replay a saved run, run the agent live when the server has an API key, accept one proposal, correct another with a passage found by search, export, and open the Results and How it works views. It saves a screenshot at each step. It needs Node, Playwright, the three development SAP PDFs, and saved run files as described in the [demo walkthrough](../../docs/demo.md).
+
+```sh
+python3 -m traceability.demo_app --sources sources --runs runs/demo-runs --state runs/demo-check --port 8771 &
+node tests/browser/demo_workflow.js http://127.0.0.1:8771 runs/screenshots
+```
+
+Result on November 29, 2026: every check passed with no page errors, in replay mode and with one live run on the ANB020-004 population label (2 model calls, 11.8 seconds, $0.89 with a cold cache). After the changes that followed the review of the pull request, the check passed again in replay mode on new saved runs.
+
+## Static export
+
+`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, and the Results view when the export has one. It fails if the page asks for anything other than files.
+
+```sh
+python3 -m traceability.demo_export --out site
+python3 -m http.server 8773 --bind 127.0.0.1 --directory site &
+node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
+```
+
+That exports the public copy, which holds only the fictional trial DEMO-001 and needs nothing outside the repository. For the team's restricted copy of the development trials, add `--sources sources --runs runs/demo-runs --access restricted`. The local file server does not run the password middleware, so the check works on a restricted copy as well.
+
+Result on November 29, 2026, on the public copy (19 components, 7 page images, 0.6 MB): every check passed with no failed request and no page error. The same check passed earlier that day on an export of all three development trials (82 components, 70 page images, 6.0 MB).

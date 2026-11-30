@@ -24,6 +24,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -32,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from traceability.quotes import find_whole, too_short  # noqa: E402
 from traceability.review import load_run, read_jsonl  # noqa: E402
 
 
@@ -51,7 +53,7 @@ RECORD = "benchmark/final-evaluation-record.json"
 def citation_counts(entries, sap=None):
     """Quotations found where they are cited.
 
-    With the SAP at hand, a quotation counts when it occurs in the SAP text of the cited page. Without
+    With the SAP at hand, a quotation counts when it occurs as whole words in the SAP text of the cited page. Without
     it, the check is against the passage text in the run file. A run file's own claims are never used.
     """
     counts = Counter()
@@ -61,7 +63,7 @@ def citation_counts(entries, sap=None):
             quote = " ".join(link["quote"].split())
             where = sap[1].get(link["page"], "") if sap else texts.get(link["passage_id"], "")
             counts["citations"] += 1
-            counts["verified_citations"] += quote in where
+            counts["verified_citations"] += not too_short(quote) and find_whole(quote, where) >= 0
     return counts
 
 
@@ -104,12 +106,16 @@ def setting_mismatches(system, settings, frozen):
         found.append("the run was produced with uncommitted code changes")
     if settings.get("limit") is not None:
         found.append(f"the run was limited to its first {settings['limit']} components")
+    if settings.get("sap_text_cache"):
+        found.append("the run could read SAP page text from TRACEABILITY_SAP_CACHE instead of the PDF")
     return found
 
 
 def held_out_problems(frozen, runs, retrievals, held, inventory=None):
     """Everything wrong with a held-out submission, found without opening any reference file."""
     problems = []
+    if os.environ.get("TRACEABILITY_SAP_CACHE"):
+        problems.append("TRACEABILITY_SAP_CACHE is set. Unset it so quotations are checked against text extracted from the PDF")
     given = {}
     for system, family_id, path in runs:
         entries = load_run(path)
@@ -243,11 +249,15 @@ def markdown(results, frozen=None):
         lines.append("")
     if results["systems"]:
         lines += ["## Mappings", "",
-                  "Link precision is a passage-level proxy. Unmatched links need a human equivalent-span check before "
-                  "they are called unsupported.", "",
-                  "| System | Group | Components | Status correct | Links matched | Anchors found | Complete evidence | "
+                  "Evidence is measured at three levels that are kept apart. Anchors found is the passage level: the cited "
+                  "passage, on the reference page, contains the reference anchor. Anchors quoted is the quotation level: the "
+                  "quotation itself overlaps the anchor. Quotations verified says the quotation is whole words of the page it "
+                  "cites. None of them says whether the quoted words carry the claim. The verified links that overlap no "
+                  "anchor need a human equivalent-span check before they are called unsupported.", "",
+                  "| System | Group | Components | Status correct | Links matched | Anchors found | Anchors quoted | Complete evidence | "
+                  "Complete evidence, quotation level | Verified links overlapping no anchor | "
                   "Links where the reference has none | Correct abstentions | Quotations verified |",
-                  "| --- | --- | ---: | --- | --- | --- | --- | ---: | --- | --- |"]
+                  "| --- | --- | ---: | --- | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |"]
         for system, record in results["systems"].items():
             cited = record["citation_accuracy"]
             for name, row in record["pooled"].items():
@@ -255,7 +265,10 @@ def markdown(results, frozen=None):
                     f"| {system} | {name} | {row['components']} | {fraction(row['status_correct'], row['components'])} | "
                     f"{fraction(row['matched_links'], row['proposed_links'])} | "
                     f"{fraction(row['matched_anchors'], row['reference_anchors'])} | "
+                    f"{fraction(row['quoted_anchors'], row['reference_anchors'])} | "
                     f"{fraction(row['complete_components'], row['components_with_citations'])} | "
+                    f"{fraction(row['complete_components_quotation_level'], row['components_with_citations'])} | "
+                    f"{row['verified_links_overlapping_no_anchor']} | "
                     f"{row['links_where_reference_has_none']} | "
                     f"{fraction(row['correct_abstentions'], row['reference_not_found'])} | "
                     f"{fraction(cited['verified'], cited['citations']) if name == 'all' else ''} |")

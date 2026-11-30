@@ -158,6 +158,7 @@ def test_held_out_gates_run_before_any_reference_is_read(workspace, monkeypatch,
     ({"code_fingerprint": None}, "differs from the frozen code"),
     ({"uncommitted_changes": True}, "uncommitted code changes"),
     ({"limit": 3}, "limited to its first 3 components"),
+    ({"sap_text_cache": True}, "could read SAP page text from TRACEABILITY_SAP_CACHE"),
     ({"system": "llm_baseline"}, "the file was produced as 'llm_baseline'"),
     (None, "records no settings"),
 ])
@@ -170,6 +171,16 @@ def test_run_settings_must_equal_the_frozen_configuration(workspace, monkeypatch
     code, error = run_main(evaluate, monkeypatch, capsys, *held_arguments(folder, run, saved))
     assert code == 1 and message in error and not (folder / "benchmark/final-evaluation-record.json").exists()
     assert opened == []
+
+
+def test_the_held_out_evaluation_will_not_start_with_the_page_text_cache_on(workspace, monkeypatch, capsys, entries, tmp_path):
+    evaluate, _, run, saved, folder = workspace
+    open_freeze_gates(evaluate, monkeypatch)
+    opened = reference_reads(evaluate, monkeypatch)
+    run.write_text("".join(json.dumps({**item, "run_settings": AGENT_SETTINGS}) + "\n" for item in entries))
+    monkeypatch.setenv("TRACEABILITY_SAP_CACHE", str(tmp_path / "cache"))
+    code, error = run_main(evaluate, monkeypatch, capsys, *held_arguments(folder, run, saved))
+    assert code == 1 and "TRACEABILITY_SAP_CACHE is set" in error and opened == []
 
 
 def test_fallback_model_partial_run_and_mixed_settings_are_refused(workspace, monkeypatch, capsys, entries):
@@ -297,7 +308,8 @@ def test_freeze_requires_a_clean_tree_then_detects_later_changes(tmp_path):
     git("add", "-A"); git("commit", "-q", "-m", "code")
     target = freezing.freeze(tmp_path, "2026-12-01")
     frozen = json.loads(target.read_text())
-    assert frozen["status"] == "frozen" and frozen["model_identifiers"] == {"llm_baseline": "claude-opus-5-5", "agent": "claude-opus-5-5"}
+    assert frozen["status"] == "frozen" and frozen["model_identifiers"] == {
+        "llm_baseline": "claude-opus-5-5", "llm_two_pass": "claude-opus-5-5", "agent": "claude-opus-5-5"}
     assert freezing.frozen_file_problems(tmp_path, target) == ["The frozen configuration has uncommitted changes or is not committed"]
     git("add", "-A"); git("commit", "-q", "-m", "freeze")
     assert freezing.git(tmp_path, "rev-parse", "HEAD") != frozen["code_commit"]
@@ -331,11 +343,11 @@ def test_freeze_requires_a_clean_tree_then_detects_later_changes(tmp_path):
 
 
 def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
-    """The documented workflow with the real scripts and all three frozen systems. No gate is replaced.
+    """The documented workflow with the real scripts and all four frozen systems. No gate is replaced.
 
     The only stand-ins are the model client and the SAP text, because the data is fictional.
     """
-    from test_agent import FAMILY, PAGES, RULES, SCHEMA, METHOD, METHOD_QUOTE, FakeClient, submit, use
+    from test_agent import FAMILY, PAGES, RULES, SCHEMA, METHOD, METHOD_QUOTE, FakeClient, cite, slots, use
     from test_llm_baseline import FakeClient as BaselineClient, answer
     from traceability.agent import run_agent
     from traceability.llm_baseline import run_baseline
@@ -352,7 +364,7 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     target = freezing.freeze(tmp_path, "2026-12-01")
     git("add", "-A"); git("commit", "-q", "-m", "Freeze evaluation configuration"); git("tag", "evaluation-freeze-2026-12-01")
     frozen = json.loads(target.read_text())
-    assert sorted(frozen["systems"]) == ["agent", "keyword_search", "llm_baseline"]
+    assert sorted(frozen["systems"]) == ["agent", "keyword_search", "llm_baseline", "llm_two_pass"]
     evaluate = load_from(tmp_path, "evaluate")
     assert evaluate.ROOT == tmp_path
     passages = {passage.passage_id: passage.text for passage in segment_pages("TEST-SAP-v1", PAGES)}
@@ -364,21 +376,34 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     def produce(served="claude-opus-5-5", count=3):
         """Runs made by the real agent and baseline code from the tagged commit, with a stand-in model client."""
         agent_settings = run_settings("agent", root=tmp_path, model="claude-opus-5-5", effort="medium", first_candidates=8,
-                                      max_lookups=6, max_submissions=2, retrieval="BM25", ocr=True, limit=None)
-        turns = [[submit("supported", [(METHOD[0], METHOD_QUOTE)])], [use("read_page", page=4)],
-                 [submit("needs_review", questions=["Which section applies the population?"])],
-                 [use("search_sap", query="em dash")], [submit("not_found_in_supplied_sap")]]
+                                      max_lookups=6, max_submissions=2, retrieval="BM25", context="full",
+                                      conflict_check=True, scanned_page_images=False, ocr=True, limit=None)
+        # The agent as frozen: whole-SAP context, then the conflict check after the answer that found support.
+        turns = [[cite("supported", [(METHOD[1], METHOD_QUOTE)])], slots(),
+                 [use("search_sap", query="population applies")],
+                 [cite("needs_review", questions=["Which section applies the population?"])],
+                 [use("search_sap", query="em dash")], [cite("not_found_in_supplied_sap")]]
         client = FakeClient(*turns)
-        agent = list(run_agent(family, components[:count], PAGES, RULES, client, served, "medium", SCHEMA))
+        agent = list(run_agent(family, components[:count], PAGES, RULES, client, served, "medium", SCHEMA,
+                               context="full", conflict_check=True))
         baseline_client = BaselineClient(answer("supported", [(9, METHOD_QUOTE)]), answer("supported", [(4, "received at least one dose")]),
                                          answer("not_found_in_supplied_sap"))
         baseline = list(run_baseline(family, components, PAGES, RULES, baseline_client, "claude-opus-5-5", "medium"))
         baseline_settings = run_settings("llm_baseline", root=tmp_path, model="claude-opus-5-5", effort="medium", tools="none",
-                                         retries=0, ocr=True, limit=None)
+                                         retries=0, ocr=True, limit=None, conflict_check=False)
+        # The two-pass baseline: the same first call, then the conflict check on the answers that found support.
+        two_pass_client = BaselineClient(answer("supported", [(9, METHOD_QUOTE)]), {"slots": [], "question": ""},
+                                         answer("supported", [(4, "received at least one dose")]), {"slots": [], "question": ""},
+                                         answer("not_found_in_supplied_sap"))
+        two_pass = list(run_baseline(family, components, PAGES, RULES, two_pass_client, "claude-opus-5-5", "medium",
+                                     conflict_check=True))
+        two_pass_settings = run_settings("llm_two_pass", root=tmp_path, model="claude-opus-5-5", effort="medium", tools="none",
+                                         retries=0, ocr=True, limit=None, conflict_check=True)
         keyword_settings = run_settings("keyword_search", root=tmp_path, method="BM25", top_k=10, ocr=True)
         files = {}
         for name, records in (("agent", [{**item, "run_settings": agent_settings} for item in agent]),
                               ("llm_baseline", [{**item, "run_settings": baseline_settings} for item in baseline]),
+                              ("llm_two_pass", [{**item, "run_settings": two_pass_settings} for item in two_pass]),
                               ("keyword_search", [{**item["retrieval"], "run_settings": keyword_settings} for item in baseline])):
             files[name] = out / f"{name}-{served}-{count}.jsonl"
             files[name].write_text("".join(json.dumps(record, default=str) + "\n" for record in records))
@@ -387,6 +412,7 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     def arguments(files):
         return ["--partition", "held_out", "--frozen-config", str(target), "--pdf", "TEST-HELD:sap.pdf",
                 "--run", f"agent:TEST-HELD:{files['agent']}", "--run", f"llm_baseline:TEST-HELD:{files['llm_baseline']}",
+                "--run", f"llm_two_pass:TEST-HELD:{files['llm_two_pass']}",
                 "--retrieval", f"keyword_search:TEST-HELD:{files['keyword_search']}"]
 
     record = tmp_path / "benchmark/final-evaluation-record.json"
@@ -403,7 +429,7 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(partial))
     assert code == 1 and "does not cover exactly the 3 in the inventory" in error
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(files)[:8])
-    assert code == 1 and "names systems ['agent', 'keyword_search', 'llm_baseline'], and runs were given for ['agent']" in error
+    assert code == 1 and "names systems ['agent', 'keyword_search', 'llm_baseline', 'llm_two_pass'], and runs were given for ['agent']" in error
     assert not record.exists()
 
     # The complete, matching submission passes every real gate.
@@ -413,7 +439,12 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     assert "held_out partition" in report and "| agent | all | 3 |" in report and "| llm_baseline | all | 3 |" in report
     saved = json.loads(record.read_text())
     assert saved["status"] == "completed" and saved["code_commit"] == settings["code_commit"]
-    assert saved["systems"] == {"agent": ["TEST-HELD"], "keyword_search": ["TEST-HELD"], "llm_baseline": ["TEST-HELD"]}
+    assert saved["systems"] == {"agent": ["TEST-HELD"], "keyword_search": ["TEST-HELD"], "llm_baseline": ["TEST-HELD"],
+                                "llm_two_pass": ["TEST-HELD"]}
+    # The report keeps the passage level and the quotation level apart.
+    assert "| llm_two_pass | all | 3 |" in report and "Anchors quoted" in report and "Verified links overlapping no anchor" in report
+    pooled = saved["results"]["systems"]["agent"]["pooled"]["all"]
+    assert pooled["quoted_anchors"] <= pooled["matched_anchors"] and "complete_components_quotation_level" in pooled
     assert saved["results"]["systems"]["agent"]["citation_accuracy"]["checked_against"] == ["the SAP PDF"]
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(files))
     assert code == 1 and "already been run (status: completed)" in error

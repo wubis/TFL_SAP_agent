@@ -1,0 +1,976 @@
+"use strict";
+// Demo workbench. No framework and no build step: one file of plain DOM code.
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+function h(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "html") node.innerHTML = value;
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+const STATUS = {
+  supported: "Supported",
+  partially_supported: "Partially supported",
+  not_found_in_supplied_sap: "Not found in the SAP",
+  needs_review: "Needs review",
+};
+const FINDING = {
+  established: ["yes", "Established"],
+  partly_established: ["part", "Partly established"],
+  not_established: ["no", "Not established"],
+  conflicting: ["clash", "Conflicting"],
+  undetermined: ["clash", "Undetermined"],
+  not_applicable: ["", "Not applicable"],
+};
+const DECISION = { accept: "Accepted", correct: "Corrected", reject: "Rejected", pending: "Pending" };
+const SYSTEM = { agent: "Traceability agent", llm_baseline: "General-purpose LLM", llm_two_pass: "Two-pass LLM", keyword_search: "Keyword search" };
+// Why a difference the conflict check reported did not count, in the order code tests them.
+const SET_ASIDE = {
+  label_value_in_label: "the value is not in the component's own label",
+  quote_verified: "the quotation of the rule is not on the page it cites",
+  sap_value_in_quote: "the quotation does not carry the value said to be prescribed",
+  governs_this_component: "the rule is stated for another population, endpoint, visit, or analysis, or its scope could not be told",
+  scope_quote_verified: "the words that say what the rule applies to could not be located",
+};
+// A reported difference counts when every check passed. Runs saved before the checks were recorded carry two of them.
+const counts = slot => slot.relation === "different" && (Array.isArray(slot.set_aside_because)
+  ? slot.set_aside_because.length === 0 : slot.quote_verified !== false && slot.label_value_in_label !== false);
+const reasons = slot => (slot.set_aside_because || []).map(name => SET_ASIDE[name] || name).join("; ") || "code could not verify it";
+
+const state = {
+  overview: null, trial: null, family: null, shell: null, selected: null,
+  tab: "finding", source: "page", page: 1, quote: null, correcting: null,
+  run: null, keyword: {}, found: [],
+};
+
+const squash = text => String(text || "").split(/\s+/).filter(Boolean).join(" ");
+const words = text => String(text || "").replace(/_/g, " ");
+const badge = status => h("span", { class: "badge " + (status || "none") }, status ? STATUS[status] : "Not run");
+
+let toastTimer;
+// The same rule as traceability/quotes.py: a quotation is whole words and whole numbers of the text, and not one tiny word.
+const JOINERS = ".,-'\u2019_/";
+const alnum = char => /[\p{L}\p{N}]/u.test(char || " ");
+function insideWord(text, at, edge, step) {
+  const near = text[at + step] || " ", far = text[at + 2 * step] || " ";
+  if (alnum(near)) return alnum(edge) || JOINERS.includes(edge);
+  return alnum(edge) && JOINERS.includes(near) && alnum(far);
+}
+function wholeWords(quote, text) {
+  if (!quote || (quote.split(" ").length < 2 && quote.length < 5)) return false;
+  for (let start = text.indexOf(quote); start >= 0; start = text.indexOf(quote, start + 1)) {
+    if (!insideWord(text, start, quote[0], -1) && !insideWord(text, start + quote.length - 1, quote[quote.length - 1], 1)) return true;
+  }
+  return false;
+}
+
+function toast(message) {
+  const node = $("#toast");
+  node.textContent = message;
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
+}
+
+// A hosted copy is a folder of files written by traceability/demo_export.py. It has no server behind it,
+// so every request below is answered from those files, and nothing can be run or saved.
+const STATIC = window.TRACEABILITY_STATIC === true;
+const safe = name => name.replace(/[^A-Za-z0-9._-]/g, "_");
+const files = {};
+function file(path) {
+  if (!files[path]) {
+    files[path] = fetch(path).then(response => {
+      if (!response.ok) throw new Error("This part of the hosted copy is missing.");
+      return response.json();
+    });
+    files[path].catch(() => { delete files[path]; });  // a failed load is tried again next time
+  }
+  return files[path];
+}
+const SEARCH_STOP = new Set("a an and as at be by for from in is of on or that the to using was will with".split(" "));
+const terms = text => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(term => !SEARCH_STOP.has(term));
+function searchPassages(passages, query, limit = 8) {
+  // Keyword ranking in the browser: rarer words count more, repeats count less.
+  const wanted = [...new Set(terms(query))];
+  if (!wanted.length) return [];
+  const counted = passages.map(passage => {
+    const counts = new Map();
+    for (const term of terms(`${passage.section || ""} ${passage.text}`)) counts.set(term, (counts.get(term) || 0) + 1);
+    return counts;
+  });
+  const weight = new Map(wanted.map(term => {
+    const containing = counted.filter(counts => counts.has(term)).length;
+    return [term, Math.log(1 + (passages.length - containing + 0.5) / (containing + 0.5))];
+  }));
+  return passages.map((passage, index) => {
+    let score = 0;
+    for (const term of wanted) { const count = counted[index].get(term) || 0; score += weight.get(term) * count / (count + 1.2); }
+    return { ...passage, score };
+  }).filter(passage => passage.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+}
+async function staticApi(url) {
+  const parsed = new URL(url, "http://hosted.invalid"), query = parsed.searchParams;
+  const folder = "data/" + safe(query.get("family") || "");
+  switch (parsed.pathname) {
+    case "/api/overview": return file("data/overview.json");
+    case "/api/trial": return file(folder + "/trial.json");
+    case "/api/keyword": return { passages: (await file(folder + "/keyword.json"))[query.get("component")] || [] };
+    case "/api/locate": return { boxes: (await file(folder + "/locate.json"))[query.get("page") + "|" + query.get("quote")] || [] };
+    case "/api/search": return { passages: searchPassages(await file(folder + "/passages.json"), query.get("q") || "") };
+    default: throw new Error("This hosted copy is read-only. Review and live runs work in the local demo.");
+  }
+}
+const sapImage = (family, page) => STATIC ? "pages/" + safe(family) + "/sap-" + page + ".png"
+  : "/sap-page.png?family=" + encodeURIComponent(family) + "&page=" + page;
+const shellImage = (family, shell) => STATIC ? "pages/" + safe(family) + "/shell-" + safe(shell) + ".png"
+  : "/shell-page.png?family=" + encodeURIComponent(family) + "&shell=" + encodeURIComponent(shell);
+const exportLink = (family, kind) => STATIC ? "data/" + safe(family) + "/matrix." + kind
+  : "/export." + kind + "?family=" + encodeURIComponent(family);
+
+async function api(url, body) {
+  if (STATIC) return staticApi(url);
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+// ---- data helpers ---------------------------------------------------------------------------------
+
+const rows = () => state.trial ? state.trial.rows : [];
+const rowOf = id => rows().find(row => row.component.component_id === id);
+const current = () => rowOf(state.selected);
+const decisionOf = row => row.review ? row.review.action : "pending";
+
+// The assessment that stands for a row: the reviewer's correction when there is one, else the agent's proposal.
+function standing(row) {
+  const agent = row.systems.agent;
+  if (!agent) return null;
+  if (row.review && row.review.action === "correct") return row.review.corrected_assessment;
+  return agent.assessment;
+}
+
+function visibleRows() {
+  const status = $("#filter-status").value, decision = $("#filter-decision").value;
+  return rows().filter(row => row.component.shell_id === state.shell
+    && (!status || (standing(row) || {}).status === status)
+    && (!decision || decisionOf(row) === decision));
+}
+
+function passagesFor(row) {
+  const agent = row.systems.agent;
+  const seen = new Map();
+  for (const passage of [...(agent ? agent.candidates : []), ...(row.reviewer_passages || []), ...state.found]) {
+    if (!seen.has(passage.passage_id)) seen.set(passage.passage_id, passage);
+  }
+  return [...seen.values()];
+}
+
+// ---- start ----------------------------------------------------------------------------------------
+
+async function start() {
+  state.overview = await api("/api/overview");
+  const pick = $("#trial");
+  for (const trial of state.overview.trials) {
+    pick.append(h("option", { value: trial.family_id }, `${trial.name} · ${trial.components} components`));
+  }
+  pick.addEventListener("change", () => loadTrial(pick.value).catch(error => { pick.value = state.family; toast(error.message); }));
+  if (STATIC) {  // a hosted copy holds no review decisions
+    $("#filter-decision").hidden = true;
+    const keys = $(".keys");
+    keys.textContent = "Keys: j k";
+    keys.title = "Keyboard: j and k move through the list";
+  }
+  renderMode();
+  renderResults();
+  renderMethod();
+  if (state.overview.trials.length) await loadTrial(state.overview.trials[0].family_id);
+}
+
+function renderMode() {
+  const live = state.overview.live, node = $("#mode");
+  node.className = "mode" + (live.enabled ? " live" : "");
+  node.textContent = live.enabled
+    ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
+    : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
+  node.title = live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
+    : STATIC ? (state.overview.access === "restricted" ? "This copy holds documents whose redistribution has not been approved. It is for the team only. " : "")
+      + "Saved runs are shown. Review and live runs work in the local demo." : "No API key was set, so saved runs are replayed.";
+  if (state.overview.reviewer) {
+    node.textContent += ` · reviewer ${state.overview.reviewer}`;
+    node.title += " Decisions are saved in this reviewer's own folder, and the Results view is off.";
+  }
+}
+
+async function loadTrial(family, keep) {
+  state.trial = await api(`/api/trial?family=${encodeURIComponent(family)}`);
+  state.family = family;
+  state.found = [];
+  $("#trial").value = family;
+  const shells = Object.keys(state.trial.shells).filter(id => rows().some(row => row.component.shell_id === id));
+  if (!keep || !shells.includes(state.shell)) state.shell = shells[0];
+  $("#page-count").textContent = state.trial.sap_pages.length;
+  $("#page-number").max = state.trial.sap_pages.length;
+  for (const kind of ["csv", "json"]) {
+    const link = $("#export-" + kind);
+    link.href = exportLink(family, kind);
+    if (STATIC) link.download = `traceability-matrix-${safe(family)}.${kind}`;  // a static host sends no file name
+  }
+  const images = state.trial.page_images !== false;
+  $("#page-image").hidden = !images;
+  $("#page-note").dataset.none = images ? "" : "Page images are not part of this hosted copy. Open the Passages tab for the SAP text.";
+  $("#shell-note").textContent = images ? "This shell is not a page of the SAP file, so no image is available."
+    : "Page images are not part of this hosted copy.";
+  if (!images && state.source !== "shell") { state.source = "passages"; renderSourceTabs(); }
+  renderShells();
+  renderList();
+  if (!keep || !current()) {
+    const first = visibleRows()[0];
+    select(first ? first.component.component_id : null);
+  } else {
+    renderDetail();
+  }
+  if (!keep) showPage(1, null);
+}
+
+// ---- left pane ------------------------------------------------------------------------------------
+
+function renderShells() {
+  const pick = $("#shell");
+  pick.replaceChildren();
+  for (const [id, shell] of Object.entries(state.trial.shells)) {
+    const count = rows().filter(row => row.component.shell_id === id).length;
+    if (!count) continue;
+    const kind = shell.type.charAt(0).toUpperCase() + shell.type.slice(1);
+    pick.append(h("option", { value: id, selected: id === state.shell },
+      `${kind}: ${shell.label}${shell.authenticity === "constructed" ? " (constructed)" : ""} · ${count}`));
+  }
+}
+
+function renderList() {
+  const list = $("#components");
+  list.replaceChildren();
+  for (const row of visibleRows()) {
+    const component = row.component, assessment = standing(row), decision = decisionOf(row);
+    list.append(h("li", {
+      class: component.component_id === state.selected ? "on" : "", "data-id": component.component_id,
+      onclick: () => select(component.component_id),
+    },
+      h("div", { class: "where" }, words(component.kind)),
+      h("div", { class: "text" }, component.label),
+      h("div", { class: "tags" }, badge(assessment && assessment.status),
+        decision !== "pending" ? h("span", { class: "decision " + decision }, DECISION[decision]) : null)));
+  }
+  if (!list.children.length) list.append(h("li", { class: "empty" }, "No component matches the filters."));
+  const summary = state.trial.summary;
+  $("#progress").textContent = summary
+    ? `${summary.accept} accepted · ${summary.correct} corrected · ${summary.reject} rejected · ${summary.pending} pending`
+    : STATIC ? (rows().some(row => row.systems.agent) ? `${rows().length} components · proposals shown as the agent made them`
+        : "No saved agent run is part of this hosted copy for this trial.")
+      : "No agent run is loaded for this trial.";
+}
+
+function select(id) {
+  state.selected = id;
+  state.correcting = null;
+  state.run = null;
+  $$("#components li").forEach(node => node.classList.toggle("on", node.dataset.id === id));
+  const active = $("#components li.on");
+  if (active) active.scrollIntoView({ block: "nearest" });
+  renderDetail();
+  const row = current();
+  const assessment = row && standing(row);
+  if (assessment && assessment.evidence.length) showEvidence(assessment.evidence[0]);
+  else { state.quote = null; drawMarks([]); }
+  renderShellImage();
+  renderPassages();
+}
+
+// ---- centre pane ----------------------------------------------------------------------------------
+
+function renderDetail() {
+  const row = current();
+  $("#detail").hidden = !row;
+  $("#detail-empty").hidden = !!row;
+  if (!row) return;
+  const component = row.component, context = component.context, shell = state.trial.shells[component.shell_id] || {};
+  $("#kind").textContent = `${words(component.kind)} · ${shell.type || "shell"}${shell.authenticity === "constructed" ? " (constructed)" : ""}`;
+  $("#label").textContent = component.label;
+  const facts = [
+    ["Population", context.population], ["Endpoint", context.endpoint], ["Visit", context.visit],
+    ["Treatment groups", (context.treatment_groups || []).join("; ")],
+    ["Nearby labels", (context.surrounding_labels || []).join("; ")], ["Location", component.locator],
+  ];
+  $("#context").replaceChildren(...facts.filter(([, value]) => value).flatMap(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]));
+  renderFinding();
+  renderTrace();
+  renderCompare();
+}
+
+function findingRow(name, text, value) {
+  const [dot, labelText] = FINDING[value] || ["", value || ""];
+  return h("tr", {}, h("th", {}, name), h("td", {}, text || ""),
+    h("td", { class: "state" }, h("span", { class: "dot " + dot }), labelText));
+}
+
+function conflictRow(check) {
+  if (!check) return null;
+  if (check.usable_answer === false) {
+    return h("tr", {}, h("th", {}, "Conflict check"), h("td", {}, "The check returned no usable answer, so this status was not checked for a conflict."),
+      h("td", { class: "state" }, h("span", { class: "dot part" }), "Not checked"));
+  }
+  const clashes = (check.slots || []).filter(counts);
+  const unproven = (check.slots || []).filter(slot => slot.relation === "different" && !clashes.includes(slot));
+  if (!clashes.length && unproven.length) {
+    return h("tr", {}, h("th", {}, "Conflict check"),
+      h("td", {}, "The check reported a difference that did not pass every test, so the status stands. ",
+        unproven.map(slot => h("div", { class: "scope" }, `${slot.slot}: '${slot.label_value}' against '${slot.sap_value}'. Set aside because ${reasons(slot)}.`))),
+      h("td", { class: "state" }, h("span", { class: "dot part" }), "Difference set aside"));
+  }
+  const before = check.checks_before;
+  const text = clashes.length
+    ? clashes.map(slot => h("div", {}, `${slot.slot}: the label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'.`,
+        slot.scope_quote ? h("div", { class: "scope" }, `What the rule applies to, SAP page ${slot.scope_page}: "${slot.scope_quote}"`) : null))
+    : `Checked ${(check.slots || []).length} value${(check.slots || []).length === 1 ? "" : "s"} the label states against the SAP's rules.`;
+  return h("tr", {}, h("th", {}, "Conflict check"),
+    h("td", {}, text, clashes.length && before ? h("div", { class: "scope" },
+      `Before this check the claim was recorded as ${words(before.claim_finding)} and the status was ${STATUS[check.status_before] || check.status_before}. `
+      + "The check changed the claim finding, and the status follows from the findings.") : null),
+    h("td", { class: "state" }, h("span", { class: "dot " + (clashes.length ? "clash" : "yes") }), clashes.length ? "Conflict found" : "No conflict"));
+}
+
+// The findings that give the status on record. A run saved before a conflict was written into the findings
+// still carries the assessor's own claim finding, so the conflict is applied here for display.
+function standingChecks(agent) {
+  const checks = agent.checks, check = agent.conflict_check;
+  if (checks && check && check.conflicts > 0 && checks.claim_finding !== "conflicting") return { ...checks, claim_finding: "conflicting" };
+  return checks;
+}
+
+function evidenceList(assessment, row, editable) {
+  if (!assessment.evidence.length) {
+    return h("p", { class: "none-note" }, assessment.status === "not_found_in_supplied_sap"
+      ? "No SAP passage is cited. The status records an absence." : "No SAP passage is cited.");
+  }
+  const texts = new Map(passagesFor(row).map(passage => [passage.passage_id, passage.text]));
+  return h("ol", { class: "evidence" }, assessment.evidence.map((item, index) => {
+    const unverified = texts.has(item.passage_id) && !wholeWords(squash(item.quote), texts.get(item.passage_id));
+    return h("li", { class: state.quote === item.quote ? "on" : "" },
+      h("button", { class: "quote", onclick: () => showEvidence(item), title: "Show on the SAP page" },
+        h("div", { class: "ref" }, h("b", {}, `SAP p. ${item.page}`), ` · ${item.section || "section not identified"}`,
+          item.extraction === "ocr" ? " · scanned page" : "", unverified ? h("span", { class: "flag" }, "quotation not verified") : null),
+        h("q", {}, item.quote)),
+      editable ? h("button", { class: "remove", onclick: () => { state.correcting.evidence.splice(index, 1); renderFinding(); } }, "Remove") : null);
+  }));
+}
+
+function renderFinding() {
+  const row = current(), box = $("#tab-finding");
+  const agent = row.systems.agent;
+  if (!agent) {
+    box.replaceChildren(h("p", { class: "none-note" }, STATIC ? "No saved agent run is part of this hosted copy for this component." : "No agent run is loaded for this component. Open the Trace tab to run it."));
+    return;
+  }
+  if (state.correcting) { renderCorrection(row, box); return; }
+  const assessment = standing(row), corrected = row.review && row.review.action === "correct";
+  const checks = standingChecks(agent), decision = decisionOf(row);
+  const parts = [
+    h("div", { class: "section" },
+      h("div", { class: "verdict" }, badge(assessment.status),
+        h("span", { class: "by" }, corrected ? "Corrected by the reviewer" : agent.handed_off ? "Handed to a reviewer by the agent" : "Proposed by the agent")),
+      h("p", { class: "rationale" }, assessment.rationale)),
+  ];
+  if (checks && !corrected) {
+    parts.push(h("div", { class: "section" }, h("h3", {}, "How the status was reached"),
+      h("table", { class: "findings" },
+        findingRow("Claim", checks.claim, checks.claim_finding),
+        findingRow("Applies to", checks.applies_to, checks.applies_to_finding),
+        conflictRow(agent.conflict_check))));
+  }
+  if (assessment.open_questions.length) {
+    parts.push(h("div", { class: "section" }, h("h3", {}, "Open questions"),
+      h("ul", { class: "questions" }, assessment.open_questions.map(question => h("li", {}, question)))));
+  }
+  if ((assessment.convention_ids || []).length) {
+    const rules = new Map((state.trial.conventions || []).map(rule => [rule.convention_id, rule.rule]));
+    parts.push(h("div", { class: "section" }, h("h3", {}, "Display convention, not SAP evidence"),
+      h("ul", { class: "questions" }, assessment.convention_ids.map(id => h("li", {}, h("code", {}, id), rules.get(id) ? ` ${rules.get(id)}` : "")))));
+  }
+  parts.push(h("div", { class: "section" }, h("h3", {}, "SAP evidence"), evidenceList(assessment, row, false)));
+  if (STATIC) {
+    parts.push(h("div", { class: "review" }, h("h3", { class: "kind" }, "Reviewer decision"),
+      h("p", { class: "none-note" }, "This hosted copy is read-only. Accept, correct, and reject work in the local demo, which saves each decision to a file.")));
+    box.replaceChildren(...parts);
+    return;
+  }
+  const note = h("textarea", { id: "note", placeholder: "Reviewer note (optional)", rows: 1 }, row.review && row.review.note || "");
+  parts.push(h("div", { class: "review" },
+    h("h3", { class: "kind" }, "Reviewer decision"), note,
+    h("div", { class: "actions" },
+      h("button", { class: "btn primary", onclick: () => decide("accept") }, "Accept"),
+      h("button", { class: "btn", onclick: () => beginCorrection(row) }, "Correct"),
+      h("button", { class: "btn danger", onclick: () => decide("reject") }, "Reject"),
+      decision !== "pending" ? h("button", { class: "btn", onclick: () => decide("pending") }, "Back to pending") : null,
+      h("span", { class: "state-line" }, `Decision: ${DECISION[decision].toLowerCase()}`))));
+  box.replaceChildren(...parts);
+}
+
+// The conventions that can apply to this component's shell: one written for constructed shells is not offered elsewhere.
+function conventionsFor(row) {
+  const shell = state.trial.shells[row.component.shell_id] || {};
+  return (state.trial.conventions || []).filter(rule => shell.authenticity === "constructed" || rule.applies_to === "all_shells");
+}
+
+function beginCorrection(row) {
+  const assessment = standing(row);
+  state.correcting = {
+    status: assessment.status, rationale: assessment.rationale, questions: assessment.open_questions.join("\n"),
+    evidence: assessment.evidence.map(item => ({ ...item })), conventions: new Set(assessment.convention_ids || []),
+  };
+  state.source = "passages";
+  renderSourceTabs();
+  renderFinding();
+  renderPassages();
+}
+
+function renderCorrection(row, box) {
+  const draft = state.correcting;
+  const status = h("select", { onchange: event => { draft.status = event.target.value; } },
+    Object.entries(STATUS).map(([value, name]) => h("option", { value, selected: value === draft.status }, name)));
+  const rationale = h("textarea", { rows: 4, oninput: event => { draft.rationale = event.target.value; } }, draft.rationale);
+  const questions = h("textarea", { rows: 2, placeholder: "One question per line. Needed for partially supported and needs review.",
+    oninput: event => { draft.questions = event.target.value; } }, draft.questions);
+  box.replaceChildren(
+    h("div", { class: "section" }, h("h3", {}, "Correction"),
+      h("div", { class: "form-row" }, h("label", {}, "Status"), status),
+      h("div", { class: "form-row" }, h("label", {}, "Rationale"), rationale),
+      h("div", { class: "form-row" }, h("label", {}, "Open questions"), questions),
+      conventionsFor(row).length ? h("div", { class: "form-row" }, h("label", {}, "Display convention that covers this label (kept separate from SAP evidence, and recorded only with the not found status)"),
+        conventionsFor(row).map(rule => h("label", { class: "check", title: rule.scope || "" },
+          h("input", { type: "checkbox", checked: draft.conventions.has(rule.convention_id),
+            onchange: event => { event.target.checked ? draft.conventions.add(rule.convention_id) : draft.conventions.delete(rule.convention_id); } }),
+          h("span", {}, rule.rule)))) : null),
+    h("div", { class: "section" }, h("h3", {}, "SAP evidence in the correction"),
+      evidenceList({ ...draft, evidence: draft.evidence, status: draft.status }, row, true),
+      h("p", { class: "hint" }, "To add evidence, select the exact words in a passage on the right and press Cite selection. Search finds passages anywhere in the SAP.")),
+    h("div", { class: "review" },
+      h("textarea", { id: "note", placeholder: "Reviewer note (optional)", rows: 1 }),
+      h("div", { class: "actions" },
+        h("button", { class: "btn primary", onclick: () => decide("correct") }, "Save correction"),
+        h("button", { class: "btn", onclick: () => { state.correcting = null; renderFinding(); renderPassages(); } }, "Cancel"))));
+}
+
+async function decide(action) {
+  const row = current();
+  if (STATIC || !row || !row.systems.agent) return;
+  const body = { family: state.family, mapping_id: row.systems.agent.mapping_id, action, note: ($("#note") || {}).value || "" };
+  if (action === "correct") {
+    const draft = state.correcting;
+    body.correction = {
+      status: draft.status, rationale: draft.rationale,
+      evidence: draft.evidence.map(item => ({ passage_id: item.passage_id, quote: item.quote })),
+      open_questions: draft.questions.split("\n").map(line => line.trim()).filter(Boolean), convention_ids: [...draft.conventions],
+    };
+  }
+  try {
+    await api("/api/review", body);
+    state.correcting = null;
+    await loadTrial(state.family, true);
+    renderList();
+    renderPassages();
+  } catch (error) { toast(error.message); }
+}
+
+// ---- trace ----------------------------------------------------------------------------------------
+
+function stepNode(step, pending, record) {
+  let cls = "", title, sub = null;
+  switch (step.type) {
+    case "started":
+      title = h("span", {}, "Keyword search ranked ", h("b", {}, `${step.candidates.length} candidate passages`));
+      sub = step.context === "full" ? "The whole SAP is in the model's context. The candidates are pointers." : "The model sees these passages and what its lookups return.";
+      break;
+    case "model_call":
+      title = h("span", {}, h("b", {}, `Model call ${step.number}`), step.tool_calls.length ? " asked for " : " ended without a tool call",
+        step.tool_calls.map((name, index) => [index ? ", " : "", h("code", {}, name)]));
+      sub = `${step.output_tokens || 0} output tokens · served by ${step.served_model}`;
+      break;
+    case "lookup": {
+      cls = "tool";
+      const input = Object.values(step.input)[0];
+      const pages = [...new Set(step.returned.map(item => item.page))].sort((a, b) => a - b);
+      title = h("span", {}, h("b", {}, words(step.tool)), " ", h("code", {}, String(input)));
+      sub = step.returned.length ? `Returned ${step.returned.length} passages on SAP page${pages.length === 1 ? "" : "s"} ${pages.join(", ")}` : "Returned nothing";
+      break;
+    }
+    case "search_requested":
+      cls = "bad";
+      title = h("span", {}, h("b", {}, "Code sent the answer back"), ": not found needs a documented search");
+      break;
+    case "answer_rejected":
+      cls = "bad";
+      title = h("span", {}, h("b", {}, `Code rejected the answer`), ` (attempt ${step.attempt})`);
+      sub = h("span", {}, step.reasons.join(" "));
+      break;
+    case "answer_accepted": {
+      cls = "ok";
+      const checks = step.checks || {};
+      title = h("span", {}, h("b", {}, "Code accepted the answer "), badge(step.status));
+      sub = `Claim ${words(checks.claim_finding)} · applies to ${words(checks.applies_to_finding)} · ${step.citations || 0} quotation${step.citations === 1 ? "" : "s"} located on the cited pages`;
+      break;
+    }
+    case "conflict_check": {
+      // Runs saved before the step carried these fields fall back to the run's own conflict record.
+      const clash = step.conflicts.length > 0;
+      const unusable = step.usable === false || (step.usable === undefined && record && record.usable_answer === false);
+      const unproven = !clash && (step.differences_not_verified > 0 || (step.differences_not_verified === undefined
+        && (step.slots || []).some(slot => slot.relation === "different")));
+      cls = clash ? "bad" : unusable || unproven ? "warn" : "ok";
+      title = h("span", {}, h("b", {}, "Conflict check"), clash ? " found a different rule in the SAP "
+        : unusable ? " returned no usable answer, so the status was not checked "
+        : unproven ? " reported a difference that code could not verify, so the status stands " : " found no conflict ", clash ? badge(step.status) : null);
+      const slots = step.slots || [];
+      const outcome = slot => slot.relation !== "different" ? slot.relation
+        : counts(slot) || (slot.set_aside_because === undefined && clash) ? "different: counts as a conflict" : `different: set aside, ${reasons(slot)}`;
+      sub = slots.length ? h("table", { class: "slots" },
+        h("tr", {}, h("th", {}, "Value the label states"), h("th", {}, "SAP prescribes"), h("th", {}, "Outcome")),
+        slots.map(slot => h("tr", { class: counts(slot) ? "different" : "" }, h("td", {}, `${slot.slot}: ${slot.label_value}`),
+          h("td", {}, slot.sap_value || "", slot.scope_quote ? h("div", { class: "scope" }, `Applies to (p. ${slot.scope_page}): "${slot.scope_quote}"`) : null),
+          h("td", {}, outcome(slot))))) : null;
+      break;
+    }
+    case "handed_off":
+      cls = "bad";
+      title = h("span", {}, h("b", {}, "Handed to a reviewer "), badge("needs_review"));
+      sub = (step.reasons || []).join(" ");
+      break;
+    default:
+      title = h("span", {}, step.type);
+  }
+  return h("li", { class: cls + (pending ? " pending" : "") },
+    h("div", { class: "t" }, step.seconds !== undefined ? `${step.seconds.toFixed(1)}s` : ""),
+    h("div", {}, h("div", { class: "pin" })),
+    h("div", { class: "what" }, title, sub ? h("div", { class: "sub" }, sub) : null));
+}
+
+function costOf(usage) {
+  const prices = state.overview.live.prices;
+  if (!prices || !usage) return null;
+  const [input, output, read] = prices;
+  return ((usage.input_tokens || 0) * input + (usage.cache_creation_input_tokens || 0) * input * 2
+    + (usage.cache_read_input_tokens || 0) * read + (usage.output_tokens || 0) * output) / 1e6;
+}
+
+function renderTrace() {
+  const row = current(), box = $("#tab-trace");
+  const agent = row.systems.agent, live = state.overview.live, run = state.run;
+  const steps = run ? run.steps : (agent && agent.steps) || [];
+  const shown = run && run.mode === "replay" ? run.shown : steps.length;
+  const busy = run && !run.finished;
+  const head = h("div", { class: "trace-head" },
+    live.enabled ? h("button", { class: "btn primary", disabled: busy || live.exhausted, onclick: runLive }, busy && run.mode === "live" ? "Running..." : "Run the agent now") : null,
+    agent && agent.steps ? h("button", { class: "btn", disabled: busy, onclick: replay }, "Replay the saved run") : null,
+    agent ? h("span", { class: "meta" }, [
+      `${agent.model_calls || 0} model call${agent.model_calls === 1 ? "" : "s"}`,
+      `${(agent.lookups || []).length} lookup${(agent.lookups || []).length === 1 ? "" : "s"}`,
+      steps.length ? `${steps[steps.length - 1].seconds.toFixed(1)} s` : null,
+      costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(3)}` : null,
+    ].filter(Boolean).join(" · ")) : null);
+  const body = steps.length
+    ? h("ol", { class: "steps" }, steps.map((step, index) => stepNode(step, index >= shown, !run || run.mode === "replay" ? agent && agent.conflict_check : null)))
+    : h("p", { class: "none-note" }, agent ? "This saved run has no step record. It was made before steps were recorded."
+        : live.enabled ? "No run yet. Press Run the agent now." : "No run is loaded for this component.");
+  box.replaceChildren(head, body);
+}
+
+function replay() {
+  const agent = current().systems.agent;
+  const run = { mode: "replay", steps: agent.steps, shown: 0, finished: false, id: state.selected };
+  state.run = run;
+  const next = () => {
+    if (state.run !== run) return;
+    run.shown += 1;
+    run.finished = run.shown >= run.steps.length;
+    renderTrace();
+    if (run.finished) return;
+    const gap = (run.steps[run.shown].seconds - run.steps[run.shown - 1].seconds) * 1000;
+    setTimeout(next, Math.max(250, Math.min(1400, gap / 4)));
+  };
+  renderTrace();
+  setTimeout(next, 300);
+}
+
+function runLive() {
+  const id = state.selected;
+  const run = { mode: "live", steps: [], finished: false, id };
+  state.run = run;
+  renderTrace();
+  const source = new EventSource(`/api/run?family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}&token=${encodeURIComponent(state.overview.live.token)}`);
+  source.addEventListener("step", event => {
+    run.steps.push(JSON.parse(event.data));
+    if (state.run === run) renderTrace();
+  });
+  source.addEventListener("done", async event => {
+    source.close();
+    run.finished = true;
+    const done = JSON.parse(event.data);
+    state.overview.live = done.live;
+    renderMode();
+    if (done.replaced_decision) toast(`The earlier decision (${done.replaced_decision}) was on the previous proposal. This new proposal is pending.`);
+    const stay = state.selected === id, tab = state.tab;
+    await loadTrial(state.family, true);
+    renderList();
+    if (stay) { state.run = null; state.tab = tab; renderDetail(); const assessment = standing(current()); if (assessment.evidence.length) showEvidence(assessment.evidence[0]); renderPassages(); }
+  });
+  source.addEventListener("failed", event => {
+    source.close();
+    run.finished = true;
+    const failed = JSON.parse(event.data);
+    if (failed.live) { state.overview.live = failed.live; renderMode(); }
+    toast(failed.error);
+    if (state.run === run) renderTrace();
+  });
+  source.onerror = () => {
+    if (run.finished) return;
+    source.close();
+    run.finished = true;
+    if (run.steps.length) {
+      toast("The connection to the demo server was lost during the run.");
+    } else {
+      // Nothing arrived, so the run never started. A restarted server has a new session token: fetch it and say so.
+      api("/api/overview").then(overview => { state.overview = overview; renderMode(); if (state.run === run) renderTrace(); },
+        () => {});
+      toast("The run could not start. If the demo server was restarted, press Run the agent now again.");
+    }
+    if (state.run === run) renderTrace();
+  };
+}
+
+// ---- compare --------------------------------------------------------------------------------------
+
+function systemColumn(name, system) {
+  if (!system) return h("div", { class: "col" }, h("h4", {}, SYSTEM[name]), h("p", { class: "small" }, "No saved run for this component."));
+  const assessment = system.assessment, checks = system.checks;
+  const texts = new Map(system.candidates.map(passage => [passage.passage_id, passage.text]));
+  return h("div", { class: "col" }, h("h4", {}, SYSTEM[name]), badge(assessment.status),
+    checks ? h("p", { class: "small" }, `Claim ${words(checks.claim_finding)}. Applies to: ${words(checks.applies_to_finding)}.`) : null,
+    h("p", { class: "small" }, assessment.rationale.length > 260 ? assessment.rationale.slice(0, 260) + "..." : assessment.rationale),
+    assessment.evidence.length ? h("ul", {}, assessment.evidence.map(item => {
+      const verified = wholeWords(squash(item.quote), texts.get(item.passage_id) || "");
+      return h("li", {}, h("a", { href: "#", onclick: event => { event.preventDefault(); showEvidence(item); } }, `p. ${item.page}`),
+        ` "${item.quote.length > 90 ? item.quote.slice(0, 90) + "..." : item.quote}"`, verified ? "" : h("span", { class: "flag" }, " not verified"));
+    })) : h("p", { class: "small" }, "No citation."));
+}
+
+async function renderCompare() {
+  const row = current(), box = $("#tab-compare"), id = state.selected;
+  const keyword = h("div", { class: "col" }, h("h4", {}, SYSTEM.keyword_search), h("p", { class: "small" }, "Loading..."));
+  const twoPass = row.systems.llm_two_pass ? [systemColumn("llm_two_pass", row.systems.llm_two_pass)] : [];
+  box.replaceChildren(h("div", { class: "compare" + (twoPass.length ? " four" : "") }, keyword, systemColumn("llm_baseline", row.systems.llm_baseline), ...twoPass, systemColumn("agent", row.systems.agent)),
+    h("p", { class: "footnote" }, "Keyword search only ranks passages. The general-purpose LLM reads the whole SAP once, with no tools and no check of its quotations. The agent reads the whole SAP, can search, has every quotation located on its page by code, and runs the conflict check." + (twoPass.length ? " The two-pass LLM is the general-purpose LLM followed by the same conflict check, with no search and no second attempt." : "")));
+  if (state.tab !== "compare") return;
+  try {
+    const key = `${state.family}:${id}`;
+    if (!state.keyword[key]) state.keyword[key] = (await api(`/api/keyword?family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}`)).passages;
+    if (state.selected !== id) return;
+    keyword.replaceChildren(h("h4", {}, SYSTEM.keyword_search), h("p", { class: "small" }, "Top 10 passages by BM25. No judgment."),
+      h("ul", {}, state.keyword[key].map(passage => h("li", {},
+        h("a", { href: "#", onclick: event => { event.preventDefault(); showPage(passage.page, null); } }, `p. ${passage.page}`), ` ${passage.section || "section not identified"}`))));
+  } catch (error) { keyword.replaceChildren(h("h4", {}, SYSTEM.keyword_search), h("p", { class: "small" }, error.message)); }
+}
+
+// ---- right pane -----------------------------------------------------------------------------------
+
+function renderSourceTabs() {
+  $$(".source-tabs button").forEach(button => button.classList.toggle("on", button.dataset.source === state.source));
+  $$(".source-view").forEach(view => view.classList.toggle("on", view.id === "source-" + state.source));
+}
+
+function showPage(page, quote) {
+  const total = state.trial.sap_pages.length;
+  state.page = Math.max(1, Math.min(total, Math.round(page) || 1));
+  state.quote = quote;
+  $("#page-number").value = state.page;
+  const info = state.trial.sap_pages[state.page - 1];
+  const pageNote = $("#page-note");
+  pageNote.textContent = pageNote.dataset.none || (info && info.method === "ocr" ? "Scanned page. Text was recognized." : "");
+  const image = $("#page-image");
+  if (image.hidden) { drawMarks([]); return; }
+  const url = sapImage(state.family, state.page);
+  if (image.getAttribute("src") !== url) { drawMarks([]); image.src = url; }
+  if (quote) locate(state.page, quote); else drawMarks([]);
+  $$(".evidence li").forEach(node => node.classList.remove("on"));
+}
+
+async function locate(page, quote) {
+  try {
+    const found = await api(`/api/locate?family=${encodeURIComponent(state.family)}&page=${page}&quote=${encodeURIComponent(quote)}`);
+    if (state.page !== page || state.quote !== quote) return;
+    drawMarks(found.boxes);
+    if (found.boxes.length) {
+      const scroll = $("#source-page .sheet-scroll"), sheet = $("#sheet");
+      scroll.scrollTop = Math.max(0, found.boxes[0][1] * sheet.clientHeight - scroll.clientHeight / 3);
+    }
+  } catch (error) { drawMarks([]); }
+}
+
+function drawMarks(boxes) {
+  $("#marks").replaceChildren(...boxes.map(([x0, top, x1, bottom]) => h("i", {
+    style: `left:${(x0 * 100).toFixed(3)}%;top:${(top * 100).toFixed(3)}%;width:${((x1 - x0) * 100).toFixed(3)}%;height:${((bottom - top) * 100).toFixed(3)}%`,
+  })));
+}
+
+function showEvidence(item) {
+  if (state.trial.page_images !== false) state.source = "page";  // with no page images, stay on the SAP text
+  renderSourceTabs();
+  showPage(item.page, item.quote);
+  renderFinding();
+}
+
+function markQuotes(text, quotes) {
+  const parts = [];
+  let rest = text;
+  for (const quote of quotes.map(squash).filter(Boolean).sort((a, b) => text.indexOf(a) - text.indexOf(b))) {
+    const at = rest.indexOf(quote);
+    if (at === -1) continue;
+    parts.push(rest.slice(0, at), h("mark", {}, quote));
+    rest = rest.slice(at + quote.length);
+  }
+  parts.push(rest);
+  return parts;
+}
+
+function renderPassages() {
+  const row = current(), box = $("#passages");
+  if (!row) { box.replaceChildren(); return; }
+  const assessment = state.correcting ? { evidence: state.correcting.evidence } : standing(row) || { evidence: [] };
+  const cited = new Map();
+  for (const item of assessment.evidence) cited.set(item.passage_id, [...(cited.get(item.passage_id) || []), item.quote]);
+  const found = new Set(state.found.map(passage => passage.passage_id));
+  const list = passagesFor(row);
+  box.replaceChildren(...list.map(passage => h("div", { class: "passage" },
+    h("div", { class: "ref" }, h("span", {}, `${found.has(passage.passage_id) ? "Search result · " : ""}SAP p. ${passage.page} · ${passage.section || "section not identified"}${passage.extraction === "ocr" ? " · scanned" : ""}`),
+      h("button", { onclick: () => { state.source = "page"; renderSourceTabs(); showPage(passage.page, null); } }, "View page")),
+    h("p", { "data-id": passage.passage_id }, markQuotes(passage.text, cited.get(passage.passage_id) || [])),
+    state.correcting ? h("div", { class: "cite" }, h("button", { class: "btn", onclick: () => citeSelection(passage) }, "Cite selection")) : null)));
+  if (!list.length) box.append(h("p", { class: "empty" }, "No passages yet. Search the SAP above."));
+}
+
+function citeSelection(passage) {
+  const quote = squash(window.getSelection().toString());
+  if (!wholeWords(quote, passage.text)) { toast("Select whole words inside this passage: at least two words, or one word of five letters."); return; }
+  if (state.correcting.evidence.some(item => item.passage_id === passage.passage_id && item.quote === quote)) return;
+  state.correcting.evidence.push({ passage_id: passage.passage_id, page: passage.page, section: passage.section, quote, extraction: passage.extraction });
+  renderFinding();
+  renderPassages();
+}
+
+function renderShellImage() {
+  const row = current(), image = $("#shell-image"), note = $("#shell-note");
+  const shell = row && state.trial.shells[row.component.shell_id];
+  const has = !!(shell && shell.has_image);
+  image.parentElement.parentElement.hidden = !has;
+  note.hidden = has;
+  if (has) {
+    const url = shellImage(state.family, row.component.shell_id);
+    if (image.getAttribute("src") !== url) image.src = url;
+  }
+}
+
+// ---- results and method ---------------------------------------------------------------------------
+
+const share = (value, total) => total ? `${Math.round(100 * value / total)}%` : "";
+const runsText = values => values && values.length > 1 ? ` (runs: ${values.join(", ")})` : "";
+
+function rate(cell) {
+  if (!cell) return h("td", {}, h("span", { class: "of" }, "no judgment"));
+  const mean = cell.mean, shown = Number.isInteger(mean) ? mean : mean.toFixed(1);
+  return h("td", { title: cell.runs ? `Runs: ${cell.runs.join(", ")}` : "" },
+    h("div", { class: "barcell" }, h("span", {}, `${shown} `, h("span", { class: "of" }, `/ ${cell.total}`)),
+      h("span", { class: "track" }, h("i", { style: `width:${Math.min(100, 100 * mean / cell.total)}%` }))));
+}
+
+function renderResults() {
+  const results = state.overview.results, box = $("#results-body");
+  if (!results) {
+    box.replaceChildren(h("h1", {}, "Development results"), h("p", {}, STATIC
+      ? "The results are not part of this hosted copy. They cover every development trial, so they are left out when a trial is."
+      : "No results file was found. Run benchmark/development_report.py to write results/development-latest.json."));
+    return;
+  }
+  const head = h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, "Support statuses correct"), h("th", {}, "Reference passages found"),
+    h("th", {}, "Components with all required evidence"), h("th", {}, "Quotations not verified")));
+  const headline = h("table", { class: "table" }, head, h("tbody", {}, results.headline.map(system => h("tr", { class: system.key === "agent" ? "lead" : "" },
+    h("td", {}, system.label, system.runs > 1 ? h("span", { class: "of" }, ` · mean of ${system.runs} runs`) : ""),
+    rate(system.status), rate(system.anchors), rate(system.complete),
+    h("td", {}, system.unverified ? (Number.isInteger(system.unverified.mean) ? system.unverified.mean : system.unverified.mean.toFixed(1)) : h("span", { class: "of" }, "none cited"))))));
+  const statuses = results.by_reference_status.statuses;
+  const byStatus = h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Reference answer"), h("th", {}, "Components"), results.by_reference_status.systems.map(system => h("th", {}, system.label)))),
+    h("tbody", {}, statuses.map(status => h("tr", {}, h("td", {}, STATUS[status.key]), h("td", {}, status.components),
+      results.by_reference_status.systems.map(system => rate(system.cells[status.key]))))));
+  const types = results.by_output_type;
+  const byType = types && h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Output type"), h("th", {}, "Components"),
+      types.systems.map(system => [h("th", {}, `${system.label}: status`), h("th", {}, `${system.label}: passages`)]))),
+    h("tbody", {}, types.types.map(kind => h("tr", {}, h("td", {}, kind.key[0].toUpperCase() + kind.key.slice(1) + "s"), h("td", {}, kind.components),
+      types.systems.map(system => [rate(system.status[kind.key]), rate(system.anchors[kind.key])])))));
+  const byTrial = h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Trial"), h("th", {}, "Components"), results.by_trial.systems.map(system => h("th", {}, system.label)))),
+    h("tbody", {}, results.by_trial.trials.map(trial => h("tr", {}, h("td", {}, trial.label), h("td", {}, trial.components),
+      results.by_trial.systems.map(system => rate(system.cells[trial.key]))))));
+  const ladder = h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Configuration"), h("th", {}, "Support statuses correct"), h("th", {}, "Reference passages found"), h("th", {}, "What it shows"))),
+    h("tbody", {}, results.ablations.map(item => h("tr", {}, h("td", {}, item.label), rate(item.status), rate(item.anchors), h("td", { style: "text-align:left" }, item.note)))));
+  const history = h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Step"), h("th", {}, "General-purpose LLM"), h("th", {}, "Agent"), h("th", {}, "What changed"))),
+    h("tbody", {}, results.history.map(item => h("tr", {}, h("td", {}, item.label), h("td", {}, item.llm_baseline), h("td", {}, item.agent), h("td", { style: "text-align:left" }, item.note)))));
+  const failures = h("table", { class: "table left" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Component"), h("th", {}, "Trial"), h("th", {}, "Reference answer"), h("th", {}, "Agent answered"))),
+    h("tbody", {}, results.failures.map(item => h("tr", {}, h("td", {}, h("b", {}, item.label), h("div", { class: "of" }, words(item.kind))),
+      h("td", {}, item.trial), h("td", {}, badge(item.reference_status)), h("td", {}, item.agent.map((status, index) => [index ? " " : "", badge(status)]))))));
+  const span = (low, high) => low === high ? `${low}` : `${low} to ${high}`, signed = value => (value > 0 ? "+" : "") + value;
+  const ranges = Object.fromEntries(results.headline.filter(system => system.status_range).map(system => [system.label, system.status_range]));
+  const trust = results.comparisons && results.comparisons.length ? h("table", { class: "table left" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Comparison"), h("th", {}, "Statuses correct, range over runs"), h("th", {}, "Difference, each run against each run"),
+      h("th", {}, "Only the first gets right"), h("th", {}, "Only the second gets right"), h("th", {}, "Sign test p"), h("th", {}, "Mean difference by trial"))),
+    h("tbody", {}, results.comparisons.map(item => h("tr", {}, h("td", {}, `${item.first} against ${item.second}`),
+      h("td", {}, `${span(...ranges[item.first])} against ${span(...ranges[item.second])}`),
+      h("td", {}, `${signed(item.difference_min)} to ${signed(item.difference_max)}, mean ${signed(item.difference_mean)}`,
+        h("div", { class: "of" }, `first ahead in ${item.run_pairs_where_first_leads} of ${item.run_pairs} run pairs`)),
+      h("td", {}, item.only_first_right.length), h("td", {}, item.only_second_right.length), h("td", {}, item.sign_test_p.toFixed(2)),
+      h("td", {}, Object.entries(item.by_trial || {}).map(([family, value]) => `${(results.trial_labels || {})[family] || family} ${signed(value)}`).join(", ")))))) : null;
+  const measured = results.headline.filter(system => system.quoted);
+  const evidence = measured.length ? h("table", { class: "table" },
+    h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, "Reference passages found"), h("th", {}, "Reference passages a quotation overlaps"),
+      h("th", {}, "All required evidence, quotation level"), h("th", {}, "Quotations verified on the cited page"), h("th", {}, "Verified quotations that overlap no reference passage"))),
+    h("tbody", {}, measured.map(system => h("tr", { class: system.key === "agent" ? "lead" : "" }, h("td", {}, system.label),
+      rate(system.anchors), rate(system.quoted), rate(system.complete_quoted), h("td", {}, system.verified.runs.join(", ")),
+      h("td", { title: `Runs: ${system.unaccounted.runs.join(", ")}` }, Number.isInteger(system.unaccounted.mean) ? system.unaccounted.mean : system.unaccounted.mean.toFixed(1)))))) : null;
+  box.replaceChildren(
+    h("h1", {}, "Development results"),
+    h("p", { class: "lede" }, results.summary),
+    h("p", {}, `${results.components} components from ${results.trials} development trials. Generated ${results.generated_on}. The held-out trials have not been run.`),
+    h("h2", {}, "The systems"), headline, h("p", { class: "footnote" }, results.notes.headline),
+    ...(trust ? [h("h2", {}, "How far the comparison can be trusted"), trust,
+      h("p", { class: "footnote" }, "A component counts for a system when most of its runs get the status right. No confidence interval is given: repeated runs of one component are not independent, and components of one trial share a SAP. " + (results.notes.uncertainty || ""))] : []),
+    ...(evidence ? [h("h2", {}, "Evidence, three measures kept apart"), evidence,
+      h("p", { class: "footnote" }, "Found: the cited passage, on the reference page, contains the reference anchor. Overlaps: the quotation itself touches the anchor. Verified: the quotation is whole words of the page it cites. None of these says whether the quoted words carry the claim. A person has to judge the quotations that overlap no reference passage. " + (results.notes.evidence || ""))] : []),
+    h("h2", {}, "Status correct, by reference answer"), byStatus, h("p", { class: "footnote" }, results.notes.by_reference_status),
+    h("h2", {}, "Status correct, by trial"), byTrial, h("p", { class: "footnote" }, results.notes.by_trial),
+    ...(byType ? [h("h2", {}, "By output type"), byType, h("p", { class: "footnote" }, results.notes.by_output_type || "")] : []),
+    h("h2", {}, "What each part of the agent contributes"), ladder, h("p", { class: "footnote" }, results.notes.ablations),
+    h("h2", {}, "How the numbers moved"), history, h("p", { class: "footnote" }, results.notes.history),
+    h("h2", {}, `Components the agent still gets wrong (${results.failures.length})`), failures, h("p", { class: "footnote" }, results.notes.failures));
+}
+
+function renderMethod() {
+  const flow = `<svg viewBox="0 0 940 250" role="img" aria-label="The agent's steps">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6d7987"/></marker></defs>
+  <g font-family="-apple-system, Segoe UI, Arial, sans-serif" font-size="13" fill="#1b2430">
+    <g fill="#fff" stroke="#17365d" stroke-width="1.2">
+      <rect x="10" y="30" width="160" height="62" rx="4"/><rect x="200" y="30" width="160" height="62" rx="4"/>
+      <rect x="390" y="30" width="160" height="62" rx="4"/><rect x="580" y="30" width="160" height="62" rx="4"/>
+      <rect x="770" y="30" width="160" height="62" rx="4"/>
+    </g>
+    <g fill="#e9eff7" stroke="#d7dce3"><rect x="200" y="150" width="160" height="62" rx="4"/><rect x="390" y="150" width="160" height="62" rx="4"/><rect x="580" y="150" width="160" height="62" rx="4"/></g>
+    <g text-anchor="middle">
+      <text x="90" y="56" font-weight="600">Shell component</text><text x="90" y="76" fill="#485564" font-size="12">label and context</text>
+      <text x="280" y="56" font-weight="600">Read the SAP</text><text x="280" y="76" fill="#485564" font-size="12">whole plan, cached</text>
+      <text x="470" y="56" font-weight="600">Two findings</text><text x="470" y="76" fill="#485564" font-size="12">claim, and its subject</text>
+      <text x="660" y="56" font-weight="600">Conflict check</text><text x="660" y="76" fill="#485564" font-size="12">does the SAP differ?</text>
+      <text x="850" y="56" font-weight="600">Reviewer</text><text x="850" y="76" fill="#485564" font-size="12">accept, correct, reject</text>
+      <text x="280" y="176" font-weight="600">Keyword search</text><text x="280" y="196" fill="#485564" font-size="12">up to 6 lookups</text>
+      <text x="470" y="176" font-weight="600">Code checks quotes</text><text x="470" y="196" fill="#485564" font-size="12">exact words on the page</text>
+      <text x="660" y="176" font-weight="600">Code derives status</text><text x="660" y="196" fill="#485564" font-size="12">from the two findings</text>
+    </g>
+    <g stroke="#6d7987" stroke-width="1.2" fill="none" marker-end="url(#arrow)">
+      <path d="M170,61 H198"/><path d="M360,61 H388"/><path d="M550,61 H578"/><path d="M740,61 H768"/>
+      <path d="M267,92 V148"/><path d="M293,150 V94"/><path d="M457,92 V148"/><path d="M483,150 V94"/><path d="M660,150 V94"/>
+    </g>
+    <text x="470" y="238" text-anchor="middle" fill="#6d7987" font-size="12">After two rejected answers the component goes to the reviewer as needs review.</text>
+  </g></svg>`;
+  $("#method-body").replaceChildren(
+    h("h1", {}, "How the agent works"),
+    h("p", { class: "lede" }, "For each label on a reporting shell, the agent finds the passages of the statistical analysis plan that support it, says how far they go, and hands a person the evidence to check."),
+    h("div", { class: "flow", html: flow }),
+    h("h2", {}, "What the model does, and what code does"),
+    h("ul", { class: "method-list" },
+      h("li", {}, h("b", {}, "The model reads and judges. "), "It has the whole plan in context and may search it. It records two findings: whether the label's own claim is established, and whether the plan provides for the item the claim applies to."),
+      h("li", {}, h("b", {}, "Code checks every quotation. "), "A quotation counts only when its exact words are on the page it cites. A failed check goes back to the model once. After two failures the component goes to a reviewer."),
+      h("li", {}, h("b", {}, "Code derives the status. "), "The same pair of findings always gives the same status, so a reviewer can see which finding drove it."),
+      h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
+      h("li", {}, h("b", {}, "A person decides. "), "The reviewer accepts, corrects, or rejects each proposal. Decisions are appended to a file and never overwritten.")),
+    h("h2", {}, "The four statuses"),
+    h("table", { class: "table left" }, h("tbody", {},
+      h("tr", {}, h("td", {}, badge("supported")), h("td", {}, "The claim is established and the plan provides for what it applies to.")),
+      h("tr", {}, h("td", {}, badge("partially_supported")), h("td", {}, "The claim, or part of it, is established, and something the component states is not.")),
+      h("tr", {}, h("td", {}, badge("not_found_in_supplied_sap")), h("td", {}, "No passage prescribes the claim. This records an absence. It is not a finding against the shell.")),
+      h("tr", {}, h("td", {}, badge("needs_review")), h("td", {}, "The plan prescribes something incompatible, or the evidence could not be settled.")))),
+    h("h2", {}, "Limits"),
+    h("ul", { class: "method-list" },
+      h("li", {}, "The reference answers the agent is scored against were written and cross-checked by AI. A person has not signed them off yet."),
+      h("li", {}, "Results come from three development trials, and one of them supplies 64 of the 82 components."),
+      h("li", {}, "The agent was changed after reading its mistakes on these same components. The held-out trials will show whether the gains carry over.")));
+}
+
+// ---- wiring ---------------------------------------------------------------------------------------
+
+function wire() {
+  $$(".views button").forEach(button => button.addEventListener("click", () => {
+    $$(".views button").forEach(other => other.classList.toggle("on", other === button));
+    $$(".view").forEach(view => view.classList.toggle("on", view.id === button.dataset.view));
+    $(".trial-pick").hidden = button.dataset.view !== "workbench";
+  }));
+  $$(".pane.detail .tabs button").forEach(button => button.addEventListener("click", () => {
+    state.tab = button.dataset.tab;
+    $$(".pane.detail .tabs button").forEach(other => other.classList.toggle("on", other === button));
+    $$(".tab").forEach(tab => tab.classList.toggle("on", tab.id === "tab-" + state.tab));
+    if (state.tab === "compare") renderCompare();
+  }));
+  $$(".source-tabs button").forEach(button => button.addEventListener("click", () => { state.source = button.dataset.source; renderSourceTabs(); }));
+  $("#shell").addEventListener("change", event => {
+    state.shell = event.target.value;
+    renderList();
+    const first = visibleRows()[0];
+    select(first ? first.component.component_id : null);
+  });
+  $("#filter-status").addEventListener("change", renderList);
+  $("#filter-decision").addEventListener("change", renderList);
+  $("#prev-page").addEventListener("click", () => showPage(state.page - 1, null));
+  $("#next-page").addEventListener("click", () => showPage(state.page + 1, null));
+  $("#page-number").addEventListener("change", event => showPage(Number(event.target.value), null));
+  $("#search").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+      state.found = (await api(`/api/search?family=${encodeURIComponent(state.family)}&q=${encodeURIComponent($("#query").value)}`)).passages;
+      renderPassages();
+    } catch (error) { toast(error.message); }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+    if (!$("#workbench").classList.contains("on")) return;
+    const list = visibleRows(), index = list.findIndex(row => row.component.component_id === state.selected);
+    if (event.key === "j" && index < list.length - 1) select(list[index + 1].component.component_id);
+    else if (event.key === "k" && index > 0) select(list[index - 1].component.component_id);
+    else if ((event.key === "a" || event.key === "x") && STATIC) toast("This hosted copy is read-only. Review works in the local demo.");
+    else if (event.key === "a" && !state.correcting) decide("accept");
+    else if (event.key === "x" && !state.correcting) decide("reject");
+  });
+}
+
+wire();
+start().catch(error => toast(error.message));

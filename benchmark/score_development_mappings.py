@@ -7,8 +7,12 @@ reference status is not_found_in_supplied_sap.
 A proposed link counts as matched when its quotation is found in the SAP passage it cites, it cites
 the reference page, and that passage contains the reference anchor. A link with no saved source
 passage, or whose quotation is not in the passage, is reported as unverified and never matched.
-That is a passage-level proxy. With --pdf, passage text is rebuilt from the checksum-verified SAP, so
-text supplied by a run file or a reviewer's saved passage is never taken on trust. A link it leaves unmatched may still
+That is a passage-level measure: it says the right passage was found, and it credits a quotation that
+sits in that passage beside the anchor without touching it. The stricter quotation-level measure
+counts a link only when its quotation overlaps the anchor. Neither measure says whether the quoted
+words carry the claim. That is a judgment for a person, and benchmark/adjudication.py lists the links
+that need it. With --pdf, passage text is rebuilt from the checksum-verified SAP, so
+text supplied by a run file or a reviewer's saved passage is never taken on trust. A link left unmatched may still
 be an equivalent valid span, so unmatched links need a human check before they are called unsupported.
 Links on components whose reference has no SAP evidence are reported separately.
 """
@@ -23,33 +27,79 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from traceability.quotes import find_whole, too_short  # noqa: E402
 from traceability.review import ReviewStore, load_run, read_jsonl, resolve  # noqa: E402
+
+
+def places(needle, text):
+    """Every place `needle` occurs in `text`, as (start, end)."""
+    found, start = [], text.find(needle) if needle else -1
+    while start >= 0:
+        found.append((start, start + len(needle)))
+        start = text.find(needle, start + 1)
+    return found
+
+
+def overlaps(quote, anchor, text):
+    """Whether some occurrence of the quotation shares at least one character with some occurrence of the anchor."""
+    return any(start < anchor_end and anchor_start < end
+               for start, end in places(quote, text) for anchor_start, anchor_end in places(anchor, text))
+
+
+def evidence_facts(assessment, reference, sources):
+    """Score the links of one assessment against its reference, at the passage level and at the quotation level.
+
+    `sources` maps passage IDs to passage text taken from the SAP. A link is verified when its passage is
+    there and its quotation occurs in that text as whole words. A link whose passage is unknown, or whose
+    quotation is not in the passage or is a single short word, is unverified and earns nothing.
+
+    Passage level: a verified link on the reference page whose passage contains the reference anchor
+    matches that anchor. Quotation level: the link's own quotation must also overlap the anchor.
+    """
+    matched, quoted, hits, quoting, unverified = set(), set(), 0, 0, 0
+    for link in assessment["evidence"]:
+        text, quote = sources.get(link["passage_id"]), " ".join(link["quote"].split())
+        if text is None or too_short(quote) or find_whole(quote, text) < 0:
+            unverified += 1
+            continue
+        found = {passage["passage_id"]: passage["quote"] for passage in reference["assessment"]["evidence"]
+                 if passage["page"] == link["page"] and passage["quote"] in text}
+        touched = {passage_id for passage_id, anchor in found.items() if overlaps(quote, anchor, text)}
+        hits += bool(found)
+        quoting += bool(touched)
+        matched |= found.keys()
+        quoted |= touched
+    return {"matched": matched, "quoted": quoted, "links_matched": hits, "links_quoting": quoting, "unverified": unverified}
 
 
 def matched_reference_ids(assessment, reference, sources):
     """Return matched reference passage IDs, links that matched one, and links with no verifiable source.
 
-    `sources` maps passage IDs to passage text taken from the SAP. A link earns credit only when its
-    passage is there and the quotation occurs in that text. A link whose passage is unknown, or whose
-    quotation is not in the passage, is counted as unverified and never matched.
+    The passage-level part of evidence_facts, for callers that need nothing else.
     """
-    matched, hits, unverified = set(), 0, 0
-    for link in assessment["evidence"]:
-        text = sources.get(link["passage_id"])
-        if text is None or " ".join(link["quote"].split()) not in text:
-            unverified += 1
-            continue
-        found = {passage["passage_id"] for passage in reference["assessment"]["evidence"]
-                 if passage["page"] == link["page"] and passage["quote"] in text}
-        hits += bool(found)
-        matched |= found
-    return matched, hits, unverified
+    facts = evidence_facts(assessment, reference, sources)
+    return facts["matched"], facts["links_matched"], facts["unverified"]
+
+
+def same_extractor(entries, where):
+    """Refuse to check a run against passages rebuilt by another version of extraction and segmentation.
+
+    A passage ID names a position on a page. When the cutting changes, the same ID can name other text,
+    and true quotations would then be counted as unverified. A run made before versions were recorded
+    carries none and is not checked: score such a run with the code that made it.
+    """
+    from traceability.retrieval import EXTRACTOR
+    made_with = {(entry.get("run_settings") or {}).get("extractor") for entry in entries} - {None}
+    if made_with - {EXTRACTOR}:
+        raise ValueError(f"{where}: the run was made with extractor {sorted(made_with)}, and this code rebuilds passages "
+                         f"with {EXTRACTOR}. Score the run with the code that made it")
 
 
 def sap_sources(family, pdf):
     """Passages and page text rebuilt from the checksum-verified SAP, to check run files against.
 
-    OCR is always on so scanned pages are covered. Text-layer pages are the same either way.
+    OCR is always on so scanned pages are covered. A run made without OCR can therefore differ on a
+    document with scanned pages, because repeated lines are counted over the text-layer pages only.
     """
     from traceability.retrieval import extract_pages, segment_pages
     pages = list(extract_pages(family["sap"], pdf, ocr=True))
@@ -67,8 +117,8 @@ def trusted_sources(passages, sap):
         passage_id, text = passage["passage_id"], passage.get("text") or ""
         if passage_id in rebuilt:
             sources[passage_id] = rebuilt[passage_id]
-        elif text and text in page_text.get(passage.get("page"), ""):
-            # A span cut from the page, as the baseline and page-level reads produce.
+        elif text and find_whole(text, page_text.get(passage.get("page"), "")) >= 0:
+            # A span cut from the page, as the baseline and page-level reads produce. It must be whole words of the page.
             sources[passage_id] = text
     return sources
 
@@ -95,7 +145,8 @@ def score(entries, references, shell_types, reviews=None, extra_passages=None, s
             # Reviewer-found passages count only when their text was saved with the review.
             given += list((extra_passages or {}).values())
         sources = trusted_sources(given, sap)
-        matched, hits, unverified = matched_reference_ids(assessment, reference, sources)
+        found = evidence_facts(assessment, reference, sources)
+        matched, hits, unverified = found["matched"], found["links_matched"], found["unverified"]
         expected = reference["assessment"]
         cases = [f"case: {tag}" for tag in reference.get("challenge_cases", [])]
         for name in ("all", shell_types.get(component["shell_id"], "unknown"), *cases):
@@ -108,10 +159,16 @@ def score(entries, references, shell_types, reviews=None, extra_passages=None, s
             tally["unverified_links"] += unverified
             tally["reference_anchors"] += len(expected["evidence"])
             tally["matched_anchors"] += len(matched)
+            # Quotation level: the quotation itself overlaps the reference anchor.
+            tally["quoting_links"] += found["links_quoting"]
+            tally["quoted_anchors"] += len(found["quoted"])
             if expected["evidence"]:
                 tally["components_with_citations"] += 1
                 tally["complete_components"] += all(
                     any(set(option) <= matched for option in group["alternatives"])
+                    for group in reference["evidence_groups"])
+                tally["complete_components_quotation_level"] += all(
+                    any(set(option) <= found["quoted"] for option in group["alternatives"])
                     for group in reference["evidence_groups"])
             else:
                 tally["links_where_reference_has_none"] += len(assessment["evidence"])
@@ -135,7 +192,12 @@ def report(name, tally):
         "link_precision_proxy": rate("matched_links", "proposed_links"),
         "reference_anchors": tally["reference_anchors"], "matched_anchors": tally["matched_anchors"],
         "anchor_recall": rate("matched_anchors", "reference_anchors"),
+        "quoted_anchors": tally["quoted_anchors"], "anchor_recall_quotation_level": rate("quoted_anchors", "reference_anchors"),
+        "quoting_links": tally["quoting_links"],
+        # Verified quotations that touch no reference anchor. A person has to say whether each is a valid alternative.
+        "verified_links_overlapping_no_anchor": tally["proposed_links"] - tally["unverified_links"] - tally["quoting_links"],
         "complete_components": tally["complete_components"],
+        "complete_components_quotation_level": tally["complete_components_quotation_level"],
         "components_with_citations": tally["components_with_citations"],
         "links_where_reference_has_none": tally["links_where_reference_has_none"],
         "reference_not_found": tally["reference_not_found"], "correct_abstentions": tally["correct_abstentions"],

@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 from traceability.llm_baseline import NOT_FOUND_TEXT, run_baseline, summarize
 from traceability.review import load_run
 
-from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry
+from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry, findings
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILY = {"family_id": "TEST", "sap": {"document_id": SAP_ID, "version": SAP_VERSION},
@@ -20,7 +20,7 @@ RULES = [{"convention_id": "not-applicable-em-dash", "scope": "fixtures", "rule"
 
 
 def answer(status, evidence=(), questions=(), conventions=()):
-    return {"status": status, "rationale": "Read the whole SAP.", "open_questions": list(questions),
+    return {**findings(status), "rationale": "Read the whole SAP.", "open_questions": list(questions),
             "evidence": [{"page": page, "quote": quote} for page, quote in evidence], "convention_ids": list(conventions)}
 
 
@@ -41,8 +41,8 @@ def components(count=1):
             for key in ("ls-mean", "population", "dash-note")[:count]]
 
 
-def run(client, count=1, log=None):
-    return list(run_baseline(FAMILY, components(count), PAGES, RULES, client, "claude-opus-5-5", "medium", log))
+def run(client, count=1, log=None, **options):
+    return list(run_baseline(FAMILY, components(count), PAGES, RULES, client, "claude-opus-5-5", "medium", log, **options))
 
 
 def test_model_sees_whole_sap_once_cached_and_no_tools(tmp_path):
@@ -122,3 +122,73 @@ def test_component_from_another_sap_is_refused():
     other = dict(FAMILY, shells=[{"document_id": "TEST-TABLE-1", "authenticity": "authentic", "linked_sap_id": "OTHER"}])
     with pytest.raises(ValueError, match="does not match the selected SAP"):
         list(run_baseline(other, components(), PAGES, RULES, FakeClient(), "m", "medium"))
+
+
+# ---- The two-pass baseline: the same second call the agent makes, with no tools and no retry ----
+
+GENERAL_PAGE = (14, 15, "9.2 Summary tables\n\nEvery summary table of a continuous endpoint presents the median and "
+                        "the interquartile range by treatment group.\n", "pdf_text")
+SUPPORT = (9, "Least squares means and standard errors will be presented by treatment group, using the FAS.")
+
+
+def difference(**changes):
+    return {"slot": "statistic", "label_value": "LS mean (SE)", "sap_value": "median and the interquartile range",
+            "relation": "different", "page": 14,
+            "quote": "Every summary table of a continuous endpoint presents the median and the interquartile range",
+            "governs": "this_component", "scope": "The row is in a summary table of a continuous endpoint.",
+            "scope_page": 14, "scope_quote": "Every summary table of a continuous endpoint", **changes}
+
+
+def two_pass(*outputs, **options):
+    client = FakeClient(*outputs)
+    done = list(run_baseline(FAMILY, components(1), [*PAGES, GENERAL_PAGE], RULES, client, "claude-opus-5-5", "medium",
+                             conflict_check=True, **options))
+    return done[0], client
+
+
+def test_two_pass_baseline_makes_the_agents_second_call_and_records_a_conflict_in_the_findings():
+    from traceability.conflicts import CONFLICT_INSTRUCTIONS
+    from traceability.rubric import derive_status
+
+    result, client = two_pass(answer("supported", [SUPPORT]), {"slots": [difference()], "question": "LS means or medians?"})
+    first, second = client.calls
+    # The second call is the agent's conflict check: the same instruction, the whole SAP, no tools.
+    assert second["system"] == CONFLICT_INSTRUCTIONS and "tools" not in second and "tools" not in first
+    assert second["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "=== SAP page 14 ===" in second["messages"][0]["content"][0]["text"]
+    assessment, record = result["mapping"]["assessment"], result["baseline"]
+    assert assessment["status"] == "needs_review" and assessment["open_questions"] == ["LS means or medians?"]
+    assert [item["page"] for item in assessment["evidence"]] == [9, 14]
+    assert all(set(item) == {"passage_id", "page", "section", "quote", "extraction"} for item in assessment["evidence"])
+    assert {item["passage_id"] for item in assessment["evidence"]} <= {item["passage_id"] for item in result["retrieval"]["candidates"]}
+    assert record["checks"]["claim_finding"] == "conflicting"
+    assert derive_status(record["checks"]["claim_finding"], record["checks"]["applies_to_finding"]) == assessment["status"]
+    assert record["conflict_check"]["checks_before"] == findings("supported") and record["conflict_check"]["status_before"] == "supported"
+    assert record["model_calls"] == 2 and record["usage"]["input_tokens"] == 20
+    totals = summarize([result], "claude-opus-5-5", "medium")
+    assert totals["model_calls"] == 2 and totals["conflict_checks"]["changed_the_status"] == 1
+
+
+def test_two_pass_baseline_sets_aside_a_rule_stated_for_something_else_and_skips_answers_without_support():
+    result, client = two_pass(answer("supported", [SUPPORT]),
+                              {"slots": [difference(governs="another_population_endpoint_visit_or_analysis")], "question": ""})
+    assert result["mapping"]["assessment"]["status"] == "supported" and result["baseline"]["checks"] == findings("supported")
+    assert result["baseline"]["conflict_check"]["slots"][0]["set_aside_because"] == ["governs_this_component"]
+    # No support found, or an answer the record rules rejected: no second call, and no retry of the first.
+    absent, client = two_pass(answer("not_found_in_supplied_sap"))
+    assert len(client.calls) == 1 and "conflict_check" not in absent["baseline"] and absent["baseline"]["model_calls"] == 1
+    rejected, client = two_pass(answer("supported"))
+    assert len(client.calls) == 1 and rejected["baseline"]["rule_failures"] == ["supported without a quotation"]
+
+
+def test_one_pass_baseline_is_unchanged_and_the_limit_is_checked_before_each_call():
+    from traceability.budget import Budget
+
+    result = run(FakeClient(answer("supported", [SUPPORT])))[0]
+    assert "conflict_check" not in result["baseline"] and result["baseline"]["model_calls"] == 1
+    # Each stand-in call costs $0.000081. The limit is reached after the first call, so the second is never made.
+    spend = Budget("claude-opus-5-5", max_usd=0.00005)
+    client = FakeClient(answer("supported", [SUPPORT]))
+    done = list(run_baseline(FAMILY, components(1), [*PAGES, GENERAL_PAGE], RULES, client, "claude-opus-5-5", "medium",
+                             conflict_check=True, on_usage=spend.add, stop=spend.exhausted, before_call=spend.check))
+    assert done == [] and len(client.calls) == 1

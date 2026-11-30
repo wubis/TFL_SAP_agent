@@ -70,13 +70,24 @@ def test_invalid_corrections_are_refused_and_not_written(tmp_path, entries, corr
     assert not path.exists()
 
 
-def test_convention_needs_constructed_shell_and_no_sap_evidence(tmp_path, entries):
-    store = ReviewStore(tmp_path / "reviews.jsonl", entries)
+def test_a_convention_applies_only_within_its_scope_and_with_no_sap_evidence(tmp_path, entries):
+    # The test brings its own conventions, so it holds whatever the benchmark's own file lists.
+    rules = [{"convention_id": "not-applicable-em-dash", "applies_to": "constructed_shells", "rule": "em dash"},
+             {"convention_id": "listing-identifier-columns", "applies_to": "all_shells", "rule": "identifier columns"}]
+    store = ReviewStore(tmp_path / "reviews.jsonl", entries, conventions=rules)
     convention = {"status": "not_found_in_supplied_sap", "rationale": "Display convention only.",
                   "convention_ids": ["not-applicable-em-dash"], "evidence": []}
     assert store.save(mapping_id(entries, 2), "correct", convention)["corrected_assessment"]["evidence"] == []
-    with pytest.raises(ValueError, match="constructed shell"):
+    with pytest.raises(ValueError, match="within its scope"):  # written for constructed shells, used on an authentic one
         store.save(mapping_id(entries, 1), "correct", convention)
+    # A convention approved for every shell can be recorded on an authentic one, still with no SAP evidence.
+    general = {**convention, "convention_ids": ["listing-identifier-columns"]}
+    assert store.save(mapping_id(entries, 1), "correct", general)["corrected_assessment"]["convention_ids"] == ["listing-identifier-columns"]
+    with pytest.raises(ValueError, match="within its scope"):
+        store.save(mapping_id(entries, 1), "correct", {**general, "status": "supported",
+                                                       "evidence": [{"passage_id": METHOD[0], "quote": "ANCOVA model"}]})
+    with pytest.raises(ValueError, match="Unknown display convention"):
+        store.save(mapping_id(entries, 1), "correct", {**convention, "convention_ids": ["made-up"]})
 
 
 def test_correction_can_cite_a_passage_found_by_search(tmp_path, entries):

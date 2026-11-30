@@ -7,6 +7,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from traceability.quotes import find_whole, too_short
 from traceability.retrieval import ROOT
 
 
@@ -31,11 +32,16 @@ def assessment_for(result, decision, conventions):
     allowed = {"component_id", "status", "rationale", "open_questions", "convention_ids", "evidence"}
     if set(decision) - allowed or not {"status", "rationale"} <= decision.keys():
         raise ValueError("Expected an assessment with a status and rationale")
+    # `conventions` holds the approved conventions as records, or their IDs alone. An ID alone carries no scope,
+    # so it is taken as written for constructed shells.
+    known = {item["convention_id"] if isinstance(item, dict) else item for item in conventions}
+    usable = {item["convention_id"] if isinstance(item, dict) else item for item in conventions
+              if result.get("constructed_shell") or (isinstance(item, dict) and item.get("applies_to") == "all_shells")}
     convention_ids = decision.get("convention_ids", [])
-    if not isinstance(convention_ids, list) or not all(isinstance(item, str) and item in conventions for item in convention_ids):
+    if not isinstance(convention_ids, list) or not all(isinstance(item, str) and item in known for item in convention_ids):
         raise ValueError("Unknown display convention")
-    if convention_ids and (not result.get("constructed_shell") or decision["status"] != "not_found_in_supplied_sap"):
-        raise ValueError("The current display convention requires a constructed shell and no SAP evidence")
+    if convention_ids and (set(convention_ids) - usable or decision["status"] != "not_found_in_supplied_sap"):
+        raise ValueError("A display convention applies only to a shell within its scope, and with no SAP evidence")
 
     candidates = {passage["passage_id"]: passage for passage in result["candidates"]}
     evidence = []
@@ -51,8 +57,10 @@ def assessment_for(result, decision, conventions):
             raise ValueError("Evidence requires a passage ID and exact quote")
         candidate = candidates.get(passage_id)
         quote = " ".join(quote.split())
-        if candidate is None or quote not in candidate["text"]:
-            raise ValueError(f"Quote does not match the retrieved passage: {passage_id}")
+        if candidate is None or find_whole(quote, candidate["text"]) < 0:
+            raise ValueError(f"Quote does not match the retrieved passage as whole words: {passage_id}")
+        if too_short(quote):
+            raise ValueError(f"Quote {quote!r} is too short to identify what the SAP says. Quote the whole clause")
         evidence.append({"passage_id": passage_id, "page": candidate["page"],
                          "section": candidate["section"] or "Unidentified section",
                          "quote": quote, "extraction": candidate.get("extraction", "pdf_text")})
@@ -92,8 +100,7 @@ def main():
     try:
         results = read_jsonl(args.results)
         decisions = read_jsonl(args.assessments) if args.assessments else {}
-        conventions = {item["convention_id"] for item in convention_doc["conventions"]}
-        for mapping in build_mappings(results, decisions, conventions, schema):
+        for mapping in build_mappings(results, decisions, convention_doc["conventions"], schema):
             print(json.dumps(mapping, ensure_ascii=False))
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

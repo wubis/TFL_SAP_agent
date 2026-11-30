@@ -21,6 +21,9 @@ from pathlib import Path
 
 import anthropic
 
+from traceability.rubric import CHECK_FIELDS, CHECK_PROPERTIES, split_checks
+from traceability.quotes import find_whole, too_short
+
 
 DEFAULT_MODEL = "claude-opus-5-5"
 STATUSES = ["supported", "partially_supported", "not_found_in_supplied_sap", "needs_review"]
@@ -29,9 +32,9 @@ ASSESSMENT_FORMAT = {
     "schema": {
         "type": "object",
         "additionalProperties": False,
-        "required": ["status", "rationale", "evidence", "open_questions", "convention_ids"],
+        "required": [*CHECK_FIELDS, "rationale", "evidence", "open_questions", "convention_ids"],
         "properties": {
-            "status": {"type": "string", "enum": STATUSES},
+            **CHECK_PROPERTIES,
             "rationale": {"type": "string"},
             "evidence": {
                 "type": "array",
@@ -68,8 +71,11 @@ def problems(decision, request):
         text = candidates.get(item["passage_id"])
         if text is None:
             found.append(f"passage_id {item['passage_id']!r} is not one of the supplied candidates.")
-        elif not item["quote"].strip() or " ".join(item["quote"].split()) not in text:
-            found.append(f"The quote {item['quote']!r} is not an exact continuous substring of passage {item['passage_id']}.")
+        elif too_short(" ".join(item["quote"].split())):
+            found.append(f"The quote {item['quote']!r} is too short to identify what the SAP says. Quote the whole clause.")
+        elif find_whole(" ".join(item["quote"].split()), text) < 0:
+            found.append(f"The quote {item['quote']!r} is not an exact continuous substring of passage {item['passage_id']}, "
+                         "starting and ending on whole words.")
     if len({(item["passage_id"], " ".join(item["quote"].split())) for item in evidence}) != len(evidence):
         found.append("The same quotation is listed twice.")
     if status in ("supported", "partially_supported") and not evidence:
@@ -132,8 +138,11 @@ def assess(request, client, model, effort, attempts, log=None):
         elif response.stop_reason == "max_tokens" or text is None:
             reasons = ["The response was cut off before a complete answer."]
         else:
-            decision = json.loads(text)
-            reasons = problems(decision, request)
+            try:
+                decision, record["checks"] = split_checks(json.loads(text))
+                reasons = problems(decision, request)
+            except (KeyError, TypeError, ValueError):
+                decision, reasons = None, ["The answer is missing a required field."]
         record["check_failures"] = reasons
         if log is not None:
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +156,8 @@ def assess(request, client, model, effort, attempts, log=None):
         # Keep the full assistant turn, thinking blocks included, and name what failed.
         messages = [*messages, {"role": "assistant", "content": response.content},
                     {"role": "user", "content": "Your answer failed these checks:\n- " + "\n- ".join(reasons)
-                     + "\nReturn a corrected assessment. If the passages cannot support a compliant answer, use needs_review."}]
+                     + f"\nYour findings give the status {decision['status']}. Return a corrected assessment. "
+                       "If the passages cannot settle the claim, record it as undetermined."}]
     return handoff(reasons)
 
 

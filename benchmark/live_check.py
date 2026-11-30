@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from traceability.quotes import find_whole  # noqa: E402
 from traceability.review import load_run, read_jsonl  # noqa: E402
 
 
@@ -32,7 +33,7 @@ def checks_for_run(name, path, log, limit, model):
     logged = list(read_jsonl(log)) if log.exists() else []
     settings = {json.dumps(entry.get("run_settings"), sort_keys=True) for entry in entries}
     served = {served for entry in entries for served in entry[part].get("served_models", [])}
-    verified = all(link["quote"] in {p["passage_id"]: p["text"] for p in entry["retrieval"]["candidates"]}.get(link["passage_id"], "")
+    verified = all(find_whole(link["quote"], {p["passage_id"]: p["text"] for p in entry["retrieval"]["candidates"]}.get(link["passage_id"], "")) >= 0
                    for entry in entries for link in entry["mapping"]["assessment"]["evidence"])
     yield f"{name}: one valid record per component", len(entries) == limit
     yield f"{name}: run settings recorded and identical", len(settings) == 1 and "null" not in settings

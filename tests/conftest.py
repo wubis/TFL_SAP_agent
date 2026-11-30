@@ -1,6 +1,7 @@
 """Shared fixtures. Every shell label and SAP sentence here is fictional and written for the tests."""
 
 import json
+import socket
 import sys
 from pathlib import Path
 
@@ -16,6 +17,17 @@ METHOD = ("TEST-SAP-v1:p9:1", 9, "7.2 Primary endpoint analysis",
           "Least squares means and standard errors will be presented by treatment group, using the FAS.")
 OTHER_VISIT = ("TEST-SAP-v1:p11:1", 11, "7.4 Secondary endpoint analysis",
                "Change from baseline at Week 24 will be summarized with means and standard deviations.")
+
+
+FINDINGS = {"supported": ("established", "not_applicable"), "partially_supported": ("partly_established", "not_applicable"),
+            "not_found_in_supplied_sap": ("not_established", "not_applicable"), "needs_review": ("conflicting", "not_applicable")}
+
+
+def findings(status):
+    """The two recorded findings that derive to the given status, for stand-in model answers."""
+    claim, item = FINDINGS[status]
+    return {"claim": "What the label states.", "claim_finding": claim,
+            "applies_to": "not applicable", "applies_to_finding": item}
 
 
 def passage(item, score=1.0):
@@ -67,3 +79,26 @@ def run_file(tmp_path, entries):
     path = tmp_path / "run.jsonl"
     path.write_text("".join(json.dumps(item) + "\n" for item in entries), encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_outside_calls(monkeypatch):
+    """No test may reach a model or any other outside host. Loopback stays open for the local servers under test."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("TRACEABILITY_SAP_CACHE", raising=False)  # a test that wants the cache sets it itself
+    # A proxy on loopback would carry a request to an outside host past the check below, so none is configured.
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    monkeypatch.setenv("NO_PROXY", "*")
+
+    def guard(connect):
+        def guarded(self, address, *args):
+            host = address[0] if isinstance(address, tuple) else address
+            if self.family in (socket.AF_INET, socket.AF_INET6) and host not in ("127.0.0.1", "::1", "localhost"):
+                raise RuntimeError(f"A test tried to connect to {host}. Tests run offline.")
+            return connect(self, address, *args)
+        return guarded
+
+    monkeypatch.setattr(socket.socket, "connect", guard(socket.socket.connect))
+    monkeypatch.setattr(socket.socket, "connect_ex", guard(socket.socket.connect_ex))

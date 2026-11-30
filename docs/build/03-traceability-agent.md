@@ -66,7 +66,7 @@ python3 -m traceability.shell_pipeline \
   --assessor-timeout 60 --assessor /path/to/assessor-command
 ```
 
-The request contains `instructions`, the shell component's `kind`, `label`, and `context` under `component`, the `sap_version`, a `constructed_shell` flag, `candidates` with their extraction metadata, and `display_conventions` when a constructed shell is in scope. The command gets the candidate evidence and receives no reference labels from the pipeline. Account for the source text the command receives when choosing where it runs.
+The request contains `instructions`, the shell component's `kind`, `label`, and `context` under `component`, the `sap_version`, a `constructed_shell` flag, `candidates` with their extraction metadata, and the `display_conventions` whose recorded scope covers the shell. The command gets the candidate evidence and receives no reference labels from the pipeline. Account for the source text the command receives when choosing where it runs.
 
 The response uses the same assessment fields as the reviewer file, with the component ID assigned by the pipeline. The pipeline checks quotations against retrieved passages, attaches page and section metadata, and validates the status and evidence structure. A timeout, invalid response, or failed citation stops the run before mapping output. A valid response can still require human review for contextual applicability. The adapter has been exercised with a deterministic smoke-test command. Model-backed accuracy is unmeasured.
 
@@ -85,7 +85,11 @@ Both new readers reproduce their benchmark inventories exactly: 11 of 11 APRIL c
 
 ## Run the agent
 
-`traceability.agent` is the tool-using agent. Code retrieves the first candidates with BM25. The model then chooses among three lookups, `search_sap`, `read_section`, and `read_page`, and finishes with `submit_assessment`. Code runs each lookup, checks every quotation against the passages the model was shown, and enforces the limits: 6 lookups and 2 submission attempts per component by default. When a limit is reached without a verifiable answer, the component is recorded as `needs_review` with an open question, so the loop always ends with a record.
+`traceability.agent` is the tool-using agent. Code retrieves the first candidates with BM25. With `--context auto`, the default, the whole SAP text is also sent with every call and cached when it is at most 600,000 characters, and the candidates are pointers into it. The model may use three lookups, `search_sap`, `read_section`, and `read_page`, and finishes with `submit_assessment`.
+
+The model does not choose the status. It records two findings from `traceability/rubric.py`: whether the label's own claim is established, and whether the SAP provides for the item the claim applies to. `derive_status` turns the pair into one of the four statuses, so the same findings always give the same status. Code locates every quotation on the page it cites and enforces the limits: 6 lookups and 2 submission attempts per component by default. When a limit is reached without a verifiable answer, the component is recorded as `needs_review` with an open question, so the loop always ends with a record.
+
+After an answer of supported or partially supported, a second call lists each value the label states and what the SAP prescribes for it. A difference counts only when the value is in the component's own label and the SAP quotation is located on its page. The status then becomes `needs_review` with the conflict recorded. `--no-conflict-check` skips this call, and `--context retrieved` runs the earlier design in which the model sees only retrieved passages.
 
 ```sh
 python3 -m traceability.agent --family NCT03469934 --pdf /path/to/SAP_001.pdf --ocr \
@@ -93,9 +97,9 @@ python3 -m traceability.agent --family NCT03469934 --pdf /path/to/SAP_001.pdf --
   --log runs/agent-log.jsonl --summary runs/agent-summary.json > runs/agent-run.jsonl
 ```
 
-Use `--limit 3` for a trial run and `--max-usd` to stop before the next component once estimated spend reaches a cap. The output is a run file with the passages the model saw, the validated mapping, a trace of its lookups, and the run's settings with a fingerprint of the code that produced it, so the reviewer interface and the scorers read it directly.
+Use `--limit 3` for a trial run, `--workers 6` to process components in parallel after the first one has warmed the cache, and `--max-usd` to stop starting components once estimated spend reaches a cap. Components already running finish and are written, so the cap can be passed by at most the number of workers. Set `TRACEABILITY_SAP_CACHE` to a folder to reuse extracted page text between development runs. A run records that the cache was on, and the held-out evaluation refuses such a run. The output is a run file with the passages the model saw, the validated mapping, a trace of its lookups, and the run's settings with a fingerprint of the code that produced it, so the reviewer interface and the scorers read it directly.
 
-The agent may answer `not_found_in_supplied_sap` after a documented search. It must run at least one lookup first, and code writes the list of searches into the rationale. A component that rests only on a display convention takes the same status with the convention ID and no SAP passage. The assessor command and the LLM baseline follow the same rule, and each names the search behind a not-found answer. Its loop, limits, and quotation checks are covered by tests with a stand-in client and its lookups were exercised on the real ANB020-004 SAP. It has yet to run against the API.
+The agent may answer `not_found_in_supplied_sap` after a documented search. It must run at least one lookup first, and code writes the list of searches into the rationale. A component that rests only on a display convention takes the same status with the convention ID and no SAP passage. The assessor command and the LLM baseline follow the same rule, and each names the search behind a not-found answer. In whole-SAP context the documented search is the reading of the whole plan, and a lookup is not required first. Its loop, limits, quotation checks, and conflict check are covered by tests with a stand-in client. It has run against the API on all three development families; results are in the [evaluation report](../evaluation-report.md#56-second-round-of-changes-measured-on-all-82-components).
 
 ## Hybrid retrieval
 

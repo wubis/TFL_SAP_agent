@@ -96,16 +96,17 @@ class ReviewStore:
     sidecar file because the shared review record has no time fields.
     """
 
-    def __init__(self, path, entries, schema=None, conventions=None):
+    def __init__(self, path, entries, schema=None, conventions=None, saps=()):
         self.path = Path(path)
         self.timing_path = self.path.with_name(self.path.name + ".timing.jsonl")
         self.entries = {entry["mapping"]["mapping_id"]: entry for entry in entries}
         schema = schema or load_schema()
         self.validator = Draft202012Validator({"$ref": "#/$defs/review", "$defs": schema["$defs"]})
         rules = load_conventions() if conventions is None else conventions
-        self.convention_ids = {rule["convention_id"] for rule in rules}
+        self.rules, self.convention_ids = list(rules), {rule["convention_id"] for rule in rules}
         self.passages_path = self.path.with_name(self.path.name + ".passages.jsonl")
-        self.saps = {(entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]) for entry in entries}
+        # `saps` names SAP versions the caller serves even when no proposal for them is loaded yet.
+        self.saps = {(entry["mapping"]["sap_id"], entry["mapping"]["sap_version"]) for entry in entries} | set(saps)
         self.extra_passages = {}
         if self.passages_path.exists():
             # Passages a reviewer found by search and cited. They are reloaded so the citation can be audited later.
@@ -152,7 +153,7 @@ class ReviewStore:
             known = {passage["passage_id"] for passage in entry["retrieval"]["candidates"]}
             extra = [self.extra_passages[passage_id] for passage_id in cited - known if passage_id in self.extra_passages]
             result = {**entry["retrieval"], "candidates": [*entry["retrieval"]["candidates"], *extra]}
-            corrected = assessment_for(result, correction, self.convention_ids)
+            corrected = assessment_for(result, correction, self.rules)
             status = corrected["status"]
             if status in ("supported", "partially_supported") and not corrected["evidence"]:
                 raise ValueError("This status needs at least one linked SAP quotation")

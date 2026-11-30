@@ -1,47 +1,99 @@
 # Demo Walkthrough
 
-[Project overview](project-overview.md) · [Reviewer interface](build/04-reviewer-interface.md)
+[Project overview](project-overview.md) · [Evaluation report](evaluation-report.md) · [Reviewer interface](build/04-reviewer-interface.md)
 
-This walkthrough traces one component from the shell to the exported matrix, using the development calibration family ANB020-004. It takes about five minutes to present.
+The demo page shows the three development trials and one fictional trial: every shell component, the agent's proposal and the findings behind it, the SAP page with the cited words marked, the agent's steps, the systems side by side, and the development results. With an API key it also runs the agent live on one component. The walkthrough below takes about five minutes.
+
+To see the page with nothing but this repository, run `python3 -m traceability.demo_app` and open the printed address. That shows the fictional trial DEMO-001, whose SAP, shells, and saved runs are in `data/demonstration/`. Every name and rule in it is invented.
+
+The demo page is for showing the project. The [reviewer interface](build/04-reviewer-interface.md) is the tool for the timed reviewer study and keeps its own guide.
 
 ## Before the demo
 
-Download the ANB020-004 statistical methods bundle linked in the [source manifest](../data/source-manifest.json) and install the tools in [README](../README.md). Then produce a run file. With an API key, use the agent:
+Install the tools in the [README](../README.md). Put the three development SAP PDFs from the [source manifest](../data/source-manifest.json) in one folder, with any file names. The page matches them by checksum and refuses to start if one is missing.
+
+For the development trials the page needs a run file for each trial and system it shows, named `agent-<family>-run.jsonl`, `llm_baseline-<family>-run.jsonl`, and `llm_two_pass-<family>-run.jsonl`, in one folder. Those run files are not stored in this repository because they contain SAP text. Use a saved set, or make one (about $5 for the agent, $2 for the general-purpose LLM, and $3 for the two-pass LLM on all three trials):
 
 ```sh
-python3 -m traceability.dev_shells --family NCT03469934 --pdf SAP_001.pdf > runs/anb-components.jsonl
-
-python3 -m traceability.agent --family NCT03469934 --pdf SAP_001.pdf --ocr \
-  --components runs/anb-components.jsonl --log runs/agent-log.jsonl > runs/agent-run.jsonl
+mkdir -p runs/demo-runs
+python3 -m traceability.agent --family NCT03469934 --pdf sources/anb020.pdf --ocr --workers 6 \
+  --components benchmark/development/NCT03469934/components.jsonl > runs/demo-runs/agent-NCT03469934-run.jsonl
+python3 -m traceability.llm_baseline --family NCT03469934 --pdf sources/anb020.pdf --ocr --workers 6 \
+  --components benchmark/development/NCT03469934/components.jsonl > runs/demo-runs/llm_baseline-NCT03469934-run.jsonl
+python3 -m traceability.llm_baseline --conflict-check --family NCT03469934 --pdf sources/anb020.pdf --ocr --workers 6 \
+  --components benchmark/development/NCT03469934/components.jsonl > runs/demo-runs/llm_two_pass-NCT03469934-run.jsonl
 ```
 
-Without a key, the pipeline still parses and retrieves, and every mapping starts as needs review:
+Repeat for `NCT02128555` and `ISRCTN12368131`. Then start the page and open the printed address:
 
 ```sh
-python3 -m traceability.shell_pipeline --pdf SAP_001.pdf --pdf-shells --ocr > runs/agent-run.jsonl
+python3 -m traceability.demo_app --sources sources --runs runs/demo-runs --state runs/demo --max-usd 3
 ```
 
-Start the reviewer interface and open the printed address.
+Without `ANTHROPIC_API_KEY` in the environment the page says "Replay only" and everything except live runs works. With the key it says "Live runs on" and shows the session's spending against a soft limit. One live run happens at a time. The limit is checked before every model call, and a call already in flight is not interrupted, so the session can pass the limit by the cost of one call. A run the limit stops part-way records nothing. The first live run on a trial writes the SAP to the cache and cost $0.89 on ANB020-004. Later runs within a few minutes cost about a tenth of that. Set `TRACEABILITY_SAP_CACHE` to a folder so the page starts in seconds after the first time.
+
+For a reviewer in a study, start the page with `--reviewer NAME`. Decisions and live results then go to `STATE/reviewers/NAME`, every saved decision is tagged with the name, and the Results view is off and cannot be turned on, because it names the reference status of the components the agent gets wrong. Without `--reviewer`, each decision records whether the Results view was on.
+
+Take the backup screenshots before presenting: `node tests/browser/demo_workflow.js http://127.0.0.1:8770 runs/screenshots` walks the steps below and saves one image per step.
+
+## Host a read-only copy
+
+`traceability.demo_export` writes the demo as a folder of static files that a static host can serve, Vercel included. The hosted copy shows saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, and the systems side by side. It cannot run the agent and it saves no review decisions. A static host has no server behind it, and an API key must never sit on a public page.
+
+Everything in the folder is published once it is hosted: the full text of each exported SAP, an image of every page, the shell labels, and each system's answers. So there are two kinds of copy, and no option turns one into the other.
+
+### A public copy
 
 ```sh
-python3 -m traceability.reviewer_app --run runs/agent-run.jsonl --reviews runs/reviews.jsonl \
-  --family NCT03469934 --pdf SAP_001.pdf --ocr
+python3 -m traceability.demo_export --out site
+```
+
+This needs nothing outside the repository. It holds the fictional trial DEMO-001 and nothing else: 19 components, 7 page images, 0.6 MB. It can be put on a public address today.
+
+A development trial enters a public copy only when two things are on record for its SAP and for every one of its shells. The source manifest gives redistribution terms the script recognises as open: a Creative Commons licence, the public domain, or a project-authored document. And [`data/public-hosting-approvals.json`](../data/public-hosting-approvals.json) names the document with the person who approved hosting it and the date. No option overrides either condition, and the list is empty today. Before approving a document, check its pages as well as its terms: the APRIL SAP's cover page carries handwritten signatures, the ANB020-004 pages are headed CONFIDENTIAL and print an internal file path, and the TARVA article prints an author's email address. `--no-page-images` leaves out the page images and keeps the SAP text.
+
+### A restricted copy
+
+```sh
+python3 -m traceability.demo_export --sources sources --runs runs/demo-runs --out site-team --access restricted
+```
+
+This holds every development trial, whatever its terms, with the Results view. It is for the team only. The export enforces that on Vercel by writing a `middleware.js` that Vercel runs before every request. It asks for a user name and password and serves nothing without them. To use it:
+
+1. In the Vercel project, set the environment variables `SITE_USER` and `SITE_PASSWORD`. With either unset, every request is refused.
+2. Deploy the folder.
+3. Open the address in a private browser window and confirm it asks for the password before you give the address to anyone. The middleware is tested as a function in this repository. It has not been tested on Vercel.
+
+Turn on Vercel's own Deployment Protection for the project as well where the plan offers it. On any host other than Vercel the middleware file does nothing, so set up access control on that host before uploading a restricted copy. The page of a restricted copy says "Restricted copy" in its header.
+
+The export also writes `robots.txt` and a `vercel.json` that ask search engines not to index the pages. That is a request to crawlers and restricts nothing.
+
+The `site` and `sources` folders are ignored by git. Deploy the folder directly, for example with `vercel deploy site`, and do not commit a copy that holds SAP text. A second export into the same folder replaces the export's own files and keeps anything else there, such as `.vercel`.
+
+To check an export before publishing it, serve the folder locally and run the browser check:
+
+```sh
+python3 -m http.server 8773 --bind 127.0.0.1 --directory site &
+node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
 ```
 
 ## Steps to show
 
-1. **The shell and its components.** Pick the FEV1 summary table in the shell menu. The left pane lists every component the parser found: the title, the population label, each column and row label, and the footnotes.
-2. **One component in context.** Select the population label, Full Analysis Set. The middle pane shows what the label inherits: the endpoint, the treatment groups, and the shell and SAP versions. Open Shell page to show the original table. With an agent run, open the list of searches the agent ran.
-3. **The evidence.** The right pane shows candidate SAP passages with section and page. Two passages matter here. Section 5.3 defines the Full Analysis Set. Section 17.2.1.1 applies it to the secondary efficacy endpoints, which include FEV1. The label needs both.
-4. **A relevant mention that is not support.** Point to the Safety Analysis Set passage among the candidates. It uses similar words for a different population.
-5. **A review action.** If the proposal cites both passages, accept it. Otherwise press Correct, select the exact words in each passage, press Cite selected text, set the status, and save. Show that a correction with a status of partially supported is refused until an open question is written.
-6. **A component with no SAP support.** Select the `Predicted FEV1 (L)` listing column. Show a search of the whole SAP from the right pane, and that not found in the supplied SAP records an absence, with no claim that the shell is wrong.
-7. **Reopen.** Reload the page. The decisions are still there.
-8. **Export.** Press Export matrix (CSV). Open the file and show one row per quotation, each with its own section and page, the proposed status, the decision, and the status that stands after review.
+1. The shell and its components. Pick "Table: FEV1 summary by visit" in the Shell menu. The left pane lists every component the parser found, each with the agent's proposed status. Open the Shell tab on the right to show the original page.
+2. One finding. Select the population label, Full Analysis Set. The middle pane shows the status, the rationale, and the two findings: the claim and what it applies to. The right pane opens the SAP page with the first quotation marked. Section 5.3 defines the set and Section 17.2.1.1 applies it to the secondary efficacy endpoints, which include FEV1. The label needs both.
+3. A conflict. Select the column `ANB020 (N=XX)`. The agent proposes needs review, and the findings table shows why: the label reads ANB020, and Appendix 2 on scanned page 43 of the SAP gives Dummy1 as the display label for that arm. The open question asks a person which one stands.
+4. The agent's steps. Open the Trace tab and press "Replay the saved run". The steps appear in order with their timings: the candidates from keyword search, each model call, the code check that located every quotation, and the conflict check. With a key, press "Run the agent now" on another component to show the same steps live.
+5. A component with no SAP support. Filter by "Not found" and open one. No passage is cited, and the status records an absence. It makes no claim that the shell is wrong.
+6. The systems. Open "Compare systems" to see keyword search's top passages, the general-purpose LLM's answer, the two-pass LLM's answer where a run of it is loaded, and the agent's answer for the same component.
+7. A review action. Press Accept on one proposal. On another press Correct, search the SAP in the Passages tab, select the exact words in a passage, press "Cite selection", set the status, and save. A correction to partially supported or needs review is refused until an open question is written.
+8. Export. Use "Export matrix: CSV" at the bottom of the list. The file has one row per quotation with its section and page, the proposed status, the decision, and the status that stands after review.
+9. Results. Open the Results view for the measured numbers and their cautions, and "How it works" for the flow diagram.
+
+Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.
 
 ## Points to state while presenting
 
-- Code parses, retrieves, and checks every quotation. The model chooses what to look up and judges whether a passage applies. A person makes the final decision.
+- Code parses, retrieves, locates every quotation, and derives the status from the model's two findings. The model reads and judges. A person makes the final decision.
 - The agent stops after a fixed number of lookups and attempts and hands the component to the reviewer.
-- Reference annotations are never shown to the agent. They are used only for scoring.
-- State which results are measured and which are pending, as listed in the [evaluation report](evaluation-report.md).
+- Reference annotations are never shown to the agent, and the page opens no reference file. They are used only for scoring. The Results view shows the scored report, which names the reference status of the components the agent gets wrong.
+- The development numbers are tuning numbers against reference answers no person has signed off. The gain over a one-pass LLM comes from the second call that checks for conflicts, and from one trial, ANB020-004. A general-purpose LLM given that same second call scores within one component of the agent. The held-out trials have not been run.

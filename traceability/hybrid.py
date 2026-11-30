@@ -2,8 +2,8 @@
 
 The output has the same shape as the BM25 retrieval command, so the same scorer compares them.
 
-    python3 -m traceability.hybrid --family NCT03469934 --pdf SAP_001.pdf --ocr \
-      --components benchmark/development/NCT03469934/components.jsonl \
+    python3 -m traceability.hybrid --family FAMILY_ID --pdf sap.pdf --ocr \
+      --components benchmark/development/FAMILY_ID/components.jsonl \
       --embedder fastembed:BAAI/bge-small-en-v1.5 --top-k 10 > /tmp/hybrid-retrieval.jsonl
 
 The embedding model is a choice the team still has to make. Two local loaders are provided, and any

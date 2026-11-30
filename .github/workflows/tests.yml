@@ -1,0 +1,29 @@
+# Runs the test suite on every pull request and on every push to main.
+# The suite makes no network calls and needs no API key: tests/conftest.py refuses any connection that is not to loopback.
+# The browser checks in tests/browser/ are not run here, because they need the SAP PDFs, which are not in the repository.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install Ghostscript and Tesseract
+        run: sudo apt-get update && sudo apt-get install -y ghostscript tesseract-ocr
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+      - name: Run the tests
+        run: python -m pytest -q

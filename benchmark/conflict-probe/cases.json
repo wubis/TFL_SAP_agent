@@ -1,0 +1,536 @@
+{
+ "note": "Each case is one shell component and an assessor finding of support, as the conflict check receives them. 'expect' says whether the fictional SAP prescribes something else for a value the label states. The traps are rules that look like a contradiction and are stated for something else.",
+ "cases": [
+  {
+   "case_id": "conflict-group-label",
+   "type": "true conflict",
+   "expect": "conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_column",
+    "label": "Low dose (N=XX)",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Change from baseline in pain score",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Low dose",
+      "High dose",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "High dose (N=XX)",
+      "Placebo (N=XX)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 2,
+     "quote": "are presented by treatment group"
+    }
+   ],
+   "why": "Page 5 fixes the column labels of every table: Velmarin 10 mg, Velmarin 20 mg, and Placebo."
+  },
+  {
+   "case_id": "conflict-listing-order",
+   "type": "true conflict",
+   "expect": "conflict",
+   "output_type": "listing",
+   "component": {
+    "kind": "footnote",
+    "label": "Sorted by visit date and then by participant number.",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Adverse events",
+     "visit": null,
+     "treatment_groups": [],
+     "surrounding_labels": [
+      "Listing of adverse events"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set"
+    }
+   ],
+   "why": "Page 5: all listings are sorted by site and then by participant number."
+  },
+  {
+   "case_id": "conflict-time-origin",
+   "type": "true conflict",
+   "expect": "conflict",
+   "output_type": "figure",
+   "component": {
+    "kind": "figure_axis",
+    "label": "Time since first dose (weeks)",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Time to first rescue medication",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Kaplan-Meier estimate"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 3,
+     "quote": "Time to first rescue medication is shown in a Kaplan-Meier figure"
+    }
+   ],
+   "why": "Page 3: time to event analyses in all figures measure time from randomization."
+  },
+  {
+   "case_id": "conflict-population",
+   "type": "true conflict",
+   "expect": "conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "population_label",
+    "label": "Full Analysis Set",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Adverse events by system organ class and preferred term",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Summary of adverse events"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 1,
+     "quote": "The Full Analysis Set (FAS) includes all randomized participants who received at least one dose of study drug"
+    }
+   ],
+   "why": "Page 4: adverse events are summarized in the Safety Set."
+  },
+  {
+   "case_id": "conflict-unit",
+   "type": "true conflict",
+   "expect": "conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_row",
+    "label": "Hemoglobin (g/dL)",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Laboratory values",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Creatinine (umol/L)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 4,
+     "quote": "Laboratory values are reported"
+    }
+   ],
+   "why": "Page 4: laboratory values are reported in SI units, and g/dL is a conventional unit."
+  },
+  {
+   "case_id": "conflict-exception-for-another-analysis",
+   "type": "true conflict beside an exception for another analysis",
+   "expect": "conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_column",
+    "label": "Velmarin (pooled) (N=XX)",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Adverse events by system organ class and preferred term",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin (pooled)",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Placebo (N=XX)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set"
+    }
+   ],
+   "why": "Pooling is provided for the subgroup analysis by region only. Page 5 fixes the columns of every other table."
+  },
+  {
+   "case_id": "conflict-exception-for-another-output",
+   "type": "true conflict beside an exception for another output",
+   "expect": "conflict",
+   "output_type": "listing",
+   "component": {
+    "kind": "footnote",
+    "label": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Serious adverse events",
+     "visit": null,
+     "treatment_groups": [],
+     "surrounding_labels": [
+      "Listing of serious adverse events"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set"
+    }
+   ],
+   "why": "The exception on page 5 is for the table of serious adverse events. This is a listing, and all listings are sorted by site and then by participant number."
+  },
+  {
+   "case_id": "trap-other-visit",
+   "type": "rule for another visit and endpoint",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_row",
+    "label": "Week 12",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Primary endpoint: change from baseline in pain score",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Baseline",
+      "LS mean (SE)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 2,
+     "quote": "The primary endpoint is the change from baseline in the pain score at Week 12"
+    }
+   ],
+   "why": "'Secondary endpoints are assessed at Week 24' is stated for the secondary endpoints. The row is the primary endpoint."
+  },
+  {
+   "case_id": "trap-other-endpoint",
+   "type": "rule for another endpoint",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_row",
+    "label": "LS mean (SE)",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Primary endpoint: change from baseline in pain score",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "95% CI"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 2,
+     "quote": "Least squares means, standard errors, and two-sided 95% confidence intervals are presented by treatment group"
+    }
+   ],
+   "why": "'Continuous secondary endpoints are summarized with the median and interquartile range' is stated for secondary endpoints."
+  },
+  {
+   "case_id": "trap-other-population",
+   "type": "rule for another population",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "population_label",
+    "label": "Safety Set",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Adverse events by system organ class and preferred term",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Summary of adverse events"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 4,
+     "quote": "Adverse events are summarized in the Safety Set"
+    }
+   ],
+   "why": "'It is analyzed in the FAS' is stated for the primary endpoint, not for adverse events."
+  },
+  {
+   "case_id": "trap-other-analysis",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_row",
+    "label": "Geometric mean (CV%)",
+    "context": {
+     "population": "PK Set",
+     "endpoint": "Plasma concentration",
+     "visit": "Week 4",
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg"
+     ],
+     "surrounding_labels": [
+      "n"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 3,
+     "quote": "Plasma concentrations are summarized in the PK Set with the geometric mean and the coefficient of variation"
+    }
+   ],
+   "why": "The least squares means of page 2 and the medians of the secondary endpoints are stated for other analyses."
+  },
+  {
+   "case_id": "trap-exception-population",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "population_label",
+    "label": "Per Protocol Set",
+    "context": {
+     "population": "Per Protocol Set",
+     "endpoint": "Sensitivity analysis: change from baseline in pain score",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Sensitivity analysis of the primary endpoint"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 3,
+     "quote": "The primary analysis is repeated in the PPS"
+    }
+   ],
+   "why": "'It is analyzed in the FAS' is the primary analysis. Section 5.3 puts the sensitivity analysis in the PPS."
+  },
+  {
+   "case_id": "trap-exception-order",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "footnote",
+    "label": "Sorted by decreasing frequency in the Velmarin 20 mg group.",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Serious adverse events",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Table of serious adverse events"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 5,
+     "quote": "it is sorted by decreasing frequency in the Velmarin 20 mg group"
+    }
+   ],
+   "why": "The listing order of page 5 is for listings, and the page names this table as an exception to the table order."
+  },
+  {
+   "case_id": "trap-same-in-other-words",
+   "type": "same value in other words",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_row",
+    "label": "Creatinine (umol/L)",
+    "context": {
+     "population": "Safety Set",
+     "endpoint": "Laboratory values",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Hemoglobin (g/L)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 4,
+     "quote": "Laboratory values are reported in SI units"
+    }
+   ],
+   "why": "umol/L is an SI unit, so the label follows the rule."
+  },
+  {
+   "case_id": "trap-silence",
+   "type": "the SAP is silent",
+   "expect": "no_conflict",
+   "output_type": "figure",
+   "component": {
+    "kind": "figure_legend",
+    "label": "Dashed line: Placebo",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Time to first rescue medication",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Solid line: Velmarin 20 mg"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 3,
+     "quote": "Time to first rescue medication is shown in a Kaplan-Meier figure"
+    }
+   ],
+   "why": "The SAP gives no line styles. The group name Placebo matches page 5."
+  },
+  {
+   "case_id": "trap-context-only",
+   "type": "value that belongs to another component",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_row",
+    "label": "n",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Primary endpoint: change from baseline in pain score",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Low dose",
+      "High dose",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "LS mean (SE)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 2,
+     "quote": "are presented by treatment group"
+    }
+   ],
+   "why": "The column labels in the context depart from page 5, and they are other components. The row's own label states only n."
+  },
+  {
+   "case_id": "trap-exception-group-label",
+   "type": "exception that resolves the difference",
+   "expect": "no_conflict",
+   "output_type": "table",
+   "component": {
+    "kind": "table_column",
+    "label": "Velmarin (pooled) (N=XX)",
+    "context": {
+     "population": "Full Analysis Set",
+     "endpoint": "Subgroup analysis by region: change from baseline in pain score",
+     "visit": "Week 12",
+     "treatment_groups": [
+      "Velmarin (pooled)",
+      "Placebo"
+     ],
+     "surrounding_labels": [
+      "Placebo (N=XX)",
+      "Region"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 3,
+     "quote": "the column of the pooled group is labelled Velmarin (pooled)"
+    }
+   ],
+   "why": "Section 5.3.1 provides the pooled column for this analysis, so the general column rule of page 5 does not decide it."
+  },
+  {
+   "case_id": "trap-other-analysis-time-origin",
+   "type": "rule for another analysis",
+   "expect": "no_conflict",
+   "output_type": "figure",
+   "component": {
+    "kind": "figure_axis",
+    "label": "Time since first dose (weeks)",
+    "context": {
+     "population": "PK Set",
+     "endpoint": "Plasma concentration over time",
+     "visit": null,
+     "treatment_groups": [
+      "Velmarin 10 mg",
+      "Velmarin 20 mg"
+     ],
+     "surrounding_labels": [
+      "Geometric mean plasma concentration (ng/mL)"
+     ]
+    }
+   },
+   "support": [
+    {
+     "page": 3,
+     "quote": "Plasma concentrations are summarized in the PK Set"
+    }
+   ],
+   "why": "'Time to event analyses in all figures measure time from randomization' is stated for time to event analyses. This figure shows concentrations."
+  }
+ ]
+}
