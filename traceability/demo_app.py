@@ -260,7 +260,7 @@ class Workbench:
         if demonstration:
             # The fictional trial ships with the repository: its PDF, its components, and saved runs of each system.
             family, pdf, components = demo_family.load()
-            own = Path(runs) if runs and (Path(runs) / f"agent-{family['family_id']}-run.jsonl").is_file() else demo_family.FOLDER / "runs"
+            own = Path(runs) if runs and (Path(runs) / f"agent-{family['family_id']}-run.jsonl").is_file() else demo_family.FOLDER / "saved-runs"
             self.trials[family["family_id"]] = Trial(family, pdf, own, self.state, ocr, tags, components)
         if not self.trials:
             raise ValueError("No development SAP PDF from the source manifest was found in the sources folder")

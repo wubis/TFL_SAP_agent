@@ -5,7 +5,7 @@ can: DEMO-001, its product, and every rule in its SAP are made up, and the whole
 data/demonstration/. It has no reference answers and is no part of the benchmark. It exists so the
 demo can be opened, exported, and hosted with nothing but this repository.
 
-    python3 -m traceability.demo_family --out data/demonstration/runs
+    python3 -m traceability.demo_family --out data/demonstration/saved-runs
 
 runs the agent, the general-purpose LLM, and the two-pass LLM on its nineteen components and writes
 the run files the demo shows. Credentials come from the environment (ANTHROPIC_API_KEY). The text is
@@ -81,7 +81,7 @@ def run_all(out, client, model, effort, max_usd=3.0, workers=4):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=Path, default=FOLDER / "runs")
+    parser.add_argument("--out", type=Path, default=FOLDER / "saved-runs")
     parser.add_argument("--model", default=os.environ.get("TRACEABILITY_MODEL", DEFAULT_MODEL))
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"))
     parser.add_argument("--max-usd", type=float, default=3.0, help="Soft spending limit for the three runs together")
