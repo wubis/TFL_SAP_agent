@@ -10,6 +10,8 @@
 
 Status on November 30, 2026. A teammate's review of the pull request found two faults in the conflict check and asked for a stricter evidence measure, a different treatment of uncertainty, and a two-pass LLM baseline. Section 5.8 describes the changes and the results with the references as they are on main. Section 5.9 gives the same code with the benchmark revision of November 29, which is proposed in its own pull request and awaits a teammate's sign-off. The main finding is new: a general-purpose LLM that makes the agent's second call scores within one component of the agent.
 
+Status on December 1, 2026. Richa Singh reviewed the reference answers, and the team confirmed them as the ground truth. Section 5.10 applies her development decisions and gives the current development numbers, from runs made after two proposed display conventions were taken out of force. Some held-out answers were exposed to development that day, and section 8 sets out how that is handled. Her held-out decisions are to be applied by a person who is not tuning the agent, as section 8 describes.
+
 ## 1. Question
 
 Can an agent link individual components of table, figure, and listing (TFL) shells to the statistical analysis plan (SAP) passages that support them, so reviewers can inspect the basis for each reporting specification?
@@ -31,29 +33,29 @@ Six trial families, frozen on November 13, 2026 in the [source manifest](../data
 
 | Shell type | Components | | Reference status | Components |
 | --- | ---: | --- | --- | ---: |
-| Table | 57 | | supported | 39 |
-| Listing | 17 | | partially supported | 21 |
-| Figure | 8 | | not found in the supplied SAP | 15 |
-| | | | needs review | 7 |
+| Table | 57 | | supported | 35 |
+| Listing | 17 | | partially supported | 22 |
+| Figure | 8 | | not found in the supplied SAP | 16 |
+| | | | needs review | 9 |
 
-The status counts are those after the recheck of November 29 (section 5.7). Before it they were 35, 23, 16, and 8.
+The status counts are those after the human review of December 1, 2026 (section 5.10). Before it, on main, they were 35, 23, 16, and 8. The AI recheck of November 29 (section 5.7) had proposed 39, 21, 15, and 7.
 
-Each reference record can carry `challenge_cases` tags from the proposal's list. Five follow from the record and are filled by `benchmark/challenge_tags.py`. Three need an annotator's judgment and have not been assigned yet.
+Each reference record can carry `challenge_cases` tags from the proposal's list. Five follow from the record and are filled by `benchmark/challenge_tags.py`. Three need an annotator's judgment. The review of December 1 assigned one of them to one development record.
 
 | Challenge case | Development records | How it is tagged |
 | --- | ---: | --- |
-| Evidence across multiple sections | 29 | Derived from the record |
-| Incomplete specification | 21 | Derived from the record |
-| Unsupported footnote | 0 | Derived from the record |
+| Evidence across multiple sections | 25 | Derived from the record |
+| Incomplete specification | 22 | Derived from the record |
+| Unsupported footnote | 1 | Derived from the record |
 | Convention-only component | 1 | Derived from the record |
-| Alternative valid passages | 2 | Derived from the record |
+| Alternative valid passages | 0 | Derived from the record |
 | Paraphrased label | not yet tagged | Annotator |
-| Similar analysis for a different population | not yet tagged | Annotator |
+| Similar analysis for a different population | 1 | Annotator |
 | General convention with an endpoint-specific exception | not yet tagged | Annotator |
 
-Also countable from the records: 40 components need more than one passage or claim, 7 have a needs-review reference status, and 6 have evidence on a scanned page. The one unsupported footnote became a needs-review record in the recheck, so development now has no record for that case.
+Also countable from the records: 37 components need more than one passage or claim, 9 have a needs-review reference status, and 6 have evidence on a scanned page. The review made the constructed FEV1 footnote a needs-review record and the ANB020-004 plot note the one unsupported footnote.
 
-Unsupported footnotes and convention-only components have one record or none, and alternative valid passages have two. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
+Unsupported footnotes, convention-only components, and alternative valid passages have one record or none. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
 
 Six families is the final count unless a new family fills a gap. A rule in the [source notes](../data/README.md#adding-a-family-after-the-freeze) fixes the partition of any added family before its documents are opened.
 
@@ -281,7 +283,7 @@ Estimated API spend for this round is about $129, and about $141 since the first
 
 ### 5.7 After the rulings
 
-This section and section 5.9 are scored against the development references as rechecked on November 29. The recheck, the amended annotation and terminology guides, the two proposed display conventions, and the rulings in the shared rule text are in a separate pull request, the benchmark revision on branch `claude/benchmark-rulings`. In this branch the references, the guides, the conventions, and the rule text are as they were before the rulings. The general retrieval rule in point 1 below is in this branch.
+This section and section 5.9 are scored against the development references as rechecked on November 29. The recheck, the amended annotation and terminology guides, the two proposed display conventions, and the rulings in the shared rule text form the benchmark revision, which is proposed in its own pull request apart from the changes to the systems. The general retrieval rule in point 1 below belongs to the systems.
 
 November 29, 2026. The project received answers to seven questions this report had listed as open: five about recurring annotation cases, one about adopting the two-finding rule in the guides, and one about the retrieval rules that named development trials. Four things followed, in this order.
 
@@ -427,7 +429,7 @@ Estimated API spend for this step is about $89, using list prices: $83 recorded 
 
 ### 5.9 The same code with the benchmark revision
 
-The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](https://github.com/wubis/TFL_SAP_agent/blob/claude/benchmark-rulings/benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
+The benchmark revision of November 29 (section 5.7) is proposed in its own pull request: the amended guide and terminology, two display conventions, seven changed references, and the rulings in the shared rule text. [The sign-off request](../benchmark/development/sign-off-request-2026-11-29.md) lists every item a teammate has to approve. With that revision in place, the same code gives:
 
 | System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Model calls per run | Estimated cost per run |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -456,6 +458,64 @@ How much of the difference from section 5.8 is the references: the same runs sco
 Two of the seven changed references need a decision before any of these numbers is final. The TARVA rows "At 26 weeks, mean (sd)" and "At 52 weeks, mean (sd)" were rechecked as partially supported. Every system answers not found on both in every run, and the ruling on silence supports that answer. If a teammate decides they are not found, every system gains two components in every run and no comparison changes. The sign-off request sets out both readings. The references were left as rechecked, because changing the key after the systems' answers were known is a decision for a person.
 
 The agent ablations were not rerun. Neither makes the second call, and the code they use has not changed: on retrieved passages only the agent scored 73 in one run, and without the conflict check 71.
+
+### 5.10 After the human review of the references
+
+December 1, 2026. Richa Singh reviewed the reference answers and changed the status of two development records and eighteen held-out records. The development references are now the references on main with her two changes:
+
+| Component | Before | After | Her reason, in short |
+| --- | --- | --- | --- |
+| ANB020-004 plot note: "Actual plot will have x- and y-axes and time points modified according to actual study data" | partially supported | not found | The note's claim appears nowhere in the SAP. Section 20 supports the x-axis itself, not this note. |
+| ANB020-004 FEV1 footnote: "Omit visits with fewer than five observed participants in either treatment arm." | not found | needs review | Section 17.2.1.1 summarizes FEV1 at all time points where assessment is done, and no exception sets a minimum count. |
+
+The five other changes the AI recheck of November 29 proposed are not adopted. She signed off the three development families on December 1, and the sign-off is recorded in the source manifest. Her full reasons are in `benchmark/development/review-2026-12-01.json`. For the footnote the record keeps the evidence of the AI recheck record, which cites the passage her reason cites. The three development families validate against their SAP PDFs.
+
+The team confirmed on December 1 that the reviewed references are the ground truth.
+
+A review of the benchmark revision then found that the two display conventions marked proposed were still being sent to every system, because the code filtered conventions by scope and not by approval. They were taken out of force (commit `842b466`): a proposed convention is not sent to any system, cannot be recorded by a reviewer, and may not appear in a reference. Each system was then run three more times. These are the current development numbers, scored against the reviewed references:
+
+| System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Estimated cost per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keyword search (BM25, 10 candidates) | not applicable | 82/121 | not applicable | 37/66 | none cited | none |
+| General-purpose LLM | 74, 74, 73 of 82 | 106, 104, 104 of 121 | 83, 83, 85 | 55, 53, 54 of 66 | 0, 1, 0 | about $2.00 |
+| Two-pass LLM | 78, 77, 75 | 107, 108, 107 | 87, 87, 87 | 54, 55, 54 | 0, 0, 0 | about $3.20 |
+| Agent | 77, 77, 76 | 108, 109, 108 | 89, 89, 88 | 55, 56, 56 | 0, 0, 0 | about $4.70 |
+
+| Comparison | Difference, each run against each run | Only the first gets right, by majority of runs | Only the second | Sign test p |
+| --- | --- | ---: | ---: | ---: |
+| Two-pass LLM against general-purpose LLM | +1 to +5, mean +3.0 | 4 | 1 | 0.38 |
+| Agent against general-purpose LLM | +2 to +4, mean +3.0 | 4 | 1 | 0.38 |
+| Agent against two-pass LLM | -2 to +2, mean 0.0 | 0 | 0 | 1.00 |
+
+| Reference answer | Components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | --- | --- | --- |
+| supported | 35 | 35, 35, 34 | 35, 35, 35 | 35, 35, 34 |
+| partially supported | 22 | 21, 21, 21 | 21, 20, 18 | 20, 19, 20 |
+| not found in the supplied SAP | 16 | 15, 15, 15 | 15, 15, 15 | 15, 16, 15 |
+| needs review | 9 | 3, 3, 3 | 7, 7, 7 | 7, 7, 7 |
+
+| Trial | Components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | --- | --- | --- |
+| ANB020-004 | 64 | 59, 59, 59 | 63, 63, 62 | 63, 63, 63 |
+| TARVA | 7 | 5, 5, 5 | 5, 5, 5 | 5, 5, 5 |
+| APRIL | 11 | 10, 10, 9 | 10, 9, 8 | 9, 9, 8 |
+
+The earlier runs scored against the same reviewed references, statuses correct of 82:
+
+| State of the systems | General-purpose LLM | Two-pass LLM | Agent |
+| --- | --- | --- | --- |
+| Rule text with the rulings, proposed conventions still sent (the runs of section 5.9) | 73, 73, 72 | 76, 77, 76 | 77, 76, 76 |
+| Rule text before the rulings, as on main (the runs of section 5.8) | 73, 72, 71 | 76, 76, 76 | 77, 76, 76 |
+
+What these runs show:
+
+- The comparison does not change. The second call gives the gain over a one-pass LLM, and the agent and the two-pass LLM are level: no component is right for one and wrong for the other by majority of runs.
+- Neither the rulings in the rule text nor the two proposed conventions move any system by more than about one component on these trials.
+- The gain from the second call is on ANB020-004. On APRIL the one-pass LLM is the highest of the three in these runs, by one component or less.
+- The plot note is now a not-found footnote, so development again has an unsupported-footnote case. The FEV1 footnote is a conflict case.
+- The agent is wrong in at least two of three runs on five components: the two TARVA rows, the APRIL control arm, Patient No./Treatment, and P-value. On the two TARVA rows the record says needs review and every system answers not found in every run, which is what the shared rule text gives. The reviewed record is the ground truth, so these are errors of the systems. The rule text was not changed to remove them, because the systems are frozen after held-out answers were exposed to development (section 8).
+
+Full tables are in `results/development-2026-12-01-reviewed/report.md`. Estimated API spend for this step is about $31, using list prices: $29.69 for the nine runs and $1.46 for new runs on the fictional trial. That makes about $355 since the first live call.
 
 ## 6. Reviewer effort
 
@@ -519,7 +579,25 @@ The cause list for unmatched links still applies to the adjudication in section 
 
 ## 8. Held-out evaluation
 
-Not run. One person runs it once. The team will set the freeze date several days before the report is due, so the unmatched-link check and the write-up fit. After the run nobody changes the agent.
+Not run. One person runs it once.
+
+Before the freeze, the held-out decisions of the review of December 1 have to be applied by a person who is not tuning the agent:
+
+```sh
+python3 benchmark/apply_review.py --partition held_out --changes <the reviewer's changes file>
+```
+
+It checks every entry and writes nothing. It refuses an entry written from another status, or one that would leave a record without the evidence or the open question its new status needs, and says which. Add what it asks for to the entry, or to a supplement file passed with `--supplement`, run it again with `--write`, then run `benchmark/challenge_tags.py --partition held_out --write`, `benchmark/validate_calibration.py --family <ID> --pdf <SAP> --require-reviewed` for each held-out family, and `benchmark/sign_off.py` for each family. The team will set the freeze date several days before the report is due, so the unmatched-link check and the write-up fit. After the run nobody changes the agent.
+
+Held-out answers that development has seen. The reviewer's changes file of December 1 gives the new status and the reason for 18 of the 82 held-out components, and it was read in the session that develops the systems. `benchmark/exposure-record.json` names those 18 components, without their answers, and sets out how the project handles this:
+
+- Everything that can change how a system behaves is frozen as of December 1: every module the systems import, directly or through another module, the shell readers, the display conventions, the schema, the pinned dependencies in `requirements.txt`, and the evaluation settings in `benchmark/evaluation-config.draft.json`. That is 22 files, listed in `benchmark/exposure.py`. `tests/test_exposure.py` fails when one of them changes, until the change is entered in the record with its reason, and it fails when a system imports a module the freeze does not list. A change is entered only when a person requires it for a reason that does not come from held-out content. One such change was made: proposed display conventions were taken out of force at a reviewer's request. The first version of the freeze covered 15 of the 22 files. None of the seven added at a reviewer's request had changed since the last commit before the exposure.
+- The source manifest is outside this freeze, because the held-out sign-off is written into it. The evaluation freeze of step 1 below covers it.
+- The held-out report gives every measure for all 82 components and for three groups: the 18 components whose answers were exposed, the 64 whose answers were not directly exposed, and the components of NCT03975894, the one held-out trial in which no answer was exposed. Every measure means the status and evidence measures for each system, quotation verification for each system, and keyword retrieval at each number of candidates.
+- The 64 are not an independent held-out set. The 18 exposed components belong to two of the three held-out trials, ISRCTN11079129 and NCT03905330, so the other components of those two trials share a SAP and its analysis rules with answers that development has seen. What was read could shape a later change to the systems even where a component's own answer was never read. Results on the 64 are reported as results on components whose answers were not directly exposed, with the trial that has no exposed answer beside them as the closest to an independent test. That is one trial, so it says nothing about how results vary between trials.
+- An independent test needs a fresh trial family. The manifest lists two reserve trials with public SAPs, NCT02531035 (inTandem3) and NCT05345691 (DEVOTE Part 1). Neither has a verified authentic shell, so a family built from one would use a constructed shell. People who do not tune the systems would have to build it, annotate it, and sign it off, and the session that develops the systems would have to stay out of it. This has not been done.
+- The shared rule text was not brought into line with the reviewed references on the two TARVA rows, because that would be tuning after the exposure.
+- The runner refuses to start when a frozen file differs from the frozen state.
 
 1. On a clean checkout at the end of development, `python3 benchmark/freeze_config.py --date <date>` writes the frozen configuration with the exact model identifiers and a fingerprint of the protected code, schema, conventions, and manifest.
 2. Commit that file alone and tag the commit.

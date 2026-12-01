@@ -1,0 +1,29 @@
+{
+  "reviewer": "Richa Singh",
+  "date": "2026-12-01",
+  "note": "Status changes from the reviewer's check. Components not listed keep their current status. annotator_tags uses only the three annotator-set tags; run benchmark/challenge_tags.py for the derived ones.",
+  "changes": [
+    {
+      "trial": "ANB020-004",
+      "partition": "development",
+      "component_id": "NCT03469934-FIGURE-14.4.2.1:illustrative-plot-note",
+      "label": "Actual plot will have x- and y-axes and time points modified according to actual study data",
+      "from": "partially_supported",
+      "to": "not_found_in_supplied_sap",
+      "reason": "The note's claim, that the drawn axes and time points will be modified to fit the actual study data, appears nowhere in the SAP. §20 (p38) only says PD plots are 'presented by nominal sampling time on a linear scale', which supports the x-axis itself, not this note. The PK rule on p35 plots individual data 'by actual sampling times', but that is a different endpoint and output. Searched for: axis/axes, actual, modified, time points, scale.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "ANB020-004",
+      "partition": "development",
+      "component_id": "NCT03469934-CHALLENGE-FEV1:invented-minimum",
+      "label": "Omit visits with fewer than five observed participants in either treatment arm.",
+      "from": "not_found_in_supplied_sap",
+      "to": "needs_review",
+      "reason": "§17.2.1.1 (p25) says FEV1 is summarized 'at all time points where assessment is done'. The footnote's rule to omit visits with fewer than five observed participants departs from that 'all' rule, and no endpoint-specific exception sets a minimum count (searched: minimum, fewer than, at least, omit, exclude). An applicable passage conflicts with the label, so needs review, with both sides quoted.",
+      "annotator_tags": []
+    }
+  ]
+}

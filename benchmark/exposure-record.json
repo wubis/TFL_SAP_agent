@@ -1,0 +1,87 @@
+{
+ "note": "What the development of the systems has seen of the held-out references, and the freeze that follows. benchmark/exposure.py reads this file. It holds component IDs only, never a reference status or a reason.",
+ "exposures": [
+  {
+   "date": "2026-12-01",
+   "partition": "held_out",
+   "what": "The reviewer's changes file of December 1, 2026 gives the earlier status, the new status, and the reason for each of these components. It was read in the AI session that develops the systems, when the file was handed over so that its development entries could be applied. No file under benchmark/held_out/ was opened.",
+   "component_ids": [
+    "ISRCTN11079129-TABLE-6:fu1-n",
+    "ISRCTN11079129-TABLE-6:fu1-mean",
+    "ISRCTN11079129-TABLE-6:fu1-median",
+    "ISRCTN11079129-TABLE-6:fu1-range",
+    "ISRCTN11079129-TABLE-6:fu2-n",
+    "ISRCTN11079129-TABLE-6:fu2-mean",
+    "ISRCTN11079129-TABLE-6:fu2-median",
+    "ISRCTN11079129-TABLE-6:fu2-range",
+    "ISRCTN11079129-TABLE-6:fu3-n",
+    "ISRCTN11079129-TABLE-6:fu3-mean",
+    "ISRCTN11079129-TABLE-6:fu3-median",
+    "ISRCTN11079129-TABLE-6:fu3-range",
+    "ISRCTN11079129-FIGURE-3:time",
+    "NCT03905330-TABLE-14.2.2.2.1:source-listings",
+    "NCT03905330-LISTING-16.7.1:age-sex",
+    "NCT03905330-LISTING-16.7.1:analysis-visit",
+    "NCT03905330-LISTING-16.7.1:flag",
+    "NCT03905330-LISTING-16.7.1:flag-rule"
+   ]
+  }
+ ],
+ "system_freeze": {
+  "date": "2026-12-01",
+  "fingerprint": "aa47668d7716fd0999c8f57a08d62760fa907a6029f444ea087bb5653e20f80b",
+  "covers": "the files listed as SYSTEM_FILES in benchmark/exposure.py: every module the systems import, directly or through another module, the shell readers, the display conventions every system is sent, the evaluation settings the systems run with, the schema, and the pinned dependencies",
+  "coverage_widened": {
+   "date": "2026-12-01",
+   "required_by": "The second review of the benchmark revision pull request, which found that the freeze left out dependencies, the schema, and the evaluation settings.",
+   "files_added": [
+    "traceability/provenance.py",
+    "traceability/shell_pipeline.py",
+    "traceability/anb020_shells.py",
+    "traceability/dev_shells.py",
+    "benchmark/evaluation-config.draft.json",
+    "schemas/traceability.schema.json",
+    "requirements.txt"
+   ],
+   "state_of_the_added_files": "None of them has changed since commit 3fe610e, the last commit before the exposure. `git diff 3fe610e -- <the files added>` is empty.",
+   "earlier_fingerprint": "70d1664a52b3ad629bffb41030f664b7cd037fb53178d58250511e2ed257bdcf",
+   "earlier_coverage": "fourteen modules of the traceability package and benchmark/display-conventions.json"
+  },
+  "not_covered": "data/source-manifest.json is left out, because the sign-off of the held-out trials has to be written into it before the evaluation. The evaluation freeze made by benchmark/freeze_config.py covers it, with the whole of traceability/, schemas/, and benchmark/, from the freeze to the held-out run."
+ },
+ "changes_after_exposure": [
+  {
+   "date": "2026-12-01",
+   "commit": "842b466",
+   "files": [
+    "traceability/rubric.py",
+    "traceability/mapping.py"
+   ],
+   "change": "A display convention marked proposed is no longer sent to any system or accepted in a mapping.",
+   "required_by": "The review of the benchmark revision pull request, which found unapproved conventions in force at run time.",
+   "from_held_out_content": false
+  }
+ ],
+ "not_changed": [
+  {
+   "what": "The shared rule text was not changed to make the systems agree with the reviewed references on the two TARVA mean (sd) rows.",
+   "why": "The team confirmed on December 1, 2026 that the reviewed references are the ground truth. Bringing the rule text into line would be tuning after the exposure, on a pattern one of the exposed records shares. So the disagreement stands as a known error of every system on two development components."
+  }
+ ],
+ "policy": [
+  "Everything that can change how a system behaves stays as frozen. A test fails when a frozen file changes, until the change is entered here with its reason and the fingerprint is updated.",
+  "A change is entered only when a person requires it for a reason that does not come from held-out content.",
+  "The held-out report gives every measure for all components and for three groups: answers exposed to development, answers not directly exposed, and the trial with no exposed answer. Every measure means the mapping measures, quotation verification, and keyword retrieval.",
+  "The components whose answers were not directly exposed are not an independent held-out set. Most of them share a trial, a SAP, and its analysis rules with exposed components. Results on them are reported with that statement beside them.",
+  "The trial with no exposed answer is the closest to an independent test, and it is one trial. An independent test needs a fresh trial family that is built, annotated, and signed off by people who do not tune the systems, and that the session developing the systems never reads.",
+  "Whoever applies the held-out entries of the reviewer's file, or reads the held-out references, does not tune the systems."
+ ],
+ "independence": {
+  "exposed_trials": [
+   "ISRCTN11079129",
+   "NCT03905330"
+  ],
+  "trial_with_no_exposed_answer": "NCT03975894",
+  "fresh_family": "Not built. data/source-manifest.json lists two reserve trials whose SAPs are public and for which no authentic shell has been verified: NCT02531035 and NCT05345691. Building one into a held-out family is work for people who do not tune the systems."
+ }
+}

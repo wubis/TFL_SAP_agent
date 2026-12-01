@@ -16,5 +16,6 @@ def test_agent_package_never_names_benchmark_answer_files():
 def test_only_scoring_scripts_open_reference_annotations():
     readers = sorted(path.name for path in (ROOT / "benchmark").glob("*.py")
                      if "reference-annotations" in path.read_text(encoding="utf-8"))
-    assert readers == ["adjudication.py", "challenge_tags.py", "compare_runs.py", "coverage_report.py", "development_report.py",
+    # apply_review.py writes a reviewer's changes into the references. None of the systems under evaluation calls it.
+    assert readers == ["adjudication.py", "apply_review.py", "challenge_tags.py", "compare_runs.py", "coverage_report.py", "development_report.py",
                        "evaluate.py", "score_development_mappings.py", "score_development_retrieval.py", "validate_calibration.py"]

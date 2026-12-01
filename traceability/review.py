@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator
 
 from traceability.mapping import assessment_for
 from traceability.retrieval import ROOT
+from traceability.rubric import approved
 
 
 ACTIONS = ("pending", "accept", "correct", "reject")
@@ -31,8 +32,9 @@ def load_schema():
 
 
 def load_conventions():
+    """The approved display conventions. One that is only proposed is not offered to a reviewer."""
     document = json.loads((ROOT / "benchmark/display-conventions.json").read_text(encoding="utf-8"))
-    return document["conventions"]
+    return approved(document["conventions"])
 
 
 def read_jsonl(path):

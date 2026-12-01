@@ -60,3 +60,7 @@ def test_conventions_are_offered_by_scope():
              {"convention_id": "everywhere", "applies_to": "all_shells"}, {"convention_id": "old-style"}]
     assert [rule["convention_id"] for rule in conventions_for(rules, False)] == ["everywhere"]
     assert len(conventions_for(rules, True)) == 3  # no scope recorded: constructed shells only
+    # Only an approved convention is in force. One with no status recorded counts as approved.
+    waiting = [*rules, {"convention_id": "waiting", "applies_to": "all_shells", "status": "proposed"}]
+    assert [rule["convention_id"] for rule in conventions_for(waiting, False)] == ["everywhere"]
+    assert len(conventions_for(waiting, True)) == 3

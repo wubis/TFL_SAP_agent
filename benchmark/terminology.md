@@ -50,8 +50,14 @@ A component is the smallest selectable unit of a shell that carries a reporting 
 | Evidence group | In a reference annotation, one claim the evidence must establish. Every group must be covered. Inside a group, any one alternative is enough, and all passages in that alternative are required together. |
 | Equivalent span | A different quotation that establishes the same claim as a reference anchor. Scoring accepts it after a blind human ruling. |
 | Unverified link | A link whose quotation cannot be found in the passage it cites, or whose source passage was not saved. It never earns credit. |
-| Display convention | A presentation rule the team has approved, recorded in the display convention list with its scope. It is never given a SAP citation. |
+| Display convention | A presentation rule the team has approved, recorded in the display convention list with its scope and the shells it applies to. It is never given a SAP citation. |
+| Claim | What a component's own label says will be shown. It is judged apart from the item the claim applies to, such as the parameter above a statistic row. |
+| Absence | The SAP is silent about the claim. A list that omits an item is silent about that item. An absence gives `not_found_in_supplied_sap`, with the searches recorded. It cannot be claimed when the search could not be completed, for example because a scanned page cannot be read: that gives `needs_review`. |
+| Conflict | A SAP passage exists, applies to this output, and prescribes something the label cannot coexist with, or two applicable passages or two readings disagree. A conflict gives `needs_review` with both sides quoted. It is flagged for a person and is never recorded as a violation. |
+| Unfilled slot | A placeholder in a shell label, such as `(N=XX)` or `(units)`. It is the layout, not a missing detail. The annotator traces what the slot promises and gives the normal status. A label is an incomplete specification only when it leaves out something needed to know what will be shown. |
 | Extraction method | `pdf_text` for a text layer, `ocr` for a scanned page. Check OCR quotations against the page image when a character affects the meaning. |
+
+The rows Claim, Absence, Conflict, and Unfilled slot were proposed on November 29, 2026 with the rulings in the annotation guide. They take effect when a teammate approves them. Each entry of the display convention list records in `status` whether it is approved or proposed.
 
 ## Support statuses
 

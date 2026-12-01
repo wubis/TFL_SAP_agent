@@ -50,6 +50,10 @@ python3 -m traceability.demo_export --out site
 
 This needs nothing outside the repository. It holds the fictional trial DEMO-001 and nothing else: 19 components, 7 page images, 0.6 MB. It can be put on a public address today.
 
+It is hosted at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app), deployed on December 1, 2026 to the Vercel project `tfl-sap-traceability-demo`. Every file there was compared with the export and is identical, and `tests/browser/static_site.js` passes against the live address.
+
+One Vercel setting matters for a public copy. A project created through Vercel's API starts with Vercel Authentication on for its `vercel.app` addresses, so visitors get a Vercel sign-in page. For this project it was turned off (Project Settings, Deployment Protection, Vercel Authentication). Leave it on for any project that holds a restricted copy.
+
 A development trial enters a public copy only when two things are on record for its SAP and for every one of its shells. The source manifest gives redistribution terms the script recognises as open: a Creative Commons licence, the public domain, or a project-authored document. And [`data/public-hosting-approvals.json`](../data/public-hosting-approvals.json) names the document with the person who approved hosting it and the date. No option overrides either condition, and the list is empty today. Before approving a document, check its pages as well as its terms: the APRIL SAP's cover page carries handwritten signatures, the ANB020-004 pages are headed CONFIDENTIAL and print an internal file path, and the TARVA article prints an author's email address. `--no-page-images` leaves out the page images and keeps the SAP text.
 
 ### A restricted copy
@@ -96,4 +100,4 @@ Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.
 - Code parses, retrieves, locates every quotation, and derives the status from the model's two findings. The model reads and judges. A person makes the final decision.
 - The agent stops after a fixed number of lookups and attempts and hands the component to the reviewer.
 - Reference annotations are never shown to the agent, and the page opens no reference file. They are used only for scoring. The Results view shows the scored report, which names the reference status of the components the agent gets wrong.
-- The development numbers are tuning numbers against reference answers no person has signed off. The gain over a one-pass LLM comes from the second call that checks for conflicts, and from one trial, ANB020-004. A general-purpose LLM given that same second call scores within one component of the agent. The held-out trials have not been run.
+- The development numbers are tuning numbers. One teammate reviewed and signed off the development reference answers on December 1, 2026. The gain over a one-pass LLM comes from the second call that checks for conflicts, and from one trial, ANB020-004. A general-purpose LLM given that same second call scores within one component of the agent. The held-out trials have not been run.

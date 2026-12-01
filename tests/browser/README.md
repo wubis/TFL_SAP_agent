@@ -48,4 +48,4 @@ node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
 
 That exports the public copy, which holds only the fictional trial DEMO-001 and needs nothing outside the repository. For the team's restricted copy of the development trials, add `--sources sources --runs runs/demo-runs --access restricted`. The local file server does not run the password middleware, so the check works on a restricted copy as well.
 
-Result on November 29, 2026, on the public copy (19 components, 7 page images, 0.6 MB): every check passed with no failed request and no page error. The same check passed earlier that day on an export of all three development trials (82 components, 70 page images, 6.0 MB).
+Result on November 29, 2026, on the public copy (19 components, 7 page images, 0.6 MB): every check passed with no failed request and no page error. On December 1, 2026 the same check passed against the hosted public copy at `https://tfl-sap-traceability-demo.vercel.app`. The same check passed earlier that day on an export of all three development trials (82 components, 70 page images, 6.0 MB).

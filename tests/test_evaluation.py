@@ -68,7 +68,66 @@ def test_pools_systems_and_writes_a_report(workspace):
         "checked_against": ["passage text in the run file"], "citations": 2, "verified": 2, "rate": 1.0}
     assert results["retrieval"]["bm25"]["pooled"]["10"]["matched_citation_anchors"] == 3
     report = evaluate.markdown(results)
-    assert "| agent | all | 3 | 1/3 (33%) | 2/2 (100%) |" in report and "| bm25 | 10 | 3/3 (100%) | 2/2 (100%) | 1 |" in report
+    assert "| agent | all | 3 | 1/3 (33%) | 2/2 (100%) |" in report and "| bm25 | all | 10 | 3/3 (100%) | 2/2 (100%) | 1 |" in report
+    # No answer of this partition was exposed, so nothing is split.
+    assert "by_group" not in results["retrieval"]["bm25"] and "Answers that development has seen" not in report
+
+
+def test_every_measure_is_split_by_what_development_saw(workspace, entries):
+    """Status, evidence, quotation verification, and keyword retrieval are each given by exposure group.
+
+    Two held-out trials. Development saw the answer of one component of the first and none of the second.
+    """
+    evaluate, manifest, _, _, tmp_path = workspace
+    second = json.loads(json.dumps(entries).replace("TEST-TABLE-1:", "TEST-TABLE-2:"))
+    second[0]["mapping"]["assessment"]["evidence"][0]["quote"] = "words that are not on the cited page"
+    records = json.loads(json.dumps(list(references().values())).replace("TEST-TABLE-1:", "TEST-TABLE-2:"))
+    (tmp_path / "benchmark/held_out/TEST-HELD-2/reference-annotations.jsonl").write_text(
+        "".join(json.dumps(record) + "\n" for record in records))
+    files = {}
+    for name, items in (("TEST-HELD", entries), ("TEST-HELD-2", second)):
+        files[name] = (tmp_path / f"{name}-run.jsonl", tmp_path / f"{name}-retrieval.jsonl")
+        files[name][0].write_text("".join(json.dumps({**item, "run_settings": AGENT_SETTINGS}) + "\n" for item in items))
+        files[name][1].write_text("".join(json.dumps({**item["retrieval"], "run_settings": KEYWORD_SETTINGS}) + "\n" for item in items))
+    exposure = evaluate.exposure
+    (tmp_path / exposure.RECORD).write_text(json.dumps({"exposures": [
+        {"date": "2026-12-01", "partition": "held_out", "component_ids": ["TEST-TABLE-1:ls-mean"]}]}))
+    results = evaluate.evaluate(manifest, "held_out", [("agent", name, paths[0]) for name, paths in files.items()],
+                                [("bm25", name, paths[1]) for name, paths in files.items()])
+    seen, rest, clean = exposure.GROUPS
+    agent, bm25 = results["systems"]["agent"], results["retrieval"]["bm25"]
+    assert [agent["pooled"][name]["components"] for name in ("all", seen, rest, clean)] == [6, 1, 5, 3]
+
+    # Quotation verification: four quotations, one of them not on its page, in the trial development did not see.
+    cited = agent["citation_accuracy"]
+    assert (cited["citations"], cited["verified"], cited["rate"]) == (4, 3, 0.75)
+    assert cited["by_group"] == {seen: {"citations": 2, "verified": 2, "rate": 1.0},
+                                 rest: {"citations": 2, "verified": 1, "rate": 0.5},
+                                 clean: {"citations": 2, "verified": 1, "rate": 0.5}}
+    assert sum(cited["by_group"][name]["citations"] for name in (seen, rest)) == cited["citations"]
+
+    # Keyword retrieval: the first candidate holds one of the exposed component's two anchors and one of the other four.
+    found = lambda tally: (tally["matched_citation_anchors"], tally["total_citation_anchors"],
+                           tally["complete_components"], tally["components_with_citations"])
+    assert found(bm25["pooled"]["1"]) == (2, 6, 0, 4) and found(bm25["pooled"]["10"]) == (6, 6, 4, 4)
+    assert list(bm25["by_group"]) == [seen, rest, clean]
+    assert found(bm25["by_group"][seen]["pooled"]["1"]) == (1, 2, 0, 1)
+    assert found(bm25["by_group"][rest]["pooled"]["1"]) == (1, 4, 0, 3)
+    assert found(bm25["by_group"][clean]["pooled"]["1"]) == (1, 3, 0, 2)
+    assert [bm25["by_group"][name]["families"] for name in (seen, rest, clean)] == [
+        ["TEST-HELD"], ["TEST-HELD", "TEST-HELD-2"], ["TEST-HELD-2"]]
+    for top_k in ("1", "5", "10"):
+        for key in bm25["pooled"][top_k]:
+            assert bm25["by_group"][seen]["pooled"][top_k][key] + bm25["by_group"][rest]["pooled"][top_k][key] == bm25["pooled"][top_k][key]
+
+    report = evaluate.markdown(results)
+    assert f"| agent | {seen} | 1 |" in report and f"| agent | {rest} | 5 |" in report and f"| agent | {clean} | 3 |" in report
+    rows = {line.split(" | ")[1]: line for line in report.splitlines() if line.startswith("| agent | ")}
+    assert rows["all"].endswith("| 3/4 (75%) |") and rows[seen].endswith("| 2/2 (100%) |")
+    assert rows[rest].endswith("| 1/2 (50%) |") and rows[clean].endswith("| 1/2 (50%) |") and rows["table"].endswith("|  |")
+    assert f"| bm25 | all | 1 | 2/6 (33%) |" in report and f"| bm25 | {seen} | 1 | 1/2 (50%) |" in report
+    assert f"| bm25 | {rest} | 1 | 1/4 (25%) |" in report and f"| bm25 | {clean} | 10 | 3/3 (100%) | 2/2 (100%) | 1 |" in report
+    assert "not an independent held-out set" in report and "closest to an independent test" in report
 
 
 def test_family_from_another_partition_is_refused(workspace):
@@ -359,6 +418,11 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     components = [{**entry(key, "table_row", label)["component"], "family_id": "TEST-HELD"} for key, label in
                   (("ls-mean", "Change from baseline, LS mean (SE)"), ("population", "Full Analysis Set"), ("dash-note", "Em dash note"))]
     (tmp_path / "benchmark/held_out/TEST-HELD/components.jsonl").write_text("".join(json.dumps(c) + "\n" for c in components))
+    # Development saw the reference answer of one held-out component. The record names it and freezes the systems.
+    exposure = load_from(tmp_path, "exposure")
+    (tmp_path / exposure.RECORD).write_text(json.dumps({
+        "exposures": [{"date": "2026-12-01", "partition": "held_out", "component_ids": ["TEST-TABLE-1:population"]}],
+        "system_freeze": {"date": "2026-12-01", "fingerprint": exposure.fingerprint(tmp_path)}}))
     git("add", "-A"); git("commit", "-q", "-m", "code at the end of development")
     freezing = load_from(tmp_path, "freeze_config")
     target = freezing.freeze(tmp_path, "2026-12-01")
@@ -443,6 +507,17 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
                                 "llm_two_pass": ["TEST-HELD"]}
     # The report keeps the passage level and the quotation level apart.
     assert "| llm_two_pass | all | 3 |" in report and "Anchors quoted" in report and "Verified links overlapping no anchor" in report
+    # The component development saw is scored apart from the two it did not see, for every system.
+    for system in ("agent", "llm_baseline", "llm_two_pass"):
+        assert f"| {system} | answers exposed to development | 1 |" in report
+        assert f"| {system} | answers not directly exposed | 2 |" in report
+    # Keyword retrieval is split the same way, and the only trial has an exposed answer, so there is no third group.
+    assert "| keyword_search | answers exposed to development | 10 |" in report
+    assert "| keyword_search | answers not directly exposed | 10 |" in report
+    assert "trial with no exposed answer |" not in report and "not an independent held-out set" in report
+    cited = saved["results"]["systems"]["agent"]["citation_accuracy"]
+    assert set(cited["by_group"]) == {"answers exposed to development", "answers not directly exposed"}
+    assert sum(group["citations"] for group in cited["by_group"].values()) == cited["citations"]
     pooled = saved["results"]["systems"]["agent"]["pooled"]["all"]
     assert pooled["quoted_anchors"] <= pooled["matched_anchors"] and "complete_components_quotation_level" in pooled
     assert saved["results"]["systems"]["agent"]["citation_accuracy"]["checked_against"] == ["the SAP PDF"]
@@ -458,6 +533,8 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     assert tuned_settings["code_fingerprint"] != frozen["code_fingerprint"]
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(tuned))
     assert code == 1 and "changed since the freeze" in error and not record.exists()
+    # The freeze that followed the exposure of a held-out answer reports the same change.
+    assert "changes_after_exposure" in exposure.freeze_problems(tmp_path)[0]
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(files))
     assert code == 1 and "changed since the freeze" in error and not record.exists()
 
