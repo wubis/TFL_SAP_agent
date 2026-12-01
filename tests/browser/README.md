@@ -38,9 +38,9 @@ Result on November 29, 2026: every check passed with no page errors, in replay m
 
 ## Hosted copy with live runs
 
-`hosted_live.js` checks a copy exported with `--live`, on this computer or at its public address. It checks that the page says live runs are on, that a saved run is labeled as saved and replays in the time it was recorded, that a live run calls the function, shows steps while it works, and replaces the proposal, that a quotation of the live result is highlighted, that the function's own files are not served, and that a run for a trial outside the copy is refused. It starts one live run, which costs a few cents.
+`hosted_live.js` checks a copy exported with `--live`, on this computer or at its public address. It checks that the page says live runs are on, that a saved run is labeled as saved and replays in the time it was recorded, that a live run calls the function, shows steps while it works, and replaces the proposal, and that a quotation of the live result is highlighted. It then accepts the live result, corrects another proposal with a passage found by search, exports the matrix, and checks that the file holds both decisions and the live result. Last, it checks that a decision on a forged passage is refused, that the function's own files are not served, and that a run for a trial outside the copy is refused. It starts one live run, which costs a few cents.
 
-`hosted_copy_server.py` serves an exported folder the way its host does: the static files, the function at `/api/run`, and nothing under `/_function/`. Start it with `python3 -I` so the function imports the code the export put beside it.
+`hosted_copy_server.py` serves an exported folder the way its host does: the static files, the function at `/api/run` for GET and POST, and nothing under `/_function/`. Start it with `python3 -I` so the function imports the code the export put beside it.
 
 ```sh
 python3 -m traceability.demo_export --out site --live
@@ -48,7 +48,7 @@ ANTHROPIC_API_KEY=... python3 -I tests/browser/hosted_copy_server.py site --port
 node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
 ```
 
-Result on December 1, 2026: all 16 checks passed on this computer and against `https://tfl-sap-traceability-demo.vercel.app`, with no failed request and no page error.
+Result on December 1, 2026: all 22 checks passed on this computer and against `https://tfl-sap-traceability-demo.vercel.app`, with no failed request and no page error.
 
 ## Static export
 

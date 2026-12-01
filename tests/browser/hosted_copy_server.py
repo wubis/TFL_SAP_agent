@@ -3,8 +3,8 @@
     python3 tests/browser/hosted_copy_server.py SITE [--port 8790]
 
 SITE is a folder written by `python3 -m traceability.demo_export --out SITE --live`. Static files are
-served as they are. A request to /api/run goes to the function the export wrote, api/run.py, which is
-loaded from SITE and imports only the code the export put beside it. Nothing under /_function/ is served,
+served as they are. A request to /api/run, GET or POST, goes to the function the export wrote, api/run.py,
+which is loaded from SITE and imports only the code the export put beside it. Nothing under /_function/ is served,
 as on the host. With ANTHROPIC_API_KEY set the function runs the agent. Without it, every run is
 refused with a message, which is what a host with no key does.
 
@@ -47,12 +47,19 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         return super().do_GET()
 
-    def run(self, url):
-        scope = {"type": "http", "method": "GET", "path": url.path, "query_string": url.query.encode("utf-8"),
+    def do_POST(self):
+        url = urlparse(self.path)
+        if url.path == "/api/run" and self.function is not None:
+            return self.run(url, self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        self.send_error(405)
+        return None
+
+    def run(self, url, body=b""):
+        scope = {"type": "http", "method": self.command, "path": url.path, "query_string": url.query.encode("utf-8"),
                  "headers": [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in self.headers.items()]}
 
         async def receive():
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.request", "body": body, "more_body": False}
 
         async def send(message):
             if message["type"] == "http.response.start":

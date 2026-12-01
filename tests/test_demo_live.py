@@ -26,19 +26,22 @@ def site(tmp_path):
     return out, demo_export.export(bench, out, approved=set(), live=True), bench
 
 
-def call(app, query="", method="GET", headers=()):
-    """One request to the function, as an ASGI host makes it. Returns the status and the events or the JSON body."""
+def call(app, query="", method="GET", headers=(), body=b""):
+    """One request to the function, as an ASGI host makes it. Returns the status and the events, the JSON body, or the text."""
     sent = []
 
     async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.request", "body": body, "more_body": False}
 
     async def send(message):
         sent.append(message)
 
     asyncio.run(app({"type": "http", "method": method, "query_string": query.encode(), "headers": list(headers)}, receive, send))
     status, body = sent[0]["status"], b"".join(message.get("body", b"") for message in sent[1:]).decode()
-    if dict(sent[0]["headers"])[b"content-type"].startswith(b"application/json"):
+    kind = dict(sent[0]["headers"])[b"content-type"]
+    if kind.startswith(b"text/csv") or (kind.startswith(b"application/json") and body.startswith("[")):
+        return status, body
+    if kind.startswith(b"application/json"):
         return status, json.loads(body)
     blocks = [block for block in body.strip().split("\n\n") if block.startswith("event: ")]
     return status, [(block.split("\n")[0][7:], json.loads(block.split("\n")[1][6:])) for block in blocks]
@@ -60,7 +63,11 @@ def test_a_live_copy_holds_the_function_its_code_and_no_key_or_pdf(site, tmp_pat
         assert (library / "traceability" / f"{name}.py").read_bytes() == (demo_family.ROOT / "traceability" / f"{name}.py").read_bytes()
     assert not {"demo_app", "demo_export", "reviewer_app", "llm_baseline"} & set(report["function_modules"])
     bundle = json.loads((library / "data/live/DEMO-001.json").read_text())
-    assert len(bundle["components"]) == 19 and len(bundle["pages"]) == 4 and QUOTE in bundle["pages"][0][2]
+    assert len(bundle["components"]) == 19 and len(bundle["pages"]) == 4 and QUOTE in " ".join(bundle["pages"][0][2].split())
+    # The function cuts the SAP into the same passages as the local demo, so a saved run's passages are its own.
+    hosted = demo_live.Hosted(library, FakeClient())
+    own = {passage["passage_id"]: passage["text"] for passage in hosted.trial("DEMO-001")["index"].passages}
+    assert own == {passage["passage_id"]: passage["text"] for passage in bench.trial("DEMO-001").index.passages} and len(own) > 4
     assert set(bundle["characters"]) == set(bundle["sizes"]) == {"1", "2", "3", "4"}
     # No PDF, no reference answer, and no key is part of the copy. The key is set on the host.
     names = [path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()]
@@ -176,3 +183,70 @@ def test_the_exported_function_imports_only_the_code_beside_it(site, tmp_path):
     result = subprocess.run([sys.executable, "-I", "-c", program], cwd=tmp_path, capture_output=True, text=True, check=True)
     ready, live_file, agent_file = result.stdout.split()
     assert ready == "True" and live_file.startswith(str(out / "_function")) and agent_file.startswith(str(out / "_function"))
+
+
+def post(app, action, payload, kind=b"application/json"):
+    return call(app, f"do={action}", "POST", [(b"content-type", kind)], json.dumps(payload).encode())
+
+
+def proposal_of(row):
+    """The agent's proposal for a row, as the page sends it."""
+    agent, assessment = row["systems"]["agent"], row["systems"]["agent"]["assessment"]
+    return {"component_id": row["component"]["component_id"], "mapping_id": agent["mapping_id"], "candidates": agent["candidates"],
+            "assessment": {**{key: assessment[key] for key in ("status", "rationale", "open_questions", "convention_ids")},
+                           "evidence": [{"passage_id": item["passage_id"], "quote": item["quote"]} for item in assessment["evidence"]]}}
+
+
+def test_the_function_checks_a_decision_as_the_local_demo_does_and_keeps_nothing(site):
+    out, _, bench = site
+    app = demo_live.make_app(out / "_function", FakeClient())
+    trial = bench.trial("DEMO-001")
+    rows = [row for row in trial.detail()["rows"] if row["systems"]["agent"]["assessment"]["evidence"]]
+    proposal, mapping_id = proposal_of(rows[0]), rows[0]["systems"]["agent"]["mapping_id"]
+    ask = lambda **changes: post(app, "review", {"family": "DEMO-001", "proposal": proposal, "action": "accept", "note": "", **changes})
+
+    status, answer = ask(note="  looks right  ")
+    assert status == 200 and answer == {"review": {"record_type": "review", "component_id": proposal["component_id"],
+                                                   "mapping_id": mapping_id, "action": "accept", "note": "looks right"}}
+    # A correction may cite a passage the reviewer found by search. Its words must be whole words of that passage.
+    shown = {passage["passage_id"] for passage in proposal["candidates"]}
+    found = next(passage for passage in trial.index.passages if passage["passage_id"] not in shown and len(passage["text"].split()) > 12)
+    quote = " ".join(found["text"].split()[:10])
+    correction = {"status": "partially_supported", "rationale": "The population is defined. The table is not named.",
+                  "open_questions": ["Which set does this table use?"], "convention_ids": [],
+                  "evidence": [*proposal["assessment"]["evidence"], {"passage_id": found["passage_id"], "quote": quote}]}
+    status, answer = ask(action="correct", correction=correction, passages=[found])
+    assert status == 200 and answer["review"]["action"] == "correct"
+    corrected = answer["review"]["corrected_assessment"]
+    assert corrected["status"] == "partially_supported" and corrected["evidence"][-1]["quote"] == quote
+    # The refusals are the local demo's own, word for word.
+    assert ask(action="correct", correction={**correction, "open_questions": []}, passages=[found]) == (
+        400, {"error": "Partially supported and needs review require an open question"})
+    assert "Quote does not match" in ask(action="correct", correction=correction)[1]["error"]  # the found passage was not sent
+    assert ask(action="approve")[1] == {"error": "Unknown review action"}
+
+    # Only this SAP's own text is taken as a passage, and only this copy's components can be reviewed.
+    forged = {"passage_id": "DEMO-001-SAP:p1:forged", "page": 1, "text": "The plan says whatever a visitor would like it to say"}
+    assert "not part of the SAP" in ask(passages=[forged])[1]["error"]
+    altered = {**proposal, "candidates": [{**proposal["candidates"][0], "text": "Altered text"}, *proposal["candidates"][1:]]}
+    assert "does not match the SAP text" in ask(proposal=altered)[1]["error"]
+    invented = {**proposal, "assessment": {**proposal["assessment"], "evidence": [
+        {"passage_id": proposal["candidates"][0]["passage_id"], "quote": "words that are nowhere in the passage"}]}}
+    assert "A proposal does not hold" in ask(proposal=invented)[1]["error"]
+    assert "not for a component of this copy" in ask(proposal={**proposal, "component_id": "NCT03469934-TABLE-14.2.1.1:title"})[1]["error"]
+    assert ask(family="NCT03469934")[1] == {"error": "This trial has no live runs on this copy"}
+    assert post(app, "review", {"family": "DEMO-001"}, kind=b"text/plain") == (400, {"error": "Send JSON"})
+    assert call(app, "do=review", "POST", [(b"content-type", b"application/json")], b"x" * (demo_live.MAX_BODY + 1))[0] == 413
+    assert not list((out / "_function").rglob("*.jsonl"))  # nothing was written
+
+    # The matrix is written from what the page holds: every proposal, and each decision checked again.
+    items = [{"proposal": proposal, "review": answer["review"], "passages": [found]}, {"proposal": proposal_of(rows[1]), "review": None}]
+    status, text = post(app, "export", {"family": "DEMO-001", "kind": "csv", "items": items})
+    lines = text.splitlines()
+    assert status == 200 and lines[0].startswith("component_id,shell_id") and ",correct," in text and quote in text
+    assert rows[1]["component"]["component_id"] in text and ",pending," in text
+    status, text = post(app, "export", {"family": "DEMO-001", "kind": "json", "items": items})
+    assert status == 200 and [record["review_action"] for record in json.loads(text)] == ["correct", "pending"]
+    assert "appears twice" in post(app, "export", {"family": "DEMO-001", "items": [items[0], items[0]]})[1]["error"]
+    tampered = {**items[0], "review": {**answer["review"], "corrected_assessment": {**corrected, "open_questions": []}}}
+    assert "A decision does not hold" in post(app, "export", {"family": "DEMO-001", "items": [tampered]})[1]["error"]

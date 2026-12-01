@@ -85,10 +85,55 @@ function toast(message) {
 }
 
 // A hosted copy is a folder of files written by traceability/demo_export.py. Every request below is answered
-// from those files, and nothing is saved. A copy exported with --live also has one server function, api/run,
-// which runs the agent on one component. Its results are kept here until the page is reloaded.
+// from those files, and nothing is saved on the host. A copy exported with --live also has one server function,
+// api/run. It runs the agent on one component, checks a review decision, and writes the matrix. Live results
+// and decisions are kept on this page until it is reloaded.
 const STATIC = window.TRACEABILITY_STATIC === true;
 const liveLocated = {};
+// True on a hosted copy that has the function. False on a read-only copy and in the local demo.
+const hosted = () => STATIC && !!(state.overview && state.overview.live.enabled);
+
+async function hostedPost(action, body) {
+  const response = await fetch("api/run?do=" + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!response.ok) {
+    let message = "The request failed";
+    try { message = (await response.json()).error || message; } catch (error) { /* not JSON */ }
+    throw new Error(message);
+  }
+  return response;
+}
+
+// The agent's proposal for a row in the form the function checks: the passage and the words of each quotation.
+function proposalOf(row) {
+  const agent = row.systems.agent, assessment = agent.assessment;
+  return { component_id: row.component.component_id, mapping_id: agent.mapping_id, candidates: agent.candidates,
+    assessment: { status: assessment.status, rationale: assessment.rationale, open_questions: assessment.open_questions,
+      convention_ids: assessment.convention_ids, evidence: assessment.evidence.map(item => ({ passage_id: item.passage_id, quote: item.quote })) } };
+}
+
+// Passages a reviewer found by search and cited, which the agent's own candidates do not hold.
+function citedFound(row, evidence) {
+  const known = new Set(row.systems.agent.candidates.map(passage => passage.passage_id));
+  const pool = new Map([...(row.reviewer_passages || []), ...state.found].map(passage => [passage.passage_id, passage]));
+  return [...new Set((evidence || []).map(item => item.passage_id))].filter(id => !known.has(id) && pool.has(id)).map(id => pool.get(id));
+}
+
+function countDecisions() {
+  const counts = { pending: 0, accept: 0, correct: 0, reject: 0 };
+  for (const row of rows()) if (row.systems.agent) counts[decisionOf(row)] += 1;
+  return counts;
+}
+
+async function hostedExport(kind) {
+  const items = rows().filter(row => row.systems.agent).map(row => ({ proposal: proposalOf(row), review: row.review || null,
+    passages: row.review && row.review.action === "correct" ? citedFound(row, row.review.corrected_assessment.evidence) : [] }));
+  const response = await hostedPost("export", { family: state.family, kind, items });
+  const link = h("a", { href: URL.createObjectURL(await response.blob()), download: `traceability-matrix-${safe(state.family)}.${kind}` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
 const safe = name => name.replace(/[^A-Za-z0-9._-]/g, "_");
 const files = {};
 function file(path) {
@@ -193,7 +238,7 @@ async function start() {
     pick.append(h("option", { value: trial.family_id }, `${trial.name} · ${trial.components} components`));
   }
   pick.addEventListener("change", () => loadTrial(pick.value).catch(error => { pick.value = state.family; toast(error.message); }));
-  if (STATIC) {  // a hosted copy holds no review decisions
+  if (STATIC && !hosted()) {  // a read-only copy holds no review decisions
     $("#filter-decision").hidden = true;
     const keys = $(".keys");
     keys.textContent = "Keys: j k";
@@ -212,7 +257,7 @@ function renderMode() {
     : live.enabled
     ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
     : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
-  node.title = live.enabled && STATIC ? "The agent can be run on a component from the Trace tab. Each run calls the model now, and its result is kept until the page is reloaded. Review decisions are saved only in the local demo."
+  node.title = live.enabled && STATIC ? "The agent can be run on a component from the Trace tab. Each run calls the model now. Live results and review decisions are kept on this page until it is reloaded. Export the matrix to keep them."
     : live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
     : STATIC ? (state.overview.access === "restricted" ? "This copy holds documents whose redistribution has not been approved. It is for the team only. " : "")
       + "Saved runs are shown. Review and live runs work in the local demo." : "No API key was set, so saved runs are replayed.";
@@ -235,6 +280,8 @@ async function loadTrial(family, keep) {
     const link = $("#export-" + kind);
     link.href = exportLink(family, kind);
     if (STATIC) link.download = `traceability-matrix-${safe(family)}.${kind}`;  // a static host sends no file name
+    // With the function, the matrix is written from what this page holds now: live results and decisions included.
+    link.onclick = hosted() ? event => { event.preventDefault(); hostedExport(kind).catch(error => toast(error.message)); } : null;
   }
   const images = state.trial.page_images !== false;
   $("#page-image").hidden = !images;
@@ -282,7 +329,7 @@ function renderList() {
         decision !== "pending" ? h("span", { class: "decision " + decision }, DECISION[decision]) : null)));
   }
   if (!list.children.length) list.append(h("li", { class: "empty" }, "No component matches the filters."));
-  const summary = state.trial.summary;
+  const summary = hosted() && rows().some(row => row.systems.agent) ? countDecisions() : state.trial.summary;
   $("#progress").textContent = summary
     ? `${summary.accept} accepted · ${summary.correct} corrected · ${summary.reject} rejected · ${summary.pending} pending`
     : STATIC ? (rows().some(row => row.systems.agent) ? `${rows().length} components · proposals shown as the agent made them`
@@ -417,10 +464,9 @@ function renderFinding() {
       h("ul", { class: "questions" }, assessment.convention_ids.map(id => h("li", {}, h("code", {}, id), rules.get(id) ? ` ${rules.get(id)}` : "")))));
   }
   parts.push(h("div", { class: "section" }, h("h3", {}, "SAP evidence"), evidenceList(assessment, row, false)));
-  if (STATIC) {
+  if (STATIC && !hosted()) {
     parts.push(h("div", { class: "review" }, h("h3", { class: "kind" }, "Reviewer decision"),
-      h("p", { class: "none-note" }, (state.overview.live.enabled ? "This hosted copy saves no review decisions." : "This hosted copy is read-only.")
-        + " Accept, correct, and reject work in the local demo, which saves each decision to a file.")));
+      h("p", { class: "none-note" }, "This hosted copy is read-only. Accept, correct, and reject work in the local demo, which saves each decision to a file.")));
     box.replaceChildren(...parts);
     return;
   }
@@ -432,7 +478,8 @@ function renderFinding() {
       h("button", { class: "btn", onclick: () => beginCorrection(row) }, "Correct"),
       h("button", { class: "btn danger", onclick: () => decide("reject") }, "Reject"),
       decision !== "pending" ? h("button", { class: "btn", onclick: () => decide("pending") }, "Back to pending") : null,
-      h("span", { class: "state-line" }, `Decision: ${DECISION[decision].toLowerCase()}`))));
+      h("span", { class: "state-line" }, `Decision: ${DECISION[decision].toLowerCase()}`)),
+    hosted() ? h("p", { class: "none-note", id: "review-kept" }, "Each decision is checked by the server and kept on this page until it is reloaded. Export the matrix to keep your decisions.") : null));
   box.replaceChildren(...parts);
 }
 
@@ -483,7 +530,7 @@ function renderCorrection(row, box) {
 
 async function decide(action) {
   const row = current();
-  if (STATIC || !row || !row.systems.agent) return;
+  if ((STATIC && !hosted()) || !row || !row.systems.agent) return;
   const body = { family: state.family, mapping_id: row.systems.agent.mapping_id, action, note: ($("#note") || {}).value || "" };
   if (action === "correct") {
     const draft = state.correcting;
@@ -494,6 +541,19 @@ async function decide(action) {
     };
   }
   try {
+    if (hosted()) {
+      // No store is behind a hosted copy. The function checks the decision, and this page keeps it.
+      const passages = action === "correct" ? citedFound(row, body.correction.evidence) : [];
+      const answer = await (await hostedPost("review", { family: state.family, proposal: proposalOf(row), action, note: body.note,
+        correction: body.correction || null, passages })).json();
+      row.review = answer.review;
+      row.reviewer_passages = passages;
+      state.correcting = null;
+      renderList();
+      renderDetail();
+      renderPassages();
+      return;
+    }
     await api("/api/review", body);
     state.correcting = null;
     await loadTrial(state.family, true);
@@ -659,7 +719,8 @@ function runLive() {
     if (STATIC) {
       // A hosted copy has no store behind it. The result replaces the saved proposal on this page only.
       const row = rowOf(id), tab = state.tab;
-      if (row) row.systems.agent = done.agent;
+      if (row && row.review && row.review.action !== "pending") toast(`The earlier decision (${row.review.action}) was on the previous proposal. This new proposal is pending.`);
+      if (row) { row.systems.agent = done.agent; row.review = null; row.reviewer_passages = []; }
       Object.assign(liveLocated[state.family] || (liveLocated[state.family] = {}), done.located || {});
       renderList();
       if (state.selected === id) { state.run = null; state.tab = tab; renderDetail(); const assessment = standing(current()); if (assessment.evidence.length) showEvidence(assessment.evidence[0]); renderPassages(); }
@@ -1006,7 +1067,7 @@ function wire() {
     const list = visibleRows(), index = list.findIndex(row => row.component.component_id === state.selected);
     if (event.key === "j" && index < list.length - 1) select(list[index + 1].component.component_id);
     else if (event.key === "k" && index > 0) select(list[index - 1].component.component_id);
-    else if ((event.key === "a" || event.key === "x") && STATIC) toast("This hosted copy is read-only. Review works in the local demo.");
+    else if ((event.key === "a" || event.key === "x") && STATIC && !hosted()) toast("This hosted copy is read-only. Review works in the local demo.");
     else if (event.key === "a" && !state.correcting) decide("accept");
     else if (event.key === "x" && !state.correcting) decide("reject");
   });

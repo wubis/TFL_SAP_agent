@@ -1,6 +1,8 @@
 // Checks a hosted copy of the demo that can run the agent (traceability.demo_export --live) in a real browser.
-// It starts one live run, which calls the model and costs a few cents on the fictional trial.
+// It starts one live run, which calls the model and costs a few cents on the fictional trial, then accepts that
+// result, corrects another proposal with a passage found by search, and exports the matrix.
 // Usage: node hosted_live.js <base url of the copy> <output folder for screenshots>
+const fs = require('fs');
 const { chromium } = require('playwright');
 
 (async () => {
@@ -61,8 +63,60 @@ const { chromium } = require('playwright');
     const marked = await page.waitForFunction(() => document.querySelectorAll('#marks i').length > 0, null, { timeout: 15000 }).then(() => true, () => false);
     check(marked, 'a quotation of the live result is highlighted on its page image');
   }
-  check(finding.includes('saves no review decisions'), 'the page says it saves no review decisions');
   await page.screenshot({ path: out + '/hosted-live-3-finding.png' });
+
+  // Review on the hosted copy: the function checks each decision, and the page keeps it until it is reloaded.
+  check(await page.locator('#filter-decision').isVisible() && finding.includes('kept on this page'), 'review is offered, and the page says where decisions are kept');
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 accepted'), null, { timeout: 30000 });
+  check(true, 'accepting the live proposal updates the count');
+  const other = detail.rows.find(item => item.component.component_id !== id && item.systems.agent && item.systems.agent.assessment.evidence.length);
+  await page.locator(`#components li[data-id="${other.component.component_id}"]`).click();
+  await page.locator('.pane.detail .tabs button', { hasText: 'Finding' }).click();
+  await page.getByRole('button', { name: 'Correct', exact: true }).click();
+  const before = await page.locator('#tab-finding .evidence li').count();
+  await page.locator('#query').fill('analysis populations participants');
+  await page.locator('#search button').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.passage .ref span')].some(node => node.textContent.startsWith('Search result')));
+  const cited = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.passage')].find(node => node.querySelector('.ref span').textContent.startsWith('Search result'));
+    const text = card.querySelector('p').firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, text.data.length > 60 ? text.data.lastIndexOf(' ', 60) : text.data.length);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const words = selection.toString();
+    card.querySelector('.cite button').click();
+    return words;
+  });
+  await page.waitForFunction(count => document.querySelectorAll('#tab-finding .evidence li').length === count + 1, before);
+  check(cited.length > 10, 'a passage found by search was cited: ' + JSON.stringify(cited.slice(0, 40)));
+  await page.locator('#tab-finding select').selectOption('needs_review');
+  await page.locator('#tab-finding textarea').nth(1).fill('Which population does this label refer to?');
+  await page.locator('#note').fill('Corrected on the hosted copy.');
+  await page.getByRole('button', { name: 'Save correction' }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 corrected'), null, { timeout: 30000 });
+  check((await page.locator('.verdict').textContent()).includes('Corrected by the reviewer'), 'the correction is shown as the standing assessment');
+  await page.screenshot({ path: out + '/hosted-live-4-corrected.png' });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-csv').click()]);
+  await download.saveAs(out + '/hosted-matrix.csv');
+  const matrix = fs.readFileSync(out + '/hosted-matrix.csv', 'utf8');
+  check(matrix.includes('Corrected on the hosted copy.') && matrix.includes(',accept,') && matrix.includes(',correct,'), 'the exported matrix holds both decisions');
+  check(matrix.includes('live-'), 'the exported matrix holds the live result, not the saved proposal it replaced');
+  // The function takes a passage only when it is the SAP's own text.
+  const forged = await page.evaluate(async () => {
+    const passage = { passage_id: 'DEMO-001-SAP-v1:p1:forged', page: 1, text: 'The plan says whatever a visitor would like it to say' };
+    const response = await fetch('api/run?do=review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      family: 'DEMO-001', action: 'accept', proposal: { component_id: 'DEMO-001-TABLE-14.2.1:population', mapping_id: 'forged', candidates: [passage],
+        assessment: { status: 'supported', rationale: 'r', open_questions: [], convention_ids: [], evidence: [{ passage_id: passage.passage_id, quote: passage.text }] } } }) });
+    return [response.status, (await response.json()).error];
+  });
+  check(forged[0] === 400 && forged[1].includes('not part of the SAP'), 'a decision on a forged passage is refused: ' + forged[1]);
+  // The refusal above is the one expected failure, and the browser logs it.
+  failed.splice(0, failed.length, ...failed.filter(line => !line.startsWith('400 ')));
+  errors.splice(0, errors.length, ...errors.filter(text => !text.includes('status of 400')));
 
   // Nothing the function reads is served, and a request for another trial is refused inside the stream.
   const hidden = await page.evaluate(() => fetch('_function/traceability/agent.py').then(response => response.url.endsWith('agent.py') && response.ok));
