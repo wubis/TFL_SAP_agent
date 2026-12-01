@@ -7,18 +7,52 @@ the proposed display conventions. They belong to the benchmark revision, not to 
 from traceability.rubric import RUBRIC
 
 
-def test_conventions_are_offered_by_scope_and_every_system_is_sent_the_same_ones():
+def conventions():
     import json
     from pathlib import Path
 
-    from traceability.rubric import conventions_for
+    return json.loads((Path(__file__).resolve().parents[1] / "benchmark/display-conventions.json").read_text())["conventions"]
 
-    rules = json.loads((Path(__file__).resolve().parents[1] / "benchmark/display-conventions.json").read_text())["conventions"]
-    assert {rule["applies_to"] for rule in rules} == {"constructed_shells", "all_shells"}
-    authentic = [rule["convention_id"] for rule in conventions_for(rules, False)]
-    assert "not-applicable-em-dash" not in authentic and {"listing-identifier-columns", "figure-styling"} <= set(authentic)
-    assert len(conventions_for(rules, True)) == len(rules)
-    assert conventions_for([{"convention_id": "old-style"}], False) == []  # no scope recorded: constructed shells only
+
+def test_a_proposed_convention_is_not_in_force_anywhere():
+    """The two conventions the revision proposes wait for the team's approval. Until then no system is given
+    them, no reviewer can record them, and no reference annotation may use them."""
+    import pytest
+
+    from traceability.mapping import assessment_for
+    from traceability.review import load_conventions
+    from traceability.rubric import approved, conventions_for
+
+    rules = conventions()
+    status = {rule["convention_id"]: rule["status"] for rule in rules}
+    assert status == {"not-applicable-em-dash": "approved", "listing-identifier-columns": "proposed", "figure-styling": "proposed"}
+    assert [rule["convention_id"] for rule in approved(rules)] == ["not-applicable-em-dash"]
+    # What every system is sent: nothing for an authentic shell, the em dash rule for a constructed one.
+    assert conventions_for(rules, False) == []
+    assert [rule["convention_id"] for rule in conventions_for(rules, True)] == ["not-applicable-em-dash"]
+    # What a reviewer is offered, in the reviewer interface and in the demo.
+    assert [rule["convention_id"] for rule in load_conventions()] == ["not-applicable-em-dash"]
+    # A proposed convention cannot be recorded in a mapping, on any shell.
+    for constructed in (True, False):
+        result = {"component_id": "c", "constructed_shell": constructed, "candidates": []}
+        decision = {"status": "not_found_in_supplied_sap", "rationale": "Styling only.", "convention_ids": ["figure-styling"]}
+        with pytest.raises(ValueError, match="only proposed"):
+            assessment_for(result, decision, rules)
+    # Approval puts a convention in force for the shells it applies to.
+    agreed = [{**rule, "status": "approved"} for rule in rules]
+    assert {rule["convention_id"] for rule in conventions_for(agreed, False)} == {"listing-identifier-columns", "figure-styling"}
+    assert len(conventions_for(agreed, True)) == 3
+
+
+def test_no_reference_annotation_uses_a_proposed_convention():
+    import json
+    from pathlib import Path
+
+    proposed = {rule["convention_id"] for rule in conventions() if rule["status"] != "approved"}
+    root = Path(__file__).resolve().parents[1] / "benchmark" / "development"
+    used = {convention for path in root.glob("*/reference-annotations.jsonl") for line in path.read_text().splitlines()
+            for convention in json.loads(line)["assessment"]["convention_ids"]}
+    assert used and not used & proposed
 
 
 def test_the_shared_rule_states_the_rulings_on_recurring_cases():

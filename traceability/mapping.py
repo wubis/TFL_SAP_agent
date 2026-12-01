@@ -34,10 +34,16 @@ def assessment_for(result, decision, conventions):
         raise ValueError("Expected an assessment with a status and rationale")
     # `conventions` holds the approved conventions as records, or their IDs alone. An ID alone carries no scope,
     # so it is taken as written for constructed shells.
+    # A convention that is only proposed is not in force, so it cannot be recorded.
+    proposed = {item["convention_id"] for item in conventions
+                if isinstance(item, dict) and item.get("status", "approved") != "approved"}
+    conventions = [item for item in conventions if not (isinstance(item, dict) and item["convention_id"] in proposed)]
     known = {item["convention_id"] if isinstance(item, dict) else item for item in conventions}
     usable = {item["convention_id"] if isinstance(item, dict) else item for item in conventions
               if result.get("constructed_shell") or (isinstance(item, dict) and item.get("applies_to") == "all_shells")}
     convention_ids = decision.get("convention_ids", [])
+    if isinstance(convention_ids, list) and any(isinstance(item, str) and item in proposed for item in convention_ids):
+        raise ValueError("A display convention that is only proposed cannot be recorded until the team approves it")
     if not isinstance(convention_ids, list) or not all(isinstance(item, str) and item in known for item in convention_ids):
         raise ValueError("Unknown display convention")
     if convention_ids and (set(convention_ids) - usable or decision["status"] != "not_found_in_supplied_sap"):

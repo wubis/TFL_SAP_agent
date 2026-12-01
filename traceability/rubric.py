@@ -100,13 +100,23 @@ a convention. Where the SAP itself specifies the detail, judge it by the SAP pas
 """
 
 
+def approved(rules):
+    """The display conventions that are in force.
+
+    A convention marked `proposed` is waiting for the team's approval. Until it is approved no system is
+    given it, no reviewer can record it, and no reference annotation may use it. A convention with no
+    status recorded was approved before the field existed.
+    """
+    return [rule for rule in rules if rule.get("status", "approved") == "approved"]
+
+
 def conventions_for(rules, constructed):
-    """The display conventions that can apply to a shell.
+    """The approved display conventions that can apply to a shell.
 
     Each convention records `applies_to`. One written for constructed shells is not offered for an
     authentic shell. One without the field is treated as written for constructed shells.
     """
-    return [rule for rule in rules if constructed or rule.get("applies_to") == "all_shells"]
+    return [rule for rule in approved(rules) if constructed or rule.get("applies_to") == "all_shells"]
 
 
 def derive_status(claim_finding, applies_to_finding):

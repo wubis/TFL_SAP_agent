@@ -89,7 +89,9 @@ def main():
         raise ValueError(f"{review_states['draft']} annotations still require review")
 
     convention_path = ROOT / "benchmark" / "display-conventions.json"
-    conventions = {item["convention_id"]: item for item in json.loads(convention_path.read_text(encoding="utf-8"))["conventions"]}
+    listed = json.loads(convention_path.read_text(encoding="utf-8"))["conventions"]
+    # Only an approved convention may appear in a reference annotation.
+    conventions = {item["convention_id"]: item for item in listed if item.get("status", "approved") == "approved"}
     passages = {}
     for component_id, annotation in annotations.items():
         component = components[component_id]
@@ -102,7 +104,7 @@ def main():
         evidence = annotation["assessment"]["evidence"]
         used = annotation["assessment"]["convention_ids"]
         if not set(used) <= conventions.keys():
-            raise ValueError(f"{component_id}: unknown display convention")
+            raise ValueError(f"{component_id}: unknown display convention, or one that is proposed and not approved")
         # A convention is recorded only within its scope, and only for a component with no SAP evidence.
         constructed = shell["authenticity"] == "constructed"
         if used and (evidence or annotation["assessment"]["status"] != "not_found_in_supplied_sap"
