@@ -10,7 +10,7 @@
 
 Status on November 30, 2026. A teammate's review of the pull request found two faults in the conflict check and asked for a stricter evidence measure, a different treatment of uncertainty, and a two-pass LLM baseline. Section 5.8 describes the changes and the results with the references as they are on main. Section 5.9 gives the same code with the benchmark revision of November 29, which is proposed in its own pull request and awaits a teammate's sign-off. The main finding is new: a general-purpose LLM that makes the agent's second call scores within one component of the agent.
 
-Status on December 1, 2026. Richa Singh reviewed the reference answers. Section 5.10 applies her development decisions and scores every saved run against the references as she left them. Her held-out decisions are to be applied by a person who is not tuning the agent, as section 8 describes.
+Status on December 1, 2026. Richa Singh reviewed the reference answers, and the team confirmed them as the ground truth. Section 5.10 applies her development decisions and gives the current development numbers, from runs made after two proposed display conventions were taken out of force. Some held-out answers were exposed to development that day, and section 8 sets out how that is handled. Her held-out decisions are to be applied by a person who is not tuning the agent, as section 8 describes.
 
 ## 1. Question
 
@@ -470,32 +470,52 @@ December 1, 2026. Richa Singh reviewed the reference answers and changed the sta
 
 The five other changes the AI recheck of November 29 proposed are not adopted. She signed off the three development families on December 1, and the sign-off is recorded in the source manifest. Her full reasons are in `benchmark/development/review-2026-12-01.json`. For the footnote the record keeps the evidence of the AI recheck record, which cites the passage her reason cites. The three development families validate against their SAP PDFs.
 
-No system was rerun. Every saved run of sections 5.8 and 5.9 was scored again against the reviewed references:
+The team confirmed on December 1 that the reviewed references are the ground truth.
 
-| System | Shared rule text | Status correct | Reference passages found | Components with every evidence group covered |
-| --- | --- | --- | --- | --- |
-| Keyword search (BM25, 10 candidates) | not applicable | not applicable | 82/121 | 37/66 |
-| General-purpose LLM | with the rulings | 73, 73, 72 of 82 | 106, 102, 103 of 121 | 55, 53, 54 of 66 |
-| Two-pass LLM | with the rulings | 76, 77, 76 | 104, 111, 109 | 53, 58, 56 |
-| Agent | with the rulings | 77, 76, 76 | 106, 107, 106 | 53, 54, 53 |
-| General-purpose LLM | before the rulings, as on main | 73, 72, 71 | 105, 103, 101 | |
-| Two-pass LLM | before the rulings, as on main | 76, 76, 76 | 101, 106, 105 | |
-| Agent | before the rulings, as on main | 77, 76, 76 | 109, 108, 108 | |
+A review of the benchmark revision then found that the two display conventions marked proposed were still being sent to every system, because the code filtered conventions by scope and not by approval. They were taken out of force (commit `842b466`): a proposed convention is not sent to any system, cannot be recorded by a reviewer, and may not appear in a reference. Each system was then run three more times. These are the current development numbers, scored against the reviewed references:
 
-| Comparison, rule text with the rulings | Difference, each run against each run | Only the first gets right, by majority of runs | Only the second | Sign test p |
+| System | Status correct | Reference passages found | A quotation overlaps the reference passage | Components with every evidence group covered | Quotations not verified | Estimated cost per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keyword search (BM25, 10 candidates) | not applicable | 82/121 | not applicable | 37/66 | none cited | none |
+| General-purpose LLM | 74, 74, 73 of 82 | 106, 104, 104 of 121 | 83, 83, 85 | 55, 53, 54 of 66 | 0, 1, 0 | about $2.00 |
+| Two-pass LLM | 78, 77, 75 | 107, 108, 107 | 87, 87, 87 | 54, 55, 54 | 0, 0, 0 | about $3.20 |
+| Agent | 77, 77, 76 | 108, 109, 108 | 89, 89, 88 | 55, 56, 56 | 0, 0, 0 | about $4.70 |
+
+| Comparison | Difference, each run against each run | Only the first gets right, by majority of runs | Only the second | Sign test p |
 | --- | --- | ---: | ---: | ---: |
-| Two-pass LLM against general-purpose LLM | +3 to +5, mean +3.7 | 6 | 0 | 0.03 |
-| Agent against general-purpose LLM | +3 to +5, mean +3.7 | 6 | 2 | 0.29 |
-| Agent against two-pass LLM | -1 to +1, mean 0.0 | 0 | 2 | 0.50 |
+| Two-pass LLM against general-purpose LLM | +1 to +5, mean +3.0 | 4 | 1 | 0.38 |
+| Agent against general-purpose LLM | +2 to +4, mean +3.0 | 4 | 1 | 0.38 |
+| Agent against two-pass LLM | -2 to +2, mean 0.0 | 0 | 0 | 1.00 |
 
-What the review changes:
+| Reference answer | Components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | --- | --- | --- |
+| supported | 35 | 35, 35, 34 | 35, 35, 35 | 35, 35, 34 |
+| partially supported | 22 | 21, 21, 21 | 21, 20, 18 | 20, 19, 20 |
+| not found in the supplied SAP | 16 | 15, 15, 15 | 15, 15, 15 | 15, 16, 15 |
+| needs review | 9 | 3, 3, 3 | 7, 7, 7 | 7, 7, 7 |
 
-- The comparison does not change. The second call gives the gain over a one-pass LLM, and the agent and the two-pass LLM are level.
-- The shared rule text with the rulings scores within one component of the rule text on main for every system, so the choice between them does not move the result on these trials.
+| Trial | Components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | --- | --- | --- |
+| ANB020-004 | 64 | 59, 59, 59 | 63, 63, 62 | 63, 63, 63 |
+| TARVA | 7 | 5, 5, 5 | 5, 5, 5 | 5, 5, 5 |
+| APRIL | 11 | 10, 10, 9 | 10, 9, 8 | 9, 9, 8 |
+
+The earlier runs scored against the same reviewed references, statuses correct of 82:
+
+| State of the systems | General-purpose LLM | Two-pass LLM | Agent |
+| --- | --- | --- | --- |
+| Rule text with the rulings, proposed conventions still sent (the runs of section 5.9) | 73, 73, 72 | 76, 77, 76 | 77, 76, 76 |
+| Rule text before the rulings, as on main (the runs of section 5.8) | 73, 72, 71 | 76, 76, 76 | 77, 76, 76 |
+
+What these runs show:
+
+- The comparison does not change. The second call gives the gain over a one-pass LLM, and the agent and the two-pass LLM are level: no component is right for one and wrong for the other by majority of runs.
+- Neither the rulings in the rule text nor the two proposed conventions move any system by more than about one component on these trials.
+- The gain from the second call is on ANB020-004. On APRIL the one-pass LLM is the highest of the three in these runs, by one component or less.
 - The plot note is now a not-found footnote, so development again has an unsupported-footnote case. The FEV1 footnote is a conflict case.
-- The agent is wrong in at least two of three runs on six components. The review left five of them as they were on main. The two TARVA rows are the clearest: the record says needs review, and every system answers not found in every run, which is what the shared rule text gives. The team should decide which reading governs before the freeze.
+- The agent is wrong in at least two of three runs on five components: the two TARVA rows, the APRIL control arm, Patient No./Treatment, and P-value. On the two TARVA rows the record says needs review and every system answers not found in every run, which is what the shared rule text gives. The reviewed record is the ground truth, so these are errors of the systems. The rule text was not changed to remove them, because the systems are frozen after held-out answers were exposed to development (section 8).
 
-Full tables are in `results/development-2026-12-01-reviewed/report.md`. This step made no model calls.
+Full tables are in `results/development-2026-12-01-reviewed/report.md`. Estimated API spend for this step is about $31, using list prices: $29.69 for the nine runs and $1.46 for new runs on the fictional trial. That makes about $355 since the first live call.
 
 ## 6. Reviewer effort
 

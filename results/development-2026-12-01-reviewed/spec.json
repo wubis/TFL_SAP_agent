@@ -1,41 +1,71 @@
 {
  "generated_on": "2026-12-01",
- "summary": "On the 82 development components, scored against the references as a person's review of December 1, 2026 left them, the agent assigns the right support status to 77, 76, and 76 in three runs, a two-pass LLM to 76, 77, and 76, and a general-purpose LLM that reads the plan once to 73, 73, and 72. The second call, which checks an answer for a conflict with the SAP, gives the gain. The agent and the two-pass LLM are level.",
+ "summary": "On the 82 development components, scored against the references as a person's review of December 1, 2026 left them, the agent assigns the right support status to 77, 77, and 76 in three runs, a two-pass LLM to 78, 77, and 75, and a general-purpose LLM that reads the plan once to 74, 74, and 73. The second call, which checks an answer for a conflict with the SAP, gives the gain. The agent and the two-pass LLM are level.",
  "settings": {
   "model": "claude-opus-5-5",
   "effort": "medium",
   "agent": "whole-SAP context, conflict check on, scanned-page images off, 8 first candidates, 6 lookups, 2 submissions",
   "two_pass_llm": "the general-purpose LLM's one call, then the agent's conflict check on answers that found support. No tools, no retry",
-  "code_commit": "2348574",
+  "code_commit": "842b466",
   "references": "the references on main with the two development changes of Richa Singh's review of December 1, 2026"
  },
  "systems": {
   "llm_baseline": {
    "label": "General-purpose LLM",
    "runs": [
-    "r4_base_1",
-    "r4_base_2",
-    "r4_base_3"
+    "r6_base_1",
+    "r6_base_2",
+    "r6_base_3"
    ]
   },
   "llm_two_pass": {
    "label": "Two-pass LLM",
    "runs": [
-    "r5_two_1",
-    "r5_two_2",
-    "r5_two_3"
+    "r6_two_1",
+    "r6_two_2",
+    "r6_two_3"
    ]
   },
   "agent": {
    "label": "Traceability agent",
    "runs": [
-    "r5_agent_1",
-    "r5_agent_2",
-    "r5_agent_3"
+    "r6_agent_1",
+    "r6_agent_2",
+    "r6_agent_3"
    ]
   }
  },
  "ablations": [
+  {
+   "label": "General-purpose LLM, proposed conventions still sent",
+   "system": "llm_baseline",
+   "runs": [
+    "r4_base_1",
+    "r4_base_2",
+    "r4_base_3"
+   ],
+   "note": "The runs of November 30, made while the two proposed conventions were still sent to every system."
+  },
+  {
+   "label": "Two-pass LLM, proposed conventions still sent",
+   "system": "llm_two_pass",
+   "runs": [
+    "r5_two_1",
+    "r5_two_2",
+    "r5_two_3"
+   ],
+   "note": "As the row above, for the two-pass LLM."
+  },
+  {
+   "label": "Agent, proposed conventions still sent",
+   "system": "agent",
+   "runs": [
+    "r5_agent_1",
+    "r5_agent_2",
+    "r5_agent_3"
+   ],
+   "note": "As the row above, for the agent."
+  },
   {
    "label": "General-purpose LLM, rule text before the rulings",
    "system": "llm_baseline",
@@ -173,17 +203,23 @@
    "llm_baseline": "73, 73, 72",
    "agent": "77, 76, 76",
    "note": "The same runs as the row above, scored against the references as Richa Singh's review left them. Two-pass LLM: 76, 77, 76."
+  },
+  {
+   "label": "Proposed conventions out of force",
+   "llm_baseline": "74, 74, 73",
+   "agent": "77, 77, 76",
+   "note": "Commit 842b466, the code as pushed. A display convention marked proposed is no longer sent to any system. Scored against the reviewed references. Two-pass LLM: 78, 77, 75."
   }
  ],
  "notes": {
-  "headline": "Statuses are compared with the development references as a person reviewed them on December 1, 2026: the references on main, with two records changed by the reviewer. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote.",
+  "headline": "Statuses are compared with the development references as a person reviewed them on December 1, 2026: the references on main, with two records changed by the reviewer. The team confirmed those references as the ground truth. The runs were made at commit 842b466, where a display convention marked proposed is not sent to any system. A reference passage counts as found when a citation is on the same page and its passage contains the reference quote.",
   "uncertainty": "Three runs of each system are few, and every run reads the same 82 components from the same three trials. Read the sign test as a rough guide. It treats components as independent, which they are not.",
   "evidence": "The reference anchors name one acceptable span for each claim, so a quotation that overlaps no anchor is not thereby wrong. No such quotation has been adjudicated by a person.",
   "by_reference_status": "The gain of the two-pass LLM and the agent over the one-pass LLM is in the needs review class: 7 of 9 against 3 of 9. Four of those are the treatment labels of ANB020-004 that the SAP's appendix renames. The two needs-review records every system misses are the TARVA rows. On the other three classes the three systems are within one component of each other.",
-  "by_trial": "The gain from the second call is on ANB020-004, which supplies 64 of the 82 components. On TARVA every system has 5 of 7 in every run and misses the same two rows. On APRIL the agent has 10 of 11 in each run and the two LLM systems 9 or 10. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
+  "by_trial": "The gain from the second call is on ANB020-004, which supplies 64 of the 82 components: 62 or 63 against 59. On TARVA every system has 5 of 7 in every run and misses the same two rows. On APRIL the one-pass LLM has 9 or 10 of 11 and the other two systems 8 to 10. The conflict check was written after reading ANB020-004's missed cases, so its value on other plans is unproven.",
   "by_output_type": "The figure row has 8 components and the listing row 17, so only the table row is large enough to read alone.",
-  "ablations": "The first three rows are the same three systems with the shared rule text as it was before the rulings, which is the rule text on main. Each is within one component of its row above, so the rulings' rule text makes no measurable difference to status on these trials. The two agent ablations ran once each at commit 16c2946 and make no second call: on retrieved passages only the agent scores 69, and without the conflict check 73, the one-pass LLM's level.",
-  "history": "Numbers are correct statuses out of 82, one per run. Rows up to \"Before the rulings\" are scored against the references as they stood at the time. The rows after it use the references rechecked on November 29, and the last row the references as reviewed on December 1. Every change to the systems was made after reading mistakes on these same components, so these are tuning numbers. The sentence added in the last row was written after the row above it showed the check dismissing the appendix labels of one development trial. The held-out trials are the test.",
-  "failures": "Listed when the agent was wrong in at least two of its three runs. The review left five of these six records as they were on main and changed the sixth, the plot note, to not found. On the two TARVA rows the record says needs review, and every system answers not found in every run, which is what the shared rule text gives. On the APRIL control arm, the (units) axis, and Patient No./Treatment the record says partially supported and the agent answers supported."
+  "ablations": "The first three rows are the runs of November 30, made while the two proposed conventions were still sent to every system. Each averages within about one component of the runs above, so taking those conventions out of force makes no measurable difference to status on these trials. The next three rows use the shared rule text as it was before the rulings, which is the rule text on main, and are also within about one component. The two agent ablations ran once each at commit 16c2946 and make no second call: on retrieved passages only the agent scores 69, and without the conflict check 73, about the one-pass LLM's level. Estimated API cost for one run of 82 components at commit 842b466: general-purpose LLM about $2.00, two-pass LLM about $3.20, agent about $4.70.",
+  "history": "Numbers are correct statuses out of 82, one per run. Rows up to \"Before the rulings\" are scored against the references as they stood at the time. The rows after it use the references rechecked on November 29, and the last two rows the references as reviewed on December 1. Every change to the systems was made after reading mistakes on these same components, so these are tuning numbers. The sentence added in the last row was written after the row above it showed the check dismissing the appendix labels of one development trial. The held-out trials are the test.",
+  "failures": "Listed when the agent was wrong in at least two of its three runs. On the two TARVA rows the record says needs review, the team confirmed the reviewed records as the ground truth, and every system answers not found in every run, which is what the shared rule text gives. On the APRIL control arm and Patient No./Treatment the record says partially supported and the agent answers supported. On P-value the agent answers needs review in two runs, because the page that holds the shell is not part of the supplied SAP."
  }
 }
