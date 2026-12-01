@@ -1,5 +1,21 @@
 # Sign-off request: benchmark revision of November 29, 2026
 
+## Outcome, December 1, 2026
+
+Richa Singh reviewed the reference answers on December 1, 2026. Her decisions are in [`review-2026-12-01.json`](review-2026-12-01.json) and are applied to the development references with `benchmark/apply_review.py`. On the seven changes below:
+
+| # | Component | Proposed by the AI recheck | Decided |
+| --- | --- | --- | --- |
+| 1, 2 | APRIL arm columns | supported | Not changed: partially supported, as on main |
+| 3, 4 | TARVA mean (sd) rows | partially supported | Not changed: needs review, as on main |
+| 5 | ANB020-004 plot note | supported | Not found, with the reviewer's reason |
+| 6 | ANB020-004 Patient No./Treatment | supported | Not changed: partially supported, as on main |
+| 7 | ANB020-004 FEV1 footnote | needs review | Needs review, with the reviewer's reason |
+
+Her file records status changes. It does not say whether she approved the wording of the guide texts in section 1 or the two proposed conventions in section 4, so those still need an explicit decision. Section 3 of the annotation guide now records how the review settled each open point. The sections below are the request as it was sent.
+
+## The request
+
 This sheet lists every change to the answer key and to the text that defines it, so a teammate can approve or correct each one. Nothing here is in force until that is done.
 
 Who should decide: a teammate who did not write these annotations and is not tuning the agent. Please decide each item from the SAP, the shell, and the rulings, before looking at any system's scores. Section 5 gives the effect of each open choice on the scores. Read it last.

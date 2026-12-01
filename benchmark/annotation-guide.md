@@ -74,14 +74,14 @@ The status is `not_found_in_supplied_sap`, with the searches recorded. `needs_re
 
 #### Points these texts decide that the rulings leave open
 
-The texts above, and the recheck of the development references made under them, settle six points the rulings did not state. Each needs the team's confirmation.
+The texts above settle six points the rulings did not state. An AI recheck of the development references proposed a reading of each on November 29. Richa Singh reviewed the reference answers on December 1, 2026, and her decisions are in [`development/review-2026-12-01.json`](development/review-2026-12-01.json). Where her review decided a point, the development records follow it.
 
-1. The line between a conflict and silence: all, every, or only against a list that omits an item.
-2. A count slot where the SAP names the arm and the analysis set and does not say whether the count is the randomised or the analysed number. The recheck recorded such a column as supported.
-3. A row that names a visit and a statistic, where the SAP prescribes the visit and is silent on the statistic. The recheck recorded it as partially supported. Read with the rule that a statistic row's visit is the item and not the claim, the ruling on silence gives not found.
-4. A listing column whose variable the SAP defines only for another output. The texts treat that as a relevant mention, so the column is not found. They also say which of the last two listing lines governs a variable the SAP never mentions.
-5. A figure note that is part claim and part styling. The recheck recorded it as supported, with no convention recorded, because a convention is recorded only for a component with no SAP evidence.
-6. An identifier or layout column, and figure styling, rest on a display convention. A convention must be on the approved list to be recorded, so two are proposed there.
+1. The line between a conflict and silence: all, every, or only against a list that omits an item. Decided as the texts state. The reviewer recorded the FEV1 footnote that omits visits with fewer than five participants as needs review, because Section 17.2.1.1 summarizes FEV1 "at all time points where assessment is done" and no endpoint-specific exception sets a minimum count.
+2. A count slot where the SAP names the arm and the analysis set and does not say whether the count is the randomised or the analysed number. The review changed no record on this point, so the APRIL arm columns keep their status on main, partially supported. The AI recheck had proposed supported.
+3. A row that names a visit and a statistic, where the SAP prescribes the visit and is silent on the statistic. The review changed no record on this point, so the TARVA mean (sd) rows keep their status on main, needs review. The shared rule text treats a statistic row's visit as the item and not the claim, and with the ruling on silence it gives not found, which every system answers. The team should say which reading governs before the freeze.
+4. A listing column whose variable the SAP defines only for another output. The texts treat that as a relevant mention, so the column is not found. They also say which of the last two listing lines governs a variable the SAP never mentions. No development record turns on this point.
+5. A figure note that is part claim and part styling. The reviewer recorded the ANB020-004 plot note as not found: its claim, that the drawn axes and time points will be modified to fit the actual study data, appears nowhere in the SAP, and Section 20 supports the x-axis itself, not this note. The AI recheck had proposed supported.
+6. An identifier or layout column, and figure styling, rest on a display convention. A convention must be on the approved list to be recorded, so two are proposed there. No development record uses either, and they stay proposed.
 
 ### Record evidence requirements
 

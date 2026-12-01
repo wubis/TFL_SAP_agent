@@ -10,6 +10,8 @@
 
 Status on November 30, 2026. A teammate's review of the pull request found two faults in the conflict check and asked for a stricter evidence measure, a different treatment of uncertainty, and a two-pass LLM baseline. Section 5.8 describes the changes and the results with the references as they are on main. Section 5.9 gives the same code with the benchmark revision of November 29, which is proposed in its own pull request and awaits a teammate's sign-off. The main finding is new: a general-purpose LLM that makes the agent's second call scores within one component of the agent.
 
+Status on December 1, 2026. Richa Singh reviewed the reference answers. Section 5.10 applies her development decisions and scores every saved run against the references as she left them. Her held-out decisions are to be applied by a person who is not tuning the agent, as section 8 describes.
+
 ## 1. Question
 
 Can an agent link individual components of table, figure, and listing (TFL) shells to the statistical analysis plan (SAP) passages that support them, so reviewers can inspect the basis for each reporting specification?
@@ -457,6 +459,44 @@ Two of the seven changed references need a decision before any of these numbers 
 
 The agent ablations were not rerun. Neither makes the second call, and the code they use has not changed: on retrieved passages only the agent scored 73 in one run, and without the conflict check 71.
 
+### 5.10 After the human review of the references
+
+December 1, 2026. Richa Singh reviewed the reference answers and changed the status of two development records and eighteen held-out records. The development references are now the references on main with her two changes:
+
+| Component | Before | After | Her reason, in short |
+| --- | --- | --- | --- |
+| ANB020-004 plot note: "Actual plot will have x- and y-axes and time points modified according to actual study data" | partially supported | not found | The note's claim appears nowhere in the SAP. Section 20 supports the x-axis itself, not this note. |
+| ANB020-004 FEV1 footnote: "Omit visits with fewer than five observed participants in either treatment arm." | not found | needs review | Section 17.2.1.1 summarizes FEV1 at all time points where assessment is done, and no exception sets a minimum count. |
+
+The five other changes the AI recheck of November 29 proposed are not adopted. Her full reasons are in `benchmark/development/review-2026-12-01.json`. For the footnote the record keeps the evidence of the AI recheck record, which cites the passage her reason cites. The three development families validate against their SAP PDFs.
+
+No system was rerun. Every saved run of sections 5.8 and 5.9 was scored again against the reviewed references:
+
+| System | Shared rule text | Status correct | Reference passages found | Components with every evidence group covered |
+| --- | --- | --- | --- | --- |
+| Keyword search (BM25, 10 candidates) | not applicable | not applicable | 82/121 | 37/66 |
+| General-purpose LLM | with the rulings | 73, 73, 72 of 82 | 106, 102, 103 of 121 | 55, 53, 54 of 66 |
+| Two-pass LLM | with the rulings | 76, 77, 76 | 104, 111, 109 | 53, 58, 56 |
+| Agent | with the rulings | 77, 76, 76 | 106, 107, 106 | 53, 54, 53 |
+| General-purpose LLM | before the rulings, as on main | 73, 72, 71 | 105, 103, 101 | |
+| Two-pass LLM | before the rulings, as on main | 76, 76, 76 | 101, 106, 105 | |
+| Agent | before the rulings, as on main | 77, 76, 76 | 109, 108, 108 | |
+
+| Comparison, rule text with the rulings | Difference, each run against each run | Only the first gets right, by majority of runs | Only the second | Sign test p |
+| --- | --- | ---: | ---: | ---: |
+| Two-pass LLM against general-purpose LLM | +3 to +5, mean +3.7 | 6 | 0 | 0.03 |
+| Agent against general-purpose LLM | +3 to +5, mean +3.7 | 6 | 2 | 0.29 |
+| Agent against two-pass LLM | -1 to +1, mean 0.0 | 0 | 2 | 0.50 |
+
+What the review changes:
+
+- The comparison does not change. The second call gives the gain over a one-pass LLM, and the agent and the two-pass LLM are level.
+- The shared rule text with the rulings scores within one component of the rule text on main for every system, so the choice between them does not move the result on these trials.
+- The plot note is now a not-found footnote, so development again has an unsupported-footnote case. The FEV1 footnote is a conflict case.
+- The agent is wrong in at least two of three runs on six components. The review left five of them as they were on main. The two TARVA rows are the clearest: the record says needs review, and every system answers not found in every run, which is what the shared rule text gives. The team should decide which reading governs before the freeze.
+
+Full tables are in `results/development-2026-12-01-reviewed/report.md`. This step made no model calls.
+
 ## 6. Reviewer effort
 
 Not yet run. The design the team agreed is a small crossover on development families.
@@ -519,7 +559,15 @@ The cause list for unmatched links still applies to the adjudication in section 
 
 ## 8. Held-out evaluation
 
-Not run. One person runs it once. The team will set the freeze date several days before the report is due, so the unmatched-link check and the write-up fit. After the run nobody changes the agent.
+Not run. One person runs it once.
+
+Before the freeze, the held-out decisions of the review of December 1 have to be applied by a person who is not tuning the agent:
+
+```sh
+python3 benchmark/apply_review.py --partition held_out --changes <the reviewer's changes file>
+```
+
+It checks every entry and writes nothing. It refuses an entry written from another status, or one that would leave a record without the evidence or the open question its new status needs, and says which. Add what it asks for to the entry, or to a supplement file passed with `--supplement`, run it again with `--write`, then run `benchmark/challenge_tags.py --partition held_out --write`, `benchmark/validate_calibration.py --family <ID> --pdf <SAP> --require-reviewed` for each held-out family, and `benchmark/sign_off.py` for each family. The team will set the freeze date several days before the report is due, so the unmatched-link check and the write-up fit. After the run nobody changes the agent.
 
 1. On a clean checkout at the end of development, `python3 benchmark/freeze_config.py --date <date>` writes the frozen configuration with the exact model identifiers and a fingerprint of the protected code, schema, conventions, and manifest.
 2. Commit that file alone and tag the commit.

@@ -43,7 +43,9 @@ On the 82 development components, three runs each, with the references as they a
 
 A benchmark revision is proposed separately: an amended annotation guide, two display conventions, and seven changed references, after rulings the project received on November 29, 2026. With it the same code gives 77, 77, 77 for the agent, 76, 78, 76 for the two-pass LLM, and 73, 73, 72 for the general-purpose LLM ([section 5.9](docs/evaluation-report.md#59-the-same-code-with-the-benchmark-revision)). The revision awaits a teammate's approval, item by item, in [the sign-off request](benchmark/development/sign-off-request-2026-11-29.md). The held-out references still follow the earlier guide and have to be rechecked by someone who is not tuning the agent.
 
-These numbers come from tuning on the same components against reference answers no person has signed off, and the held-out trials have not been run.
+Richa Singh reviewed the reference answers on December 1, 2026. With her two development changes applied, the same saved runs score 77, 76, 76 for the agent, 76, 77, 76 for the two-pass LLM, and 73, 73, 72 for the general-purpose LLM ([section 5.10](docs/evaluation-report.md#510-after-the-human-review-of-the-references)). Her eighteen held-out changes are to be applied with `benchmark/apply_review.py` by a person who is not tuning the agent.
+
+These numbers come from tuning on the same components, and the held-out trials have not been run.
 
 ## Documents
 
