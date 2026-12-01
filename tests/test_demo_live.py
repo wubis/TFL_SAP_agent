@@ -74,12 +74,13 @@ def test_a_live_copy_holds_the_function_its_code_and_no_key_or_pdf(site, tmp_pat
     assert not [name for name in names if name.endswith(".pdf") or "reference" in name or "held_out" in name]
     text = "".join(path.read_text(errors="ignore") for path in out.rglob("*") if path.suffix in (".py", ".json", ".js", ".txt", ".html"))
     assert "sk-ant" not in text
-    assert (out / "requirements.txt").read_text().split() == ["jsonschema==4.26.0", "anthropic==2.8.0"]
+    assert (out / "requirements.txt").read_text().split() == ["jsonschema==4.26.0", "anthropic==2.8.0", "pypdf==6.17.0"]
     host = json.loads((out / "vercel.json").read_text())
     assert host["functions"] == {"api/run.py": {"maxDuration": 60}}
     assert host["redirects"] == [{"source": "/_function/(.*)", "destination": "/", "permanent": False}]
     live = json.loads((out / "data/overview.json").read_text())["live"]
     assert live["enabled"] is True and live["static"] is True and live["exhausted"] is False and "token" not in live
+    assert live["uploads"] is True and live["upload_bytes"] == demo_live.MAX_UPLOAD
 
     # A copy exported without --live has no function, and a restricted copy can never have one.
     plain = tmp_path / "plain"
@@ -250,3 +251,84 @@ def test_the_function_checks_a_decision_as_the_local_demo_does_and_keeps_nothing
     assert "appears twice" in post(app, "export", {"family": "DEMO-001", "items": [items[0], items[0]]})[1]["error"]
     tampered = {**items[0], "review": {**answer["review"], "corrected_assessment": {**corrected, "open_questions": []}}}
     assert "A decision does not hold" in post(app, "export", {"family": "DEMO-001", "items": [tampered]})[1]["error"]
+
+
+def written(label="Full Analysis Set", kind="population_label", number=1):
+    """A shell label as the upload form writes it."""
+    return {"record_type": "component", "component_id": f"UPLOAD-1-TABLE-1:label-{number}", "family_id": "UPLOAD-1",
+            "shell_id": "UPLOAD-1-TABLE-1", "shell_version": "as written by the visitor",
+            "locator": f"Label {number} written on the upload form", "kind": kind, "label": label,
+            "context": {"population": "Full Analysis Set", "endpoint": None, "visit": "Week 12", "treatment_groups": [],
+                        "surrounding_labels": ["Change from Baseline in Pain Score at Week 12"]}}
+
+
+def upload(app, data, query="do=read"):
+    return call(app, query, "POST", [(b"content-type", b"application/octet-stream")], data)
+
+
+def test_a_visitor_can_bring_a_sap_of_their_own(site):
+    """The file is read, a label the visitor wrote is traced against it, and a decision on the result is checked."""
+    pytest.importorskip("pypdf")
+    out, _, _ = site
+    client = FakeClient([cite("supported", [(1, QUOTE)])], slots())
+    app = demo_live.make_app(out / "_function", client)
+    pdf = (demo_family.FOLDER / "demo-001.pdf").read_bytes()
+
+    # The file holds the SAP on pages 1 to 4 and the shells after it. A page range picks the SAP.
+    status, read = upload(app, pdf, "do=read&first=1&last=4")
+    assert status == 200 and [page[:2] for page in read["sap"]["pages"]] == [[1, 1], [2, 2], [3, 3], [4, 4]]
+    assert read["unread_pages"] == [] and read["context"] == "full" and read["characters"] > 3000
+    assert QUOTE in " ".join(read["sap"]["pages"][0][2].split())
+    assert len(read["passages"]) > 4 and any(passage["section"] == "2 Analysis populations" for passage in read["passages"])
+    assert len(upload(app, pdf)[1]["sap"]["pages"]) == 7  # with no range, every page of the file
+    # Plain text is taken too, cut at form feeds.
+    text = "1 Populations\nThe Full Analysis Set includes everyone randomized.\f2 Methods\nMeans are presented by group."
+    status, plain = upload(app, text.encode())
+    assert status == 200 and [page[0] for page in plain["sap"]["pages"]] == [1, 2] and "Means are presented" in plain["sap"]["pages"][1][2]
+
+    # A label the visitor wrote is traced against the uploaded pages by the same agent, and the model is called now.
+    body = {"sap": read["sap"], "component": written(), "output_type": "table"}
+    status, events = post(app, "trace", body)
+    assert status == 200 and events[-1][0] == "done" and [kind for kind, _ in events][0] == "step"
+    agent = events[-1][1]["agent"]
+    assert agent["assessment"]["status"] == "supported" and agent["assessment"]["evidence"][0]["quote"] == QUOTE
+    assert agent["assessment"]["evidence"][0]["page"] == 1 and agent["settings"]["source"] == "demo live run"
+    assert len(client.calls) == 2 and "DEMO-001 Statistical Analysis Plan" in json.dumps(client.calls[0]["messages"][0]["content"])
+    assert events[-1][1]["located"] == {}  # an uploaded SAP has no page image to mark
+
+    # A decision on that result is checked against the uploaded text, and the matrix is written from it.
+    proposal = {"component_id": written()["component_id"], "component": written(), "mapping_id": agent["mapping_id"],
+                "candidates": agent["candidates"],
+                "assessment": {**{key: agent["assessment"][key] for key in ("status", "rationale", "open_questions", "convention_ids")},
+                               "evidence": [{"passage_id": item["passage_id"], "quote": item["quote"]} for item in agent["assessment"]["evidence"]]}}
+    status, answer = post(app, "review", {"sap": read["sap"], "proposal": proposal, "action": "accept", "note": "checked"})
+    assert status == 200 and answer["review"]["action"] == "accept" and answer["review"]["component_id"] == written()["component_id"]
+    status, matrix = post(app, "export", {"sap": read["sap"], "kind": "csv", "items": [{"proposal": proposal, "review": answer["review"]}]})
+    assert status == 200 and "Full Analysis Set" in matrix and ",accept," in matrix and "UPLOADED-SAP" in matrix
+    other = {"sap": plain["sap"], "proposal": proposal, "action": "accept", "note": ""}
+    assert "not part of the SAP" in post(app, "review", other)[1]["error"] or "does not match" in post(app, "review", other)[1]["error"]
+
+    # What is refused: a label that is not a component, an unknown output, a file that is no SAP, and a file too large.
+    refusal = lambda changes: post(demo_live.make_app(out / "_function", FakeClient()), "trace", {**body, **changes})[1][-1][1]["error"]
+    assert "not in the form of a component" in refusal({"component": {**written(), "kind": "paragraph"}})
+    assert "not in the form of a component" in refusal({"component": {"label": "Full Analysis Set"}})
+    assert "too long" in refusal({"component": written("x" * 601)})
+    assert "table, a figure, or a listing" in refusal({"output_type": "poster"})
+    assert "not in the form this copy gave it" in refusal({"sap": {"pages": [[1, 1, "text", "ocr"]]}})
+    assert "missing or has too many pages" in refusal({"sap": {"pages": []}})
+    assert upload(app, b"")[1] == {"error": "The file is empty"}
+    assert upload(app, bytes(range(256)) * 4)[1] == {"error": "Upload a PDF or a plain text file"}
+    assert upload(app, b"%PDF-1.4 not really")[1] == {"error": "The file could not be read as a PDF"}
+    assert upload(app, b" \n \f \n")[1]["error"].startswith("No text could be read")
+    assert upload(app, b"x" * (demo_live.MAX_UPLOAD + 1))[0] == 413
+    long = ("word " * 700 + "\f") * 200
+    assert "longer than" in upload(app, long.encode())[1]["error"]
+    # Uploads can be switched off on the host while the other live runs stay on.
+    off = demo_live.make_app(out / "_function", FakeClient([cite("supported", [(1, QUOTE)])], slots()), environ={"LIVE_UPLOADS": "off"})
+    assert upload(off, pdf)[1] == {"error": "Uploads are switched off on this copy"}
+    assert post(off, "trace", body)[1][-1][1] == {"error": "Uploads are switched off on this copy"}
+    assert call(off, run_query())[1][-1][0] == "done"
+    # One run on an uploaded SAP has its own, higher limit, checked before each call like the others.
+    capped = FakeClient([cite("supported", [(1, QUOTE)])], slots())
+    events = post(demo_live.make_app(out / "_function", capped, max_usd_per_upload_run=0.0001), "trace", body)[1]
+    assert "spending limit for one live run" in events[-1][1]["error"] and len(capped.calls) == 1

@@ -66,7 +66,7 @@ This writes the public copy and adds what a host needs to run the agent on reque
 
 - `api/run.py`, one server function. On Vercel it answers at `/api/run`.
 - `_function/`, which holds the agent's code copied unchanged from this repository, the text of each exported SAP as it was extracted, the display conventions, and the schema. The host is told to serve nothing from this folder.
-- `requirements.txt`, with the two packages the function needs at the versions this repository pins.
+- `requirements.txt`, with the packages the function needs at the versions this repository pins: the two the systems use, and `pypdf` from `requirements-hosted.txt` for reading an uploaded SAP.
 
 Set `ANTHROPIC_API_KEY` in the host's environment before deploying. On Vercel, add it to the project as a sensitive environment variable for Production. The page then reads "Hosted copy · live runs on", and the Trace tab has a "Run the agent now" button. Each press calls the model through the same `trace_component` that every run file comes from. The steps appear as the function reports them, and the result replaces the saved proposal on that page until it is reloaded.
 
@@ -74,7 +74,16 @@ Accept, Correct, and Reject work on a live copy as well. The function checks eac
 
 Anyone who can open the page can start a run, and each run spends from that key. On the fictional trial a run cost 2 to 7 cents in the checks of December 1, 2026. The function keeps three soft limits: $0.75 for one run, $6 for one running instance, and 40 runs an hour for one instance. A serverless host may run several instances and replaces them often, so those limits bound a burst and do not bound a day. Set a spending limit on the key itself. To turn live runs off without a new export, set `LIVE_RUNS=off` in the host's environment or remove the key, and redeploy.
 
-The function runs only the components of the trials in the public copy, which today means DEMO-001. A restricted copy cannot be exported with `--live`. `traceability/demo_live.py` lists what the function refuses.
+Of the trials in this repository, the function runs only the ones in the public copy, which today means DEMO-001. A restricted copy cannot be exported with `--live`. `traceability/demo_live.py` lists what the function refuses.
+
+A visitor can also bring a SAP of their own with "Use your own SAP". They choose a PDF with a text layer or a plain text file of up to 4.4 MB, give the first and last SAP page when the file holds more than the SAP, and write the output's type, its title, the population, and the labels to check. The server reads the file and cuts it into passages, and the page shows it as one more trial. "Run the agent now" then traces a label against that SAP with the same agent, and review and export work as on DEMO-001. What to know about it:
+
+- Nothing is stored. The page holds the SAP text and sends it with every request, and it is gone when the page is reloaded.
+- The text is sent to the model on the host's key. One run on a long SAP costs far more than one on the fictional trial, so one run on an upload has its own soft limit of $1.50. `LIVE_UPLOADS=off` in the host's environment turns uploads off and leaves the other live runs on.
+- The labels are the ones the visitor writes. No shell file is read: the shell readers of this project cover the layouts they were written for, and none of them is run on an upload.
+- A page with no text layer is reported and left out, because the function has no text recognition. The SAP has at most 300 pages and 450,000 characters.
+- An uploaded SAP has no page images. Its quotations are shown marked in the passage text.
+- The page tells the visitor not to upload a confidential document. Nothing enforces that.
 
 To check a live copy on this computer before deploying it:
 
@@ -83,7 +92,7 @@ ANTHROPIC_API_KEY=... python3 -I tests/browser/hosted_copy_server.py site --port
 node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
 ```
 
-Result on December 1, 2026: the live copy is deployed at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app). `tests/browser/hosted_live.js` passed all 22 checks against that address. Its live run made 2 model calls in about 9 seconds, and the replay of a saved run took 9.1 seconds for a run recorded at 8.9 seconds. The live result was accepted, another proposal was corrected with a passage found by search, and the exported matrix held both decisions and the live result. A decision on a forged passage and a run for a trial outside the copy were refused.
+Result on December 1, 2026: the live copy is deployed at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app). `tests/browser/hosted_live.js` passed all 28 checks against that address. Its live run made 2 model calls in about 9 seconds, and the replay of a saved run took 9.1 seconds for a run recorded at 8.9 seconds. The live result was accepted, another proposal was corrected with a passage found by search, and the exported matrix held both decisions and the live result. A decision on a forged passage and a run for a trial outside the copy were refused. The fictional SAP was then uploaded as a file with three written labels, the agent ran on one of them, and the matrix of that upload held the accepted result.
 
 A development trial enters a public copy only when two things are on record for its SAP and for every one of its shells. The source manifest gives redistribution terms the script recognises as open: a Creative Commons licence, the public domain, or a project-authored document. And [`data/public-hosting-approvals.json`](../data/public-hosting-approvals.json) names the document with the person who approved hosting it and the date. No option overrides either condition, and the list is empty today. Before approving a document, check its pages as well as its terms: the APRIL SAP's cover page carries handwritten signatures, the ANB020-004 pages are headed CONFIDENTIAL and print an internal file path, and the TARVA article prints an author's email address. `--no-page-images` leaves out the page images and keeps the SAP text.
 

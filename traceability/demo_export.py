@@ -178,7 +178,9 @@ def pinned(*packages):
     wanted = [line.strip() for line in lines if line.split("==")[0].strip() in packages]
     if len(wanted) != len(packages):
         raise ValueError("requirements.txt no longer pins every package the live function needs")
-    return "\n".join(wanted) + "\n"
+    hosted = [line.strip() for line in (ROOT / "requirements-hosted.txt").read_text(encoding="utf-8").splitlines()
+              if line.strip() and not line.startswith("#")]
+    return "\n".join([*wanted, *hosted]) + "\n"
 
 
 def write_live(out, kept):
@@ -280,7 +282,8 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
     overview["access"] = access
     overview["live"] = {"enabled": bool(live), "static": True, "model": bench.model, "effort": bench.effort,
                         "prices": bench.budget.rates, "estimated_usd": None,
-                        "max_usd": demo_live.MAX_USD_PER_RUN if live else None, "exhausted": not live}
+                        "max_usd": demo_live.MAX_USD_PER_RUN if live else None, "exhausted": not live,
+                        "uploads": bool(live), "upload_bytes": demo_live.MAX_UPLOAD if live else None}
 
     counts = {"trials": len(kept), "components": 0, "page_images": 0, "quotations_located": 0, "quotations_not_located": 0}
     for family_id, trial in kept.items():

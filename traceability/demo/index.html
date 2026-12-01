@@ -16,6 +16,7 @@
   </nav>
   <div class="spacer"></div>
   <label class="trial-pick">Trial <select id="trial"></select></label>
+  <button id="upload-open" class="btn" hidden>Use your own SAP</button>
   <div id="mode" class="mode" title=""></div>
 </header>
 
@@ -98,6 +99,36 @@
 
 <main id="results" class="view"><div id="results-body" class="page"></div></main>
 <main id="method" class="view"><div id="method-body" class="page"></div></main>
+
+<dialog id="upload" class="upload" aria-labelledby="upload-heading">
+  <form id="upload-form">
+    <h2 id="upload-heading">Check your own SAP</h2>
+    <p class="hint">Choose a statistical analysis plan and write the shell labels to check against it. The file is sent to this site's server to be read, and its text is sent to the model each time you run a label. Nothing is stored, and everything is gone when the page is reloaded. Do not upload a confidential document.</p>
+    <div class="form-row"><label for="upload-file">SAP file: a PDF with a text layer, or plain text</label>
+      <input id="upload-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required></div>
+    <div class="form-row pair">
+      <div><label for="upload-first">First SAP page in the file (optional)</label><input id="upload-first" type="number" min="1"></div>
+      <div><label for="upload-last">Last SAP page in the file (optional)</label><input id="upload-last" type="number" min="1"></div>
+    </div>
+    <div class="form-row pair">
+      <div><label for="upload-type">The output is a</label>
+        <select id="upload-type"><option value="table">Table</option><option value="figure">Figure</option><option value="listing">Listing</option></select></div>
+      <div><label for="upload-shell-title">Its title</label><input id="upload-shell-title" type="text" placeholder="Change from Baseline in Pain Score at Week 12"></div>
+    </div>
+    <div class="form-row pair">
+      <div><label for="upload-population">Population shown on it (optional)</label><input id="upload-population" type="text" placeholder="Full Analysis Set"></div>
+      <div><label for="upload-visit">Visit (optional)</label><input id="upload-visit" type="text" placeholder="Week 12"></div>
+    </div>
+    <div class="form-row"><label>Other labels on the shell to check: rows, columns, axes, footnotes</label>
+      <div id="upload-labels"></div>
+      <button type="button" id="upload-add" class="btn">Add a label</button></div>
+    <p id="upload-error" class="upload-error" hidden></p>
+    <div class="actions">
+      <button type="submit" id="upload-go" class="btn primary">Read the SAP</button>
+      <button type="button" id="upload-cancel" class="btn">Cancel</button>
+    </div>
+  </form>
+</dialog>
 
 <div id="toast" class="toast" hidden></div>
 <script src="/static/app.js"></script>

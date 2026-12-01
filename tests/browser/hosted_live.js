@@ -1,12 +1,15 @@
 // Checks a hosted copy of the demo that can run the agent (traceability.demo_export --live) in a real browser.
 // It starts one live run, which calls the model and costs a few cents on the fictional trial, then accepts that
-// result, corrects another proposal with a passage found by search, and exports the matrix.
+// result, corrects another proposal with a passage found by search, and exports the matrix. Last, it uploads the
+// fictional SAP as a file, writes three labels, runs the agent on one of them, and exports that matrix too.
 // Usage: node hosted_live.js <base url of the copy> <output folder for screenshots>
 const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
 
 (async () => {
   const [base, out] = process.argv.slice(2);
+  const sapFile = process.argv[4] || path.join(__dirname, '../../data/demonstration/demo-001.pdf');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 2 });
   const errors = [], failed = [], asked = [];
@@ -123,6 +126,39 @@ const { chromium } = require('playwright');
   check(!hidden, 'the function\'s own files are not served');
   const refused = await page.evaluate(() => fetch('api/run?family=NCT00000000&component=x').then(response => response.text()));
   check(refused.includes('event: failed') && !refused.includes('event: step'), 'a run for a trial outside the copy is refused');
+
+  // A SAP of the visitor's own: the file is read by the server, and a label written here is traced against it.
+  check(await page.locator('#upload-open').isVisible(), 'uploading a SAP is offered');
+  await page.locator('#upload-open').click();
+  await page.locator('#upload-file').setInputFiles(sapFile);
+  await page.locator('#upload-first').fill('1');
+  await page.locator('#upload-last').fill('4');
+  await page.locator('#upload-shell-title').fill('Change from Baseline in Pain Score at Week 12');
+  await page.locator('#upload-population').fill('Full Analysis Set');
+  await page.locator('#upload-labels .label-row input').first().fill('LS mean (SE)');
+  await page.screenshot({ path: out + '/hosted-live-5-upload-form.png' });
+  await page.locator('#upload-go').click();
+  await page.waitForFunction(() => document.getElementById('trial').value.startsWith('UPLOAD-'), null, { timeout: 60000 });
+  await page.waitForSelector('#components li[data-id]');
+  check(await page.locator('#components li[data-id]').count() === 3, 'the uploaded SAP is a trial with the three labels that were written');
+  check((await page.locator('#progress').textContent()).includes('none run yet'), 'the list says no label has been run');
+  await page.locator('#components li', { hasText: 'Full Analysis Set' }).click();
+  await page.locator('.pane.detail .tabs button', { hasText: 'Trace' }).click();
+  await page.getByRole('button', { name: 'Run the agent now' }).click();
+  await page.waitForFunction(() => document.getElementById('trace-kind').textContent.startsWith('Live run made at'), null, { timeout: 120000 });
+  check(asked.includes('POST /api/run') && await steps() >= 3, `the agent ran on the uploaded SAP and shows ${await steps()} steps`);
+  await page.locator('.pane.detail .tabs button', { hasText: 'Finding' }).click();
+  const uploaded = await page.locator('#tab-finding').textContent();
+  check(/Proposed by the agent|Handed to a reviewer/.test(uploaded) && await page.locator('#tab-finding .evidence li').count() > 0,
+    'the finding cites the uploaded SAP: ' + (await page.locator('.verdict').textContent()).trim().slice(0, 40));
+  await page.screenshot({ path: out + '/hosted-live-6-upload-finding.png' });
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 accepted'), null, { timeout: 30000 });
+  const [second] = await Promise.all([page.waitForEvent('download'), page.locator('#export-csv').click()]);
+  await second.saveAs(out + '/hosted-upload-matrix.csv');
+  const own = fs.readFileSync(out + '/hosted-upload-matrix.csv', 'utf8');
+  check(own.includes('UPLOADED-SAP') && own.includes(',accept,') && own.includes('Full Analysis Set') && !own.includes('LS mean (SE)'),
+    'the matrix of the uploaded SAP holds the label that was run and the decision on it');
 
   check(failed.length === 0, 'no request failed: ' + JSON.stringify(failed.slice(0, 5)));
   check(errors.length === 0, 'no page errors: ' + JSON.stringify(errors.slice(0, 5)));

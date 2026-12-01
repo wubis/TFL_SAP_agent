@@ -90,6 +90,11 @@ function toast(message) {
 // and decisions are kept on this page until it is reloaded.
 const STATIC = window.TRACEABILITY_STATIC === true;
 const liveLocated = {};
+// SAPs a visitor uploaded, by the trial ID this page gave them: the pages as text, the passages, and the trial.
+// They exist only here. Every request about one carries its pages, because the function keeps nothing.
+const uploads = {};
+const uploadPart = family => uploads[family] ? { sap: uploads[family].sap } : {};
+const KINDS = ["table_row", "table_column", "footnote", "figure_axis", "figure_legend", "figure_error_bar", "listing_column", "listing_selection_note", "population_label", "title"];
 // True on a hosted copy that has the function. False on a read-only copy and in the local demo.
 const hosted = () => STATIC && !!(state.overview && state.overview.live.enabled);
 
@@ -107,6 +112,7 @@ async function hostedPost(action, body) {
 function proposalOf(row) {
   const agent = row.systems.agent, assessment = agent.assessment;
   return { component_id: row.component.component_id, mapping_id: agent.mapping_id, candidates: agent.candidates,
+    ...(uploads[state.family] ? { component: row.component } : {}),
     assessment: { status: assessment.status, rationale: assessment.rationale, open_questions: assessment.open_questions,
       convention_ids: assessment.convention_ids, evidence: assessment.evidence.map(item => ({ passage_id: item.passage_id, quote: item.quote })) } };
 }
@@ -127,7 +133,7 @@ function countDecisions() {
 async function hostedExport(kind) {
   const items = rows().filter(row => row.systems.agent).map(row => ({ proposal: proposalOf(row), review: row.review || null,
     passages: row.review && row.review.action === "correct" ? citedFound(row, row.review.corrected_assessment.evidence) : [] }));
-  const response = await hostedPost("export", { family: state.family, kind, items });
+  const response = await hostedPost("export", { family: state.family, ...uploadPart(state.family), kind, items });
   const link = h("a", { href: URL.createObjectURL(await response.blob()), download: `traceability-matrix-${safe(state.family)}.${kind}` });
   document.body.append(link);
   link.click();
@@ -170,6 +176,16 @@ function searchPassages(passages, query, limit = 8) {
 async function staticApi(url) {
   const parsed = new URL(url, "http://hosted.invalid"), query = parsed.searchParams;
   const folder = "data/" + safe(query.get("family") || "");
+  const own = uploads[query.get("family")];
+  if (own) {  // an uploaded SAP is answered from what this page holds
+    switch (parsed.pathname) {
+      case "/api/trial": return own.trial;
+      case "/api/keyword": return { passages: [] };
+      case "/api/locate": return { boxes: [] };
+      case "/api/search": return { passages: searchPassages(own.passages, query.get("q") || "") };
+      default: throw new Error("Unknown request");
+    }
+  }
   switch (parsed.pathname) {
     case "/api/overview": return file("data/overview.json");
     case "/api/trial": return file(folder + "/trial.json");
@@ -244,6 +260,7 @@ async function start() {
     keys.textContent = "Keys: j k";
     keys.title = "Keyboard: j and k move through the list";
   }
+  $("#upload-open").hidden = !(hosted() && state.overview.live.uploads);
   renderMode();
   renderResults();
   renderMethod();
@@ -285,9 +302,10 @@ async function loadTrial(family, keep) {
   }
   const images = state.trial.page_images !== false;
   $("#page-image").hidden = !images;
-  $("#page-note").dataset.none = images ? "" : "Page images are not part of this hosted copy. Open the Passages tab for the SAP text.";
-  $("#shell-note").textContent = images ? "This shell is not a page of the SAP file, so no image is available."
-    : "Page images are not part of this hosted copy.";
+  $("#page-note").dataset.none = images ? "" : state.trial.uploaded ? "An uploaded SAP has no page images here. Open the Passages tab for its text."
+    : "Page images are not part of this hosted copy. Open the Passages tab for the SAP text.";
+  $("#shell-note").textContent = state.trial.uploaded ? "The shell labels of an uploaded SAP are the ones you wrote."
+    : images ? "This shell is not a page of the SAP file, so no image is available." : "Page images are not part of this hosted copy.";
   if (!images && state.source !== "shell") { state.source = "passages"; renderSourceTabs(); }
   renderShells();
   renderList();
@@ -332,6 +350,7 @@ function renderList() {
   const summary = hosted() && rows().some(row => row.systems.agent) ? countDecisions() : state.trial.summary;
   $("#progress").textContent = summary
     ? `${summary.accept} accepted · ${summary.correct} corrected · ${summary.reject} rejected · ${summary.pending} pending`
+    : state.trial.uploaded ? `${rows().length} labels · none run yet. Open one and press Run the agent now on the Trace tab.`
     : STATIC ? (rows().some(row => row.systems.agent) ? `${rows().length} components · proposals shown as the agent made them`
         : "No saved agent run is part of this hosted copy for this trial.")
       : "No agent run is loaded for this trial.";
@@ -435,7 +454,7 @@ function renderFinding() {
   const row = current(), box = $("#tab-finding");
   const agent = row.systems.agent;
   if (!agent) {
-    box.replaceChildren(h("p", { class: "none-note" }, STATIC ? "No saved agent run is part of this hosted copy for this component." : "No agent run is loaded for this component. Open the Trace tab to run it."));
+    box.replaceChildren(h("p", { class: "none-note" }, state.trial.uploaded ? "No run yet. Open the Trace tab and press Run the agent now." : STATIC ? "No saved agent run is part of this hosted copy for this component." : "No agent run is loaded for this component. Open the Trace tab to run it."));
     return;
   }
   if (state.correcting) { renderCorrection(row, box); return; }
@@ -544,7 +563,7 @@ async function decide(action) {
     if (hosted()) {
       // No store is behind a hosted copy. The function checks the decision, and this page keeps it.
       const passages = action === "correct" ? citedFound(row, body.correction.evidence) : [];
-      const answer = await (await hostedPost("review", { family: state.family, proposal: proposalOf(row), action, note: body.note,
+      const answer = await (await hostedPost("review", { family: state.family, ...uploadPart(state.family), proposal: proposalOf(row), action, note: body.note,
         correction: body.correction || null, passages })).json();
       row.review = answer.review;
       row.reviewer_passages = passages;
@@ -706,6 +725,7 @@ function runLive() {
   const run = { mode: "live", steps: [], finished: false, id };
   state.run = run;
   renderTrace();
+  if (uploads[state.family]) return runUploaded(run, id);
   const target = `family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}`;
   const source = new EventSource(STATIC ? `api/run?${target}` : `/api/run?${target}&token=${encodeURIComponent(state.overview.live.token)}`);
   source.addEventListener("step", event => {
@@ -758,6 +778,104 @@ function runLive() {
     }
     if (state.run === run) renderTrace();
   };
+}
+
+// A live run on an uploaded SAP. The request carries the SAP pages and the label, and the reply is the same stream.
+async function runUploaded(run, id) {
+  const family = state.family, row = rowOf(id), shell = state.trial.shells[row.component.shell_id];
+  const finish = message => { run.finished = true; if (message) toast(message); if (state.run === run) renderTrace(); };
+  try {
+    const response = await hostedPost("trace", { ...uploadPart(family), component: row.component, output_type: shell.type });
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let buffer = "", ended = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let at;
+      while ((at = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, at);
+        buffer = buffer.slice(at + 2);
+        const kind = (block.match(/^event: (.*)$/m) || [])[1], data = (block.match(/^data: (.*)$/m) || [])[1];
+        if (!kind || !data) continue;
+        const payload = JSON.parse(data);
+        if (kind === "step") { run.steps.push(payload); if (state.run === run) renderTrace(); continue; }
+        ended = true;
+        if (kind === "failed") { finish(payload.error); continue; }
+        run.finished = true;
+        if (row.review && row.review.action !== "pending") toast(`The earlier decision (${row.review.action}) was on the previous proposal. This new proposal is pending.`);
+        row.systems.agent = payload.agent;
+        row.review = null;
+        row.reviewer_passages = [];
+        if (state.family !== family) continue;
+        const tab = state.tab;
+        renderList();
+        if (state.selected === id) { state.run = null; state.tab = tab; renderDetail(); const assessment = standing(current()); if (assessment.evidence.length) showEvidence(assessment.evidence[0]); renderPassages(); }
+      }
+    }
+    if (!ended) finish("The live run ended before its result arrived. Try again.");
+  } catch (error) { finish(error.message); }
+}
+
+// ---- your own SAP ---------------------------------------------------------------------------------
+
+function labelRow(kind, text) {
+  const row = h("div", { class: "label-row" },
+    h("select", { "aria-label": "Kind of label" }, KINDS.map(value => h("option", { value, selected: value === kind }, words(value)))),
+    h("input", { type: "text", placeholder: "The label as the shell shows it", value: text || "", "aria-label": "Label" }),
+    h("button", { type: "button", class: "btn", onclick: () => row.remove() }, "Remove"));
+  return row;
+}
+
+function openUpload() {
+  $("#upload-error").hidden = true;
+  if (!$("#upload-labels").children.length) $("#upload-labels").append(labelRow("table_row"), labelRow("footnote"));
+  $("#upload").showModal();
+}
+
+async function addUpload(event) {
+  event.preventDefault();
+  const error = $("#upload-error"), go = $("#upload-go");
+  const fail = message => { error.textContent = message; error.hidden = false; };
+  error.hidden = true;
+  const file = $("#upload-file").files[0], limit = state.overview.live.upload_bytes || 4400000;
+  if (!file) return fail("Choose the SAP file.");
+  if (file.size > limit) return fail(`The file is larger than ${(limit / 1e6).toFixed(1)} MB. Save the SAP pages alone as a PDF, or upload the text.`);
+  const type = $("#upload-type").value, title = $("#upload-shell-title").value.trim();
+  const population = $("#upload-population").value.trim(), visit = $("#upload-visit").value.trim();
+  const written = [...(title ? [["title", title]] : []), ...(population ? [["population_label", population]] : []),
+    ...$$("#upload-labels .label-row").map(row => [row.querySelector("select").value, row.querySelector("input").value.trim()]).filter(item => item[1])];
+  if (!written.length) return fail("Write the title or at least one label to check.");
+  go.disabled = true;
+  go.textContent = "Reading the SAP...";
+  try {
+    const pages = ["first", "last"].map(name => $("#upload-" + name).value ? `&${name}=${encodeURIComponent($("#upload-" + name).value)}` : "").join("");
+    const response = await fetch("api/run?do=read" + pages, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    const answer = await response.json().catch(() => ({ error: "The server could not read the file." }));
+    if (!response.ok) return fail(answer.error || "The server could not read the file.");
+    const family = "UPLOAD-" + (Object.keys(uploads).length + 1), shell = `${family}-${type.toUpperCase()}-1`;
+    const context = { population: population || null, endpoint: null, visit: visit || null, treatment_groups: [], surrounding_labels: title ? [title] : [] };
+    const components = written.map(([kind, label], index) => ({ record_type: "component", component_id: `${shell}:label-${index + 1}`,
+      family_id: family, shell_id: shell, shell_version: "as written by the visitor", locator: `Label ${index + 1} written on the upload form`,
+      kind, label, context }));
+    uploads[family] = { sap: answer.sap, passages: answer.passages, name: file.name,
+      trial: { family_id: family, uploaded: true, rows: components.map(component => ({ component, systems: {}, review: null, reviewer_passages: [] })),
+        shells: { [shell]: { type, label: title || `Your ${type}`, authenticity: "authentic", has_image: false } },
+        sap_pages: answer.sap.pages.map(page => ({ page: page[0], pdf_page: page[1], method: page[3] })),
+        conventions: answer.conventions, summary: null, page_images: false } };
+    const name = `Your SAP: ${file.name}`;
+    state.overview.trials.push({ family_id: family, name, components: components.length });
+    $("#trial").append(h("option", { value: family }, `${name} · ${components.length} labels`));
+    $("#upload").close();
+    await loadTrial(family);
+    toast(`${answer.sap.pages.length} pages read (${answer.characters.toLocaleString()} characters)`
+      + (answer.unread_pages.length ? `. ${answer.unread_pages.length} page${answer.unread_pages.length === 1 ? " has" : "s have"} no text layer and ${answer.unread_pages.length === 1 ? "was" : "were"} left out` : "") + ".");
+  } catch (problem) {
+    fail(problem.message || "The upload failed.");
+  } finally {
+    go.disabled = false;
+    go.textContent = "Read the SAP";
+  }
 }
 
 // ---- compare --------------------------------------------------------------------------------------
@@ -1031,6 +1149,10 @@ function renderMethod() {
 // ---- wiring ---------------------------------------------------------------------------------------
 
 function wire() {
+  $("#upload-open").addEventListener("click", openUpload);
+  $("#upload-add").addEventListener("click", () => $("#upload-labels").append(labelRow("table_row")));
+  $("#upload-cancel").addEventListener("click", () => $("#upload").close());
+  $("#upload-form").addEventListener("submit", addUpload);
   $$(".views button").forEach(button => button.addEventListener("click", () => {
     $$(".views button").forEach(other => other.classList.toggle("on", other === button));
     $$(".view").forEach(view => view.classList.toggle("on", view.id === button.dataset.view));
