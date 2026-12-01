@@ -12,7 +12,7 @@ Richa Singh reviewed the reference answers on December 1, 2026. Her decisions ar
 | 6 | ANB020-004 Patient No./Treatment | supported | Not changed: partially supported, as on main |
 | 7 | ANB020-004 FEV1 footnote | needs review | Needs review, with the reviewer's reason |
 
-Her file records status changes. It does not say whether she approved the wording of the guide texts in section 1 or the two proposed conventions in section 4, so those still need an explicit decision. Section 3 of the annotation guide now records how the review settled each open point. The sections below are the request as it was sent.
+Her sign-off of the three development families is recorded in `data/source-manifest.json`, dated December 1, 2026. Her file records status changes. It does not say whether she approved the wording of the guide texts in section 1 or the two proposed conventions in section 4, so those still need an explicit decision. Section 3 of the annotation guide now records how the review settled each open point. The sections below are the request as it was sent.
 
 ## The request
 

@@ -33,29 +33,29 @@ Six trial families, frozen on November 13, 2026 in the [source manifest](../data
 
 | Shell type | Components | | Reference status | Components |
 | --- | ---: | --- | --- | ---: |
-| Table | 57 | | supported | 39 |
-| Listing | 17 | | partially supported | 21 |
-| Figure | 8 | | not found in the supplied SAP | 15 |
-| | | | needs review | 7 |
+| Table | 57 | | supported | 35 |
+| Listing | 17 | | partially supported | 22 |
+| Figure | 8 | | not found in the supplied SAP | 16 |
+| | | | needs review | 9 |
 
-The status counts are those after the recheck of November 29 (section 5.7). Before it they were 35, 23, 16, and 8.
+The status counts are those after the human review of December 1, 2026 (section 5.10). Before it, on main, they were 35, 23, 16, and 8. The AI recheck of November 29 (section 5.7) had proposed 39, 21, 15, and 7.
 
-Each reference record can carry `challenge_cases` tags from the proposal's list. Five follow from the record and are filled by `benchmark/challenge_tags.py`. Three need an annotator's judgment and have not been assigned yet.
+Each reference record can carry `challenge_cases` tags from the proposal's list. Five follow from the record and are filled by `benchmark/challenge_tags.py`. Three need an annotator's judgment. The review of December 1 assigned one of them to one development record.
 
 | Challenge case | Development records | How it is tagged |
 | --- | ---: | --- |
-| Evidence across multiple sections | 29 | Derived from the record |
-| Incomplete specification | 21 | Derived from the record |
-| Unsupported footnote | 0 | Derived from the record |
+| Evidence across multiple sections | 25 | Derived from the record |
+| Incomplete specification | 22 | Derived from the record |
+| Unsupported footnote | 1 | Derived from the record |
 | Convention-only component | 1 | Derived from the record |
-| Alternative valid passages | 2 | Derived from the record |
+| Alternative valid passages | 0 | Derived from the record |
 | Paraphrased label | not yet tagged | Annotator |
-| Similar analysis for a different population | not yet tagged | Annotator |
+| Similar analysis for a different population | 1 | Annotator |
 | General convention with an endpoint-specific exception | not yet tagged | Annotator |
 
-Also countable from the records: 40 components need more than one passage or claim, 7 have a needs-review reference status, and 6 have evidence on a scanned page. The one unsupported footnote became a needs-review record in the recheck, so development now has no record for that case.
+Also countable from the records: 37 components need more than one passage or claim, 9 have a needs-review reference status, and 6 have evidence on a scanned page. The review made the constructed FEV1 footnote a needs-review record and the ANB020-004 plot note the one unsupported footnote.
 
-Unsupported footnotes and convention-only components have one record or none, and alternative valid passages have two. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
+Unsupported footnotes, convention-only components, and alternative valid passages have one record or none. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
 
 Six families is the final count unless a new family fills a gap. A rule in the [source notes](../data/README.md#adding-a-family-after-the-freeze) fixes the partition of any added family before its documents are opened.
 
@@ -468,7 +468,7 @@ December 1, 2026. Richa Singh reviewed the reference answers and changed the sta
 | ANB020-004 plot note: "Actual plot will have x- and y-axes and time points modified according to actual study data" | partially supported | not found | The note's claim appears nowhere in the SAP. Section 20 supports the x-axis itself, not this note. |
 | ANB020-004 FEV1 footnote: "Omit visits with fewer than five observed participants in either treatment arm." | not found | needs review | Section 17.2.1.1 summarizes FEV1 at all time points where assessment is done, and no exception sets a minimum count. |
 
-The five other changes the AI recheck of November 29 proposed are not adopted. Her full reasons are in `benchmark/development/review-2026-12-01.json`. For the footnote the record keeps the evidence of the AI recheck record, which cites the passage her reason cites. The three development families validate against their SAP PDFs.
+The five other changes the AI recheck of November 29 proposed are not adopted. She signed off the three development families on December 1, and the sign-off is recorded in the source manifest. Her full reasons are in `benchmark/development/review-2026-12-01.json`. For the footnote the record keeps the evidence of the AI recheck record, which cites the passage her reason cites. The three development families validate against their SAP PDFs.
 
 No system was rerun. Every saved run of sections 5.8 and 5.9 was scored again against the reviewed references:
 
