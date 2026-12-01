@@ -36,9 +36,11 @@ For a reviewer in a study, start the page with `--reviewer NAME`. Decisions and 
 
 Take the backup screenshots before presenting: `node tests/browser/demo_workflow.js http://127.0.0.1:8770 runs/screenshots` walks the steps below and saves one image per step.
 
-## Host a read-only copy
+## Host a copy
 
-`traceability.demo_export` writes the demo as a folder of static files that a static host can serve, Vercel included. The hosted copy shows saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, and the systems side by side. It cannot run the agent and it saves no review decisions. A static host has no server behind it, and an API key must never sit on a public page.
+`traceability.demo_export` writes the demo as a folder of static files that a static host can serve, Vercel included. The hosted copy shows saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, and the systems side by side. A plain copy cannot run the agent. A public copy exported with `--live` can, through one server function, and the section on it below says what that costs and who can use it. No hosted copy saves review decisions. An API key is never part of an export.
+
+A saved run is always labeled as a saved run. Its replay shows the steps at the speed they were recorded and calls no model. Until December 1, 2026 the replay ran about four times faster than the recorded times, which made it look like a live run.
 
 Everything in the folder is published once it is hosted: the full text of each exported SAP, an image of every page, the shell labels, and each system's answers. So there are two kinds of copy, and no option turns one into the other.
 
@@ -50,9 +52,36 @@ python3 -m traceability.demo_export --out site
 
 This needs nothing outside the repository. It holds the fictional trial DEMO-001 and nothing else: 19 components, 7 page images, 0.6 MB. It can be put on a public address today.
 
-It is hosted at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app), deployed on December 1, 2026 to the Vercel project `tfl-sap-traceability-demo`. Every file there was compared with the export and is identical, and `tests/browser/static_site.js` passes against the live address.
+It was first hosted at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app) on December 1, 2026, in the Vercel project `tfl-sap-traceability-demo`. Later that day the copy there was replaced by the one that runs the agent, described next.
 
 One Vercel setting matters for a public copy. A project created through Vercel's API starts with Vercel Authentication on for its `vercel.app` addresses, so visitors get a Vercel sign-in page. For this project it was turned off (Project Settings, Deployment Protection, Vercel Authentication). Leave it on for any project that holds a restricted copy.
+
+### A public copy that runs the agent
+
+```sh
+python3 -m traceability.demo_export --out site --live
+```
+
+This writes the public copy and adds what a host needs to run the agent on request:
+
+- `api/run.py`, one server function. On Vercel it answers at `/api/run`.
+- `_function/`, which holds the agent's code copied unchanged from this repository, the text of each exported SAP as it was extracted, the display conventions, and the schema. The host is told to serve nothing from this folder.
+- `requirements.txt`, with the two packages the function needs at the versions this repository pins.
+
+Set `ANTHROPIC_API_KEY` in the host's environment before deploying. On Vercel, add it to the project as a sensitive environment variable for Production. The page then reads "Hosted copy · live runs on", and the Trace tab has a "Run the agent now" button. Each press calls the model through the same `trace_component` that every run file comes from. The steps appear as the function reports them, and the result replaces the saved proposal on that page until it is reloaded.
+
+Anyone who can open the page can start a run, and each run spends from that key. On the fictional trial a run cost 2 to 7 cents in the checks of December 1, 2026. The function keeps three soft limits: $0.75 for one run, $6 for one running instance, and 40 runs an hour for one instance. A serverless host may run several instances and replaces them often, so those limits bound a burst and do not bound a day. Set a spending limit on the key itself. To turn live runs off without a new export, set `LIVE_RUNS=off` in the host's environment or remove the key, and redeploy.
+
+The function runs only the components of the trials in the public copy, which today means DEMO-001. A restricted copy cannot be exported with `--live`. `traceability/demo_live.py` lists what the function refuses.
+
+To check a live copy on this computer before deploying it:
+
+```sh
+ANTHROPIC_API_KEY=... python3 -I tests/browser/hosted_copy_server.py site --port 8790 &
+node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
+```
+
+Result on December 1, 2026: the live copy is deployed at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app). `tests/browser/hosted_live.js` passed all 16 checks against that address. Its live run made 2 model calls in about 8 seconds, the replay of a saved run took 9.1 seconds for a run recorded at 8.9 seconds, and a request for a trial outside the copy was refused.
 
 A development trial enters a public copy only when two things are on record for its SAP and for every one of its shells. The source manifest gives redistribution terms the script recognises as open: a Creative Commons licence, the public domain, or a project-authored document. And [`data/public-hosting-approvals.json`](../data/public-hosting-approvals.json) names the document with the person who approved hosting it and the date. No option overrides either condition, and the list is empty today. Before approving a document, check its pages as well as its terms: the APRIL SAP's cover page carries handwritten signatures, the ANB020-004 pages are headed CONFIDENTIAL and print an internal file path, and the TARVA article prints an author's email address. `--no-page-images` leaves out the page images and keeps the SAP text.
 

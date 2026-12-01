@@ -84,9 +84,11 @@ function toast(message) {
   toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
 }
 
-// A hosted copy is a folder of files written by traceability/demo_export.py. It has no server behind it,
-// so every request below is answered from those files, and nothing can be run or saved.
+// A hosted copy is a folder of files written by traceability/demo_export.py. Every request below is answered
+// from those files, and nothing is saved. A copy exported with --live also has one server function, api/run,
+// which runs the agent on one component. Its results are kept here until the page is reloaded.
 const STATIC = window.TRACEABILITY_STATIC === true;
+const liveLocated = {};
 const safe = name => name.replace(/[^A-Za-z0-9._-]/g, "_");
 const files = {};
 function file(path) {
@@ -127,9 +129,12 @@ async function staticApi(url) {
     case "/api/overview": return file("data/overview.json");
     case "/api/trial": return file(folder + "/trial.json");
     case "/api/keyword": return { passages: (await file(folder + "/keyword.json"))[query.get("component")] || [] };
-    case "/api/locate": return { boxes: (await file(folder + "/locate.json"))[query.get("page") + "|" + query.get("quote")] || [] };
+    case "/api/locate": {
+      const key = query.get("page") + "|" + query.get("quote");
+      return { boxes: (liveLocated[query.get("family")] || {})[key] || (await file(folder + "/locate.json"))[key] || [] };
+    }
     case "/api/search": return { passages: searchPassages(await file(folder + "/passages.json"), query.get("q") || "") };
-    default: throw new Error("This hosted copy is read-only. Review and live runs work in the local demo.");
+    default: throw new Error("This hosted copy saves no review decisions. Review works in the local demo.");
   }
 }
 const sapImage = (family, page) => STATIC ? "pages/" + safe(family) + "/sap-" + page + ".png"
@@ -203,10 +208,12 @@ async function start() {
 function renderMode() {
   const live = state.overview.live, node = $("#mode");
   node.className = "mode" + (live.enabled ? " live" : "");
-  node.textContent = live.enabled
+  node.textContent = live.enabled && STATIC ? `Hosted copy · live runs on · ${live.model}`
+    : live.enabled
     ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
     : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
-  node.title = live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
+  node.title = live.enabled && STATIC ? "The agent can be run on a component from the Trace tab. Each run calls the model now, and its result is kept until the page is reloaded. Review decisions are saved only in the local demo."
+    : live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
     : STATIC ? (state.overview.access === "restricted" ? "This copy holds documents whose redistribution has not been approved. It is for the team only. " : "")
       + "Saved runs are shown. Review and live runs work in the local demo." : "No API key was set, so saved runs are replayed.";
   if (state.overview.reviewer) {
@@ -412,7 +419,8 @@ function renderFinding() {
   parts.push(h("div", { class: "section" }, h("h3", {}, "SAP evidence"), evidenceList(assessment, row, false)));
   if (STATIC) {
     parts.push(h("div", { class: "review" }, h("h3", { class: "kind" }, "Reviewer decision"),
-      h("p", { class: "none-note" }, "This hosted copy is read-only. Accept, correct, and reject work in the local demo, which saves each decision to a file.")));
+      h("p", { class: "none-note" }, (state.overview.live.enabled ? "This hosted copy saves no review decisions." : "This hosted copy is read-only.")
+        + " Accept, correct, and reject work in the local demo, which saves each decision to a file.")));
     box.replaceChildren(...parts);
     return;
   }
@@ -582,7 +590,7 @@ function renderTrace() {
   const busy = run && !run.finished;
   const head = h("div", { class: "trace-head" },
     live.enabled ? h("button", { class: "btn primary", disabled: busy || live.exhausted, onclick: runLive }, busy && run.mode === "live" ? "Running..." : "Run the agent now") : null,
-    agent && agent.steps ? h("button", { class: "btn", disabled: busy, onclick: replay }, "Replay the saved run") : null,
+    agent && agent.steps ? h("button", { class: "btn", disabled: busy, onclick: replay }, wasLive(agent) ? "Replay this run" : "Replay the saved run") : null,
     agent ? h("span", { class: "meta" }, [
       `${agent.model_calls || 0} model call${agent.model_calls === 1 ? "" : "s"}`,
       `${(agent.lookups || []).length} lookup${(agent.lookups || []).length === 1 ? "" : "s"}`,
@@ -593,7 +601,26 @@ function renderTrace() {
     ? h("ol", { class: "steps" }, steps.map((step, index) => stepNode(step, index >= shown, !run || run.mode === "replay" ? agent && agent.conflict_check : null)))
     : h("p", { class: "none-note" }, agent ? "This saved run has no step record. It was made before steps were recorded."
         : live.enabled ? "No run yet. Press Run the agent now." : "No run is loaded for this component.");
-  box.replaceChildren(head, body);
+  box.replaceChildren(head, h("p", { class: "none-note", id: "trace-kind" }, traceKind(agent, run, live)), body);
+}
+
+const wasLive = agent => !!(agent && agent.settings && agent.settings.source === "demo live run");
+
+// One sentence saying what the steps below are, so a replay is never taken for a live run.
+function traceKind(agent, run, live) {
+  if (run && run.mode === "live") {
+    return run.finished ? "This live run ended without a result."
+      : "Live run in progress. The agent is calling the model now, and each step appears when the server reports it.";
+  }
+  if (wasLive(agent)) {
+    const at = agent.settings.ran_at ? new Date(agent.settings.ran_at) : null;
+    return `Live run made ${at && !isNaN(at) ? "at " + at.toLocaleTimeString() : "in this session"}.`
+      + (run && run.mode === "replay" ? " Its steps are being replayed at the speed they happened." : "")
+      + (STATIC ? " It is kept until the page is reloaded." : "");
+  }
+  if (!agent || !agent.steps) return "";
+  return "Saved run, made before this page was opened. Replay shows its steps at the speed they were recorded and calls no model."
+    + (live.enabled ? " Press Run the agent now for a live run." : STATIC ? " Live runs work in the local demo." : "");
 }
 
 function replay() {
@@ -606,11 +633,12 @@ function replay() {
     run.finished = run.shown >= run.steps.length;
     renderTrace();
     if (run.finished) return;
+    // The recorded gap between two steps, unchanged: a replay takes as long as the run took.
     const gap = (run.steps[run.shown].seconds - run.steps[run.shown - 1].seconds) * 1000;
-    setTimeout(next, Math.max(250, Math.min(1400, gap / 4)));
+    setTimeout(next, Math.max(60, gap));
   };
   renderTrace();
-  setTimeout(next, 300);
+  setTimeout(next, Math.max(60, (run.steps.length ? run.steps[0].seconds : 0) * 1000));
 }
 
 function runLive() {
@@ -618,7 +646,8 @@ function runLive() {
   const run = { mode: "live", steps: [], finished: false, id };
   state.run = run;
   renderTrace();
-  const source = new EventSource(`/api/run?family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}&token=${encodeURIComponent(state.overview.live.token)}`);
+  const target = `family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}`;
+  const source = new EventSource(STATIC ? `api/run?${target}` : `/api/run?${target}&token=${encodeURIComponent(state.overview.live.token)}`);
   source.addEventListener("step", event => {
     run.steps.push(JSON.parse(event.data));
     if (state.run === run) renderTrace();
@@ -627,6 +656,15 @@ function runLive() {
     source.close();
     run.finished = true;
     const done = JSON.parse(event.data);
+    if (STATIC) {
+      // A hosted copy has no store behind it. The result replaces the saved proposal on this page only.
+      const row = rowOf(id), tab = state.tab;
+      if (row) row.systems.agent = done.agent;
+      Object.assign(liveLocated[state.family] || (liveLocated[state.family] = {}), done.located || {});
+      renderList();
+      if (state.selected === id) { state.run = null; state.tab = tab; renderDetail(); const assessment = standing(current()); if (assessment.evidence.length) showEvidence(assessment.evidence[0]); renderPassages(); }
+      return;
+    }
     state.overview.live = done.live;
     renderMode();
     if (done.replaced_decision) toast(`The earlier decision (${done.replaced_decision}) was on the previous proposal. This new proposal is pending.`);
@@ -649,6 +687,8 @@ function runLive() {
     run.finished = true;
     if (run.steps.length) {
       toast("The connection to the demo server was lost during the run.");
+    } else if (STATIC) {
+      toast("The live run could not be reached. Try again in a moment.");
     } else {
       // Nothing arrived, so the run never started. A restarted server has a new session token: fetch it and say so.
       api("/api/overview").then(overview => { state.overview = overview; renderMode(); if (state.run === run) renderTrace(); },
