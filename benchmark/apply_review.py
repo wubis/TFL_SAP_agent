@@ -24,8 +24,13 @@ the schema, so the script refuses a change it cannot apply as given:
   supplement file passed with --supplement, as "evidence", "evidence_groups", and "open_questions".
   A supplement entry replaces those fields of the record.
 - A supported status drops open questions that were written for the old status.
+- After the changes, each family's records must pass the checks of benchmark/validate_calibration.py:
+  every evidence passage is named in an evidence group and the other way round, a passage ID has one
+  location and quote, pages lie inside the SAP, and a display convention is approved and within its
+  scope. A supplement whose evidence and evidence groups do not agree is refused here.
 
-Nothing is written unless every entry for the partition applies. With --write the partition's part of
+Nothing is written unless every entry for the partition applies. The files are then replaced together:
+if one of them cannot be written, those already replaced are put back. With --write the partition's part of
 the changes file is also saved as benchmark/<partition>/review-<date>.json, so the record of who
 changed what stays with the references. Then run benchmark/challenge_tags.py --write for the derived
 tags, benchmark/validate_calibration.py for each family, and benchmark/sign_off.py.
@@ -36,6 +41,7 @@ references are not opened during development.
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -45,6 +51,7 @@ from jsonschema import Draft202012Validator
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from benchmark.validate_calibration import approved_conventions, check_records  # noqa: E402
 from traceability.review import read_jsonl  # noqa: E402
 
 STATUSES = ("supported", "partially_supported", "not_found_in_supplied_sap", "needs_review")
@@ -100,6 +107,34 @@ def changed_record(record, change, reviewer, date, supplement=None):
     return new, problems
 
 
+def write_together(files):
+    """Write several files so that all of them change or none does. `files` maps each path to its new text.
+
+    Every new file is written beside its target first, so a full disk or a refused write is met before
+    any target changes. The targets are then replaced one by one. If a replacement fails, the targets
+    already replaced are put back as they were.
+    """
+    temporary, before, replaced = {}, {}, []
+    try:
+        for path, text in files.items():
+            temporary[path] = path.with_name(path.name + ".review-tmp")
+            temporary[path].write_text(text, encoding="utf-8")
+        for path in files:
+            before[path] = path.read_bytes() if path.exists() else None
+            os.replace(temporary[path], path)
+            replaced.append(path)
+    except OSError:
+        for path in replaced:
+            if before[path] is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(before[path])
+        raise
+    finally:
+        for path in temporary.values():
+            path.unlink(missing_ok=True)
+
+
 def apply(root, changes_file, partition, write=False, supplement=None):
     """Check, and with write=True apply, every entry of one partition. Returns a report."""
     review = json.loads(Path(changes_file).read_text(encoding="utf-8"))
@@ -114,7 +149,10 @@ def apply(root, changes_file, partition, write=False, supplement=None):
         raise ValueError("A component appears twice in the changes file")
     extra = {}
     if supplement:
-        extra = {item["component_id"]: item for item in read_jsonl(Path(supplement))}
+        supplied = list(read_jsonl(Path(supplement)))
+        extra = {item["component_id"]: item for item in supplied}
+        if len(extra) != len(supplied):
+            raise ValueError("A component appears twice in the supplement")
         if not extra.keys() <= set(ids):
             raise ValueError("The supplement names a component the changes file does not change")
     manifest = json.loads((root / "data/source-manifest.json").read_text(encoding="utf-8"))
@@ -125,6 +163,8 @@ def apply(root, changes_file, partition, write=False, supplement=None):
     for change in entries:
         grouped.setdefault(family_of(change["component_id"], families)["family_id"], []).append(change)
     report, staged = {"partition": partition, "reviewer": reviewer, "date": date, "changed": [], "refused": []}, {}
+    conventions = approved_conventions(root)
+    by_id = {family["family_id"]: family for family in families}
     for family_id, changes in grouped.items():
         path = root / "benchmark" / partition / family_id / "reference-annotations.jsonl"
         records = list(read_jsonl(path))
@@ -143,14 +183,21 @@ def apply(root, changes_file, partition, write=False, supplement=None):
             records[index[component_id]] = new
             report["changed"].append({"component_id": component_id, "from": change["from"], "to": change["to"],
                                       "evidence_items": len(new["assessment"]["evidence"])})
+        # The whole family is checked as it would stand after the changes, since one passage ID may be
+        # cited by several records and an evidence group must name exactly the passages its record cites.
+        components = {item["component_id"]: item for item in read_jsonl(path.with_name("components.jsonl"))}
+        try:
+            check_records(by_id[family_id], components, {record["component_id"]: record for record in records}, conventions)
+        except (ValueError, KeyError) as problem:
+            report["refused"].append({"component_id": family_id, "problems": [f"after the changes the family's records are inconsistent: {problem}"]})
         staged[path] = records
     report["written"] = False
     if write and not report["refused"]:
-        for path, records in staged.items():
-            path.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records), encoding="utf-8")
         saved = root / "benchmark" / partition / f"review-{date}.json"
-        saved.write_text(json.dumps({key: review[key] for key in review if key != "changes"} | {"changes": entries},
-                                    indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        files = {path: "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records) for path, records in staged.items()}
+        files[saved] = json.dumps({key: review[key] for key in review if key != "changes"} | {"changes": entries},
+                                  indent=2, ensure_ascii=False) + "\n"
+        write_together(files)
         report["written"], report["saved_review"] = True, str(saved.relative_to(root))
     return report
 

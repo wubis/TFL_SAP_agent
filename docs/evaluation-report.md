@@ -569,6 +569,13 @@ python3 benchmark/apply_review.py --partition held_out --changes <the reviewer's
 
 It checks every entry and writes nothing. It refuses an entry written from another status, or one that would leave a record without the evidence or the open question its new status needs, and says which. Add what it asks for to the entry, or to a supplement file passed with `--supplement`, run it again with `--write`, then run `benchmark/challenge_tags.py --partition held_out --write`, `benchmark/validate_calibration.py --family <ID> --pdf <SAP> --require-reviewed` for each held-out family, and `benchmark/sign_off.py` for each family. The team will set the freeze date several days before the report is due, so the unmatched-link check and the write-up fit. After the run nobody changes the agent.
 
+Held-out answers that development has seen. The reviewer's changes file of December 1 gives the new status and the reason for 18 of the 82 held-out components, and it was read in the session that develops the systems. `benchmark/exposure-record.json` names those 18 components, without their answers, and sets out how the project handles this:
+
+- The files every system runs are frozen as of December 1. `tests/test_exposure.py` fails when one of them changes, until the change is entered in the record with its reason. A change is entered only when a person requires it for a reason that does not come from held-out content. One such change was made: proposed display conventions were taken out of force at a reviewer's request.
+- The held-out report gives every measure for all components, for the 18 exposed components, and for the 64 that were not exposed. The comparison between systems that the project reports as its result is the one on the 64.
+- The shared rule text was not brought into line with the reviewed references on the two TARVA rows, because that would be tuning after the exposure.
+- The runner refuses to start when the files every system runs differ from the frozen state.
+
 1. On a clean checkout at the end of development, `python3 benchmark/freeze_config.py --date <date>` writes the frozen configuration with the exact model identifiers and a fingerprint of the protected code, schema, conventions, and manifest.
 2. Commit that file alone and tag the commit.
 3. From the tagged commit, produce one run per system for every held-out family.

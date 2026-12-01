@@ -359,6 +359,11 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     components = [{**entry(key, "table_row", label)["component"], "family_id": "TEST-HELD"} for key, label in
                   (("ls-mean", "Change from baseline, LS mean (SE)"), ("population", "Full Analysis Set"), ("dash-note", "Em dash note"))]
     (tmp_path / "benchmark/held_out/TEST-HELD/components.jsonl").write_text("".join(json.dumps(c) + "\n" for c in components))
+    # Development saw the reference answer of one held-out component. The record names it and freezes the systems.
+    exposure = load_from(tmp_path, "exposure")
+    (tmp_path / exposure.RECORD).write_text(json.dumps({
+        "exposures": [{"date": "2026-12-01", "partition": "held_out", "component_ids": ["TEST-TABLE-1:population"]}],
+        "system_freeze": {"date": "2026-12-01", "fingerprint": exposure.fingerprint(tmp_path)}}))
     git("add", "-A"); git("commit", "-q", "-m", "code at the end of development")
     freezing = load_from(tmp_path, "freeze_config")
     target = freezing.freeze(tmp_path, "2026-12-01")
@@ -443,6 +448,10 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
                                 "llm_two_pass": ["TEST-HELD"]}
     # The report keeps the passage level and the quotation level apart.
     assert "| llm_two_pass | all | 3 |" in report and "Anchors quoted" in report and "Verified links overlapping no anchor" in report
+    # The component development saw is scored apart from the two it did not see, for every system.
+    for system in ("agent", "llm_baseline", "llm_two_pass"):
+        assert f"| {system} | exposed to development | 1 |" in report and f"| {system} | not exposed to development | 2 |" in report
+    assert "Compare the systems on the components not exposed." in report
     pooled = saved["results"]["systems"]["agent"]["pooled"]["all"]
     assert pooled["quoted_anchors"] <= pooled["matched_anchors"] and "complete_components_quotation_level" in pooled
     assert saved["results"]["systems"]["agent"]["citation_accuracy"]["checked_against"] == ["the SAP PDF"]
@@ -458,6 +467,8 @@ def test_freeze_commit_tag_run_evaluate_sequence(tmp_path, monkeypatch, capsys):
     assert tuned_settings["code_fingerprint"] != frozen["code_fingerprint"]
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(tuned))
     assert code == 1 and "changed since the freeze" in error and not record.exists()
+    # The freeze that followed the exposure of a held-out answer reports the same change.
+    assert "changes_after_exposure" in exposure.freeze_problems(tmp_path)[0]
     code, error = run_main(evaluate, monkeypatch, capsys, *arguments(files))
     assert code == 1 and "changed since the freeze" in error and not record.exists()
 

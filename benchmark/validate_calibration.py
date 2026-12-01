@@ -55,43 +55,27 @@ def check_pdf(pdf, sap, passages):
             raise ValueError(f"An evidence anchor does not match PDF page {pdf_page}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--family", help="Family ID, defaults to the development calibration family")
-    parser.add_argument("--pdf", type=Path, help="Original family SAP PDF for citation checks with Ghostscript")
-    parser.add_argument("--require-reviewed", action="store_true", help="Fail if any annotations are still drafts")
-    args = parser.parse_args()
+def approved_conventions(root=ROOT):
+    """The display conventions a reference annotation may use, by ID. One that is only proposed is not among them."""
+    listed = json.loads((root / "benchmark" / "display-conventions.json").read_text(encoding="utf-8"))["conventions"]
+    return {item["convention_id"]: item for item in listed if item.get("status", "approved") == "approved"}
 
-    schema = json.loads((ROOT / "schemas/traceability.schema.json").read_text(encoding="utf-8"))
-    Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema)
-    manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
-    family_id = args.family or manifest["calibration_family_id"]
-    family = next((item for item in manifest["families"] if item["family_id"] == family_id), None)
-    if (manifest["partition_status"] != "frozen" or family is None or family["source_status"] != "verified_pair"
-            or family["partition"] not in {"development", "held_out"}):
-        parser.error("Select a verified family from the frozen source manifest")
-    sap = family["sap"]
+
+def check_records(family, components, annotations, conventions):
+    """Check one family's reference records against its inventory, its shells, and each other.
+
+    `components` and `annotations` map component IDs to records. Raises ValueError naming the first
+    inconsistency. Returns the evidence passages by ID. benchmark/apply_review.py runs the same check
+    on the records it is about to write.
+    """
+    family_id, sap = family["family_id"], family["sap"]
     pdf_pages = sap.get("pdf_pages")
     sap_page_count = pdf_pages[1] - pdf_pages[0] + 1 if pdf_pages else None
-    if args.pdf and (not pdf_pages or not sap.get("source_pdf_sha256")):
-        parser.error("PDF checks require page bounds and a checksum in the manifest")
     shells = {shell["document_id"]: shell for shell in family["shells"]}
-    folder = ROOT / "benchmark" / family["partition"] / family_id
-    components = read_jsonl(folder / "components.jsonl", "component", validator)
-    annotations = read_jsonl(folder / "reference-annotations.jsonl", "reference_annotation", validator)
     if not components or components.keys() != annotations.keys():
         raise ValueError("Expected exactly one reference annotation per inventory component")
     if {component["shell_id"] for component in components.values()} != shells.keys():
         raise ValueError("Expected each selected shell to have an annotated component inventory")
-    review_states = Counter(record["review_state"] for record in annotations.values())
-    if args.require_reviewed and review_states["draft"]:
-        raise ValueError(f"{review_states['draft']} annotations still require review")
-
-    convention_path = ROOT / "benchmark" / "display-conventions.json"
-    listed = json.loads(convention_path.read_text(encoding="utf-8"))["conventions"]
-    # Only an approved convention may appear in a reference annotation.
-    conventions = {item["convention_id"]: item for item in listed if item.get("status", "approved") == "approved"}
     passages = {}
     for component_id, annotation in annotations.items():
         component = components[component_id]
@@ -126,6 +110,35 @@ def main():
                 raise ValueError(f"{pid}: span must have a positive length")
             if passages.setdefault(pid, passage) != passage:
                 raise ValueError(f"{pid}: inconsistent locations or quotes for one passage ID")
+    return passages
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--family", help="Family ID, defaults to the development calibration family")
+    parser.add_argument("--pdf", type=Path, help="Original family SAP PDF for citation checks with Ghostscript")
+    parser.add_argument("--require-reviewed", action="store_true", help="Fail if any annotations are still drafts")
+    args = parser.parse_args()
+
+    schema = json.loads((ROOT / "schemas/traceability.schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
+    family_id = args.family or manifest["calibration_family_id"]
+    family = next((item for item in manifest["families"] if item["family_id"] == family_id), None)
+    if (manifest["partition_status"] != "frozen" or family is None or family["source_status"] != "verified_pair"
+            or family["partition"] not in {"development", "held_out"}):
+        parser.error("Select a verified family from the frozen source manifest")
+    sap = family["sap"]
+    if args.pdf and (not sap.get("pdf_pages") or not sap.get("source_pdf_sha256")):
+        parser.error("PDF checks require page bounds and a checksum in the manifest")
+    folder = ROOT / "benchmark" / family["partition"] / family_id
+    components = read_jsonl(folder / "components.jsonl", "component", validator)
+    annotations = read_jsonl(folder / "reference-annotations.jsonl", "reference_annotation", validator)
+    review_states = Counter(record["review_state"] for record in annotations.values())
+    if args.require_reviewed and review_states["draft"]:
+        raise ValueError(f"{review_states['draft']} annotations still require review")
+    passages = check_records(family, components, annotations, approved_conventions())
 
     if args.pdf:
         check_pdf(args.pdf, sap, passages)

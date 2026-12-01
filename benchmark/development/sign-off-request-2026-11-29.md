@@ -12,7 +12,9 @@ Richa Singh reviewed the reference answers on December 1, 2026. Her decisions ar
 | 6 | ANB020-004 Patient No./Treatment | supported | Not changed: partially supported, as on main |
 | 7 | ANB020-004 FEV1 footnote | needs review | Needs review, with the reviewer's reason |
 
-Her sign-off of the three development families is recorded in `data/source-manifest.json`, dated December 1, 2026. Her file records status changes. It does not say whether she approved the wording of the guide texts in section 1 or the two proposed conventions in section 4, so those still need an explicit decision. Section 3 of the annotation guide now records how the review settled each open point. The sections below are the request as it was sent.
+Her sign-off of the three development families is recorded in `data/source-manifest.json`, dated December 1, 2026. The team confirmed on December 1, 2026 that her annotations are the ground truth, which settles rows 3 and 4: the TARVA mean (sd) rows are needs review.
+
+Her file records status changes. It does not say whether she approved the wording of the guide texts in section 1 or the two proposed conventions in section 4, so those still need an explicit decision. Until the conventions are approved they are not in force: no system is sent them, no reviewer can record them, and no reference may use them. Section 3 of the annotation guide now records how the review settled each open point. The sections below are the request as it was sent.
 
 ## The request
 

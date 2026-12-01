@@ -32,10 +32,20 @@ def root(tmp_path):
     (tmp_path / "schemas").mkdir()
     shutil.copy(ROOT / "schemas/traceability.schema.json", tmp_path / "schemas")
     (tmp_path / "data").mkdir()
+    family = {"family_id": "FAM", "partition": "development",
+              "sap": {"document_id": "FAM-SAP", "version": "1", "pdf_pages": [1, 5]},
+              "shells": [{"document_id": "FAM-TABLE-1", "version": "1", "linked_sap_id": "FAM-SAP", "authenticity": "authentic"}]}
     (tmp_path / "data/source-manifest.json").write_text(json.dumps({"families": [
-        {"family_id": "FAM", "partition": "development"}, {"family_id": "HELD", "partition": "held_out"}]}))
+        family, {"family_id": "HELD", "partition": "held_out"}]}))
     folder = tmp_path / "benchmark/development/FAM"
     folder.mkdir(parents=True)
+    (tmp_path / "benchmark/display-conventions.json").write_text(json.dumps({"conventions": [
+        {"convention_id": "approved-rule", "status": "approved", "applies_to": "all_shells"},
+        {"convention_id": "waiting-rule", "status": "proposed", "applies_to": "all_shells"}]}))
+    context = {"population": None, "endpoint": None, "visit": None, "treatment_groups": [], "surrounding_labels": []}
+    (folder / "components.jsonl").write_text("".join(json.dumps({
+        "record_type": "component", "component_id": f"FAM-TABLE-1:{key}", "family_id": "FAM", "shell_id": "FAM-TABLE-1",
+        "shell_version": "1", "locator": "row", "kind": "table_row", "label": key, "context": context}) + "\n" for key in "abcd"))
     records = [record("a", "partially_supported", questions=["What about the percentage?"], tags=["incomplete_specification"]),
                record("b", "partially_supported", questions=["Old question."]),
                record("c", "not_found_in_supplied_sap"),
@@ -115,3 +125,75 @@ def test_a_supplement_gives_what_the_new_status_needs(root):
     stray.write_text(json.dumps({"component_id": "FAM-TABLE-1:d"}) + "\n")
     with pytest.raises(ValueError, match="does not change"):
         apply_review.apply(root, path, "development", supplement=stray)
+
+
+def test_a_supplement_whose_evidence_and_groups_disagree_is_refused(root):
+    """The schema accepts a record whose evidence groups name passages the record does not cite. The script must not."""
+    before = (root / "benchmark/development/FAM/reference-annotations.jsonl").read_text()
+    path = changes(root, entry("c", "not_found_in_supplied_sap", "needs_review"))
+    supplement = root / "supplement.jsonl"
+
+    def supplied(evidence, groups):
+        supplement.write_text(json.dumps({"component_id": "FAM-TABLE-1:c", "evidence": evidence, "evidence_groups": groups,
+                                          "open_questions": ["May the table leave out a visit?"]}) + "\n")
+        return apply_review.apply(root, path, "development", write=True, supplement=supplement)
+
+    other = {**PASSAGE, "passage_id": "p-other"}
+    for evidence, groups, expected in (
+            ([PASSAGE], [{"claim": "rule", "alternatives": [["p-other"]]}], "inconsistent evidence groups"),   # a group names a passage not cited
+            ([PASSAGE, other], [{"claim": "rule", "alternatives": [["p-rule"]]}], "inconsistent evidence groups"),  # a cited passage in no group
+            ([PASSAGE], [], "inconsistent evidence groups"),
+            ([{**PASSAGE, "page": 9}], [{"claim": "rule", "alternatives": [["p-rule"]]}], "page outside the selected SAP"),
+            # The same passage ID with another quote than record a already holds under that ID.
+            ([{**PASSAGE, "quote": "another quotation"}], [{"claim": "rule", "alternatives": [["p-rule"]]}], "inconsistent locations or quotes")):
+        report = supplied(evidence, groups)
+        assert report["written"] is False and expected in report["refused"][0]["problems"][0], expected
+        assert (root / "benchmark/development/FAM/reference-annotations.jsonl").read_text() == before
+        assert not list((root / "benchmark/development").glob("review-*.json"))
+    # The consistent supplement is accepted.
+    assert supplied([PASSAGE], [{"claim": "rule", "alternatives": [["p-rule"]]}])["written"] is True
+
+    twice = root / "twice.jsonl"
+    twice.write_text((json.dumps({"component_id": "FAM-TABLE-1:c", "open_questions": ["one"]}) + "\n") * 2)
+    with pytest.raises(ValueError, match="twice in the supplement"):
+        apply_review.apply(root, path, "development", supplement=twice)
+
+
+def test_a_record_that_uses_a_proposed_convention_is_refused(root):
+    path = root / "benchmark/development/FAM/reference-annotations.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[2]["assessment"]["convention_ids"] = ["waiting-rule"]  # record c, which is not found and has no evidence
+    path.write_text("".join(json.dumps(item) + "\n" for item in records))
+    report = apply_review.apply(root, changes(root, entry("b", "partially_supported", "supported")), "development", write=True)
+    assert report["written"] is False and "proposed and not approved" in report["refused"][0]["problems"][0]
+
+
+def test_a_failed_write_leaves_every_file_as_it_was(root, monkeypatch):
+    """Two families change. The second replacement fails, so the first is put back and no review file is left."""
+    second = root / "benchmark/development/FAM2"
+    second.mkdir()
+    first = root / "benchmark/development/FAM"
+    for name in ("components.jsonl", "reference-annotations.jsonl"):
+        (second / name).write_text((first / name).read_text().replace("FAM-", "FAM2-").replace('"FAM"', '"FAM2"'))
+    manifest = json.loads((root / "data/source-manifest.json").read_text())
+    manifest["families"].append(json.loads(json.dumps(manifest["families"][0]).replace("FAM-", "FAM2-").replace('"FAM"', '"FAM2"')))
+    (root / "data/source-manifest.json").write_text(json.dumps(manifest))
+    before = {path: path.read_text() for path in (first / "reference-annotations.jsonl", second / "reference-annotations.jsonl")}
+    path = changes(root, entry("b", "partially_supported", "supported"),
+                   {**entry("b", "partially_supported", "supported"), "component_id": "FAM2-TABLE-1:b"})
+    real, calls = apply_review.os.replace, []
+
+    def failing(source, target):
+        calls.append(target)
+        if len(calls) == 2:
+            raise OSError("No space left on device")
+        return real(source, target)
+
+    monkeypatch.setattr(apply_review.os, "replace", failing)
+    with pytest.raises(OSError, match="No space left"):
+        apply_review.apply(root, path, "development", write=True)
+    assert len(calls) == 2 and {target: target.read_text() for target in before} == before
+    assert not list((root / "benchmark/development").rglob("*.review-tmp")) and not list((root / "benchmark/development").glob("review-*.json"))
+    monkeypatch.setattr(apply_review.os, "replace", real)
+    assert apply_review.apply(root, path, "development", write=True)["written"] is True
+    assert all(target.read_text() != text for target, text in before.items())

@@ -47,6 +47,7 @@ def load(name):
 mappings, retrieval = load("score_development_mappings"), load("score_development_retrieval")
 freezing = load("freeze_config")
 signing = load("sign_off")
+exposure = load("exposure")
 RECORD = "benchmark/final-evaluation-record.json"
 
 
@@ -113,7 +114,7 @@ def setting_mismatches(system, settings, frozen):
 
 def held_out_problems(frozen, runs, retrievals, held, inventory=None):
     """Everything wrong with a held-out submission, found without opening any reference file."""
-    problems = []
+    problems = [*exposure.freeze_problems(ROOT)]
     if os.environ.get("TRACEABILITY_SAP_CACHE"):
         problems.append("TRACEABILITY_SAP_CACHE is set. Unset it so quotations are checked against text extracted from the PDF")
     given = {}
@@ -193,7 +194,9 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
         if family_id in (pdfs or {}) and family_id not in sap_text:
             sap_text[family_id] = mappings.sap_sources(families[family_id], pdfs[family_id])
         sap = sap_text.get(family_id)
-        groups = mappings.score(entries, reference(family_id), shell_types, sap=sap)
+        # Components whose reference answers development has seen are also scored apart from the rest.
+        exposed = exposure.exposed_components(ROOT, partition)
+        groups = mappings.score(entries, reference(family_id), shell_types, sap=sap, exposed=exposed or None)
         record = results["systems"].setdefault(system, {"families": {}, "pooled": {}, "citations": Counter(),
                                                          "checked_against": set()})
         if family_id in record["families"]:
@@ -274,6 +277,10 @@ def markdown(results, frozen=None):
                     f"{fraction(cited['verified'], cited['citations']) if name == 'all' else ''} |")
         for system, record in results["systems"].items():
             lines.append(f"\nQuotations for {system} were checked against {' and '.join(record['citation_accuracy']['checked_against'])}.")
+        if any(exposure.UNSEEN in record["pooled"] for record in results["systems"].values()):
+            lines += ["", f"The reference answers of some components of this partition were seen during development "
+                          f"(`{exposure.RECORD}`). The group \"{exposure.EXPOSED}\" holds those components and the group "
+                          f"\"{exposure.UNSEEN}\" the rest. Compare the systems on the components not exposed."]
         lines += ["", "### Status confusion, reference to proposed", ""]
         for system, record in results["systems"].items():
             confusion = record["pooled"]["all"]["status_confusion_reference_to_proposed"]
