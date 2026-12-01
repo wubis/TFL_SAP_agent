@@ -123,7 +123,7 @@ def trusted_sources(passages, sap):
     return sources
 
 
-def score(entries, references, shell_types, reviews=None, extra_passages=None, sap=None, exposed=None):
+def score(entries, references, shell_types, reviews=None, extra_passages=None, sap=None, extra_groups=None):
     ids = {entry["component"]["component_id"] for entry in entries}
     if ids != references.keys():
         missing, extra = sorted(references.keys() - ids), sorted(ids - references.keys())
@@ -149,11 +149,10 @@ def score(entries, references, shell_types, reviews=None, extra_passages=None, s
         matched, hits, unverified = found["matched"], found["links_matched"], found["unverified"]
         expected = reference["assessment"]
         cases = [f"case: {tag}" for tag in reference.get("challenge_cases", [])]
-        # `exposed` holds the IDs of components whose reference answers development has seen. With it, every
-        # measure is also given apart for those components and for the rest.
-        seen = [] if exposed is None else ["exposed to development" if component["component_id"] in exposed
-                                           else "not exposed to development"]
-        for name in ("all", *seen, shell_types.get(component["shell_id"], "unknown"), *cases):
+        # `extra_groups` names further groups for a component, by ID. The held-out evaluation uses it to give
+        # every measure apart for components whose reference answers development has seen and for the rest.
+        further = (extra_groups or {}).get(component["component_id"], [])
+        for name in ("all", *further, shell_types.get(component["shell_id"], "unknown"), *cases):
             tally = groups.setdefault(name, Counter())
             tally["components"] += 1
             tally["status_correct"] += assessment["status"] == expected["status"]

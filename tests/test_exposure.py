@@ -1,5 +1,6 @@
 """The record of what development has seen of the held-out references, and the freeze that follows."""
 
+import ast
 import importlib.util
 import json
 import shutil
@@ -14,11 +15,41 @@ exposure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(exposure)
 
 
+def imported_modules(entry_points):
+    """Every module of the traceability package that the entry points import, directly or through another module."""
+    found, waiting = set(), list(entry_points)
+    while waiting:
+        name = waiting.pop()
+        if name in found:
+            continue
+        found.add(name)
+        for node in ast.walk(ast.parse((ROOT / "traceability" / f"{name}.py").read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "traceability":
+                names = [node.module.split(".")[1]] if "." in node.module else [alias.name for alias in node.names]
+            elif isinstance(node, ast.Import):
+                names = [alias.name.split(".")[1] for alias in node.names if alias.name.startswith("traceability.")]
+            else:
+                continue
+            waiting += [module for module in names if (ROOT / "traceability" / f"{module}.py").is_file()]
+    return found
+
+
 def test_the_systems_are_as_frozen_after_the_exposure():
-    """Fails when a file every system runs changes. Enter the change and its reason in the record before updating the fingerprint."""
+    """Fails when a frozen file changes. Enter the change and its reason in the record before updating the fingerprint."""
     assert exposure.freeze_problems() == []
-    # The freeze covers the code every system runs and the conventions every system is sent.
-    assert set(exposure.SYSTEM_FILES) == {f"traceability/{name}" for name in GENERAL_CODE} | {"benchmark/display-conventions.json"}
+
+
+def test_the_freeze_covers_everything_that_can_change_how_a_system_behaves():
+    frozen = set(exposure.SYSTEM_FILES)
+    assert len(frozen) == len(exposure.SYSTEM_FILES) and all((ROOT / name).is_file() for name in frozen)
+    # Every module a system imports, however indirectly. A new import by a system has to be added to the freeze.
+    reached = imported_modules(exposure.SYSTEM_ENTRY_POINTS)
+    assert {"provenance", "shell_pipeline", "anb020_shells", "conflicts"} <= reached
+    assert {f"traceability/{name}.py" for name in reached} <= frozen
+    assert {f"traceability/{name}" for name in GENERAL_CODE} <= frozen
+    # What the systems are sent, what a record may hold, the pinned dependencies, and the settings the systems run with.
+    assert {"benchmark/display-conventions.json", "schemas/traceability.schema.json", "requirements.txt",
+            "benchmark/evaluation-config.draft.json"} <= frozen
 
 
 def test_the_record_names_components_and_no_answers():
@@ -46,6 +77,16 @@ def test_a_changed_system_file_is_reported_until_it_is_entered_in_the_record(tmp
     conventions = tmp_path / "benchmark/display-conventions.json"
     conventions.write_text(conventions.read_text().replace('"proposed"', '"approved"'))
     assert exposure.freeze_problems(tmp_path)
+    # So are a dependency, the schema, the evaluation settings, and a module a system reaches only through another.
+    conventions.write_text((ROOT / "benchmark/display-conventions.json").read_text())
+    assert exposure.freeze_problems(tmp_path) == []
+    for name in ("requirements.txt", "schemas/traceability.schema.json", "benchmark/evaluation-config.draft.json",
+                 "traceability/provenance.py", "traceability/anb020_shells.py"):
+        original = (tmp_path / name).read_text()
+        (tmp_path / name).write_text(original + "\n")
+        assert exposure.freeze_problems(tmp_path), name
+        (tmp_path / name).write_text(original)
+    conventions.write_text(conventions.read_text().replace('"proposed"', '"approved"'))
     record = json.loads((tmp_path / exposure.RECORD).read_text())
     record["system_freeze"]["fingerprint"] = exposure.fingerprint(tmp_path)
     (tmp_path / exposure.RECORD).write_text(json.dumps(record))
@@ -54,12 +95,24 @@ def test_a_changed_system_file_is_reported_until_it_is_entered_in_the_record(tmp
     assert exposure.freeze_problems(tmp_path) == [] and exposure.exposed_components(tmp_path) == set()  # no record, no freeze
 
 
+def test_a_component_is_grouped_by_what_development_saw_of_its_trial():
+    touched = exposure.groups(["A:1", "A:2", "A:3"], {"A:2", "B:9"})
+    assert touched == {"A:1": [exposure.NOT_DIRECT], "A:2": [exposure.EXPOSED], "A:3": [exposure.NOT_DIRECT]}
+    # A trial in which no answer was exposed is also its own group, the closest to an independent test.
+    clean = exposure.groups(["C:1", "C:2"], {"A:2", "B:9"})
+    assert clean == {"C:1": [exposure.NOT_DIRECT, exposure.CLEAN_TRIAL], "C:2": [exposure.NOT_DIRECT, exposure.CLEAN_TRIAL]}
+    assert exposure.GROUPS == (exposure.EXPOSED, exposure.NOT_DIRECT, exposure.CLEAN_TRIAL)
+    # The name of the second group does not claim that its components are unexposed or independent.
+    assert "directly" in exposure.NOT_DIRECT
+
+
 def test_exposed_components_are_scored_apart_from_the_rest(entries):
     plain = scorer.score(entries, references(), {"TEST-TABLE-1": "table"})
     assert not [name for name in plain if "exposed" in name]
-    groups = scorer.score(entries, references(), {"TEST-TABLE-1": "table"}, exposed={"TEST-TABLE-1:ls-mean"})
-    seen, unseen = groups[exposure.EXPOSED], groups[exposure.UNSEEN]
-    assert (seen["components"], unseen["components"]) == (1, 2)
+    labels = exposure.groups(references(), {"TEST-TABLE-1:ls-mean"})
+    groups = scorer.score(entries, references(), {"TEST-TABLE-1": "table"}, extra_groups=labels)
+    seen, unseen = groups[exposure.EXPOSED], groups[exposure.NOT_DIRECT]
+    assert exposure.CLEAN_TRIAL not in groups and (seen["components"], unseen["components"]) == (1, 2)
     for key in ("components", "status_correct", "proposed_links", "matched_anchors", "reference_anchors"):
         assert seen[key] + unseen[key] == groups["all"][key]
     assert groups["all"] == plain["all"]

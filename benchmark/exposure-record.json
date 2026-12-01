@@ -29,8 +29,25 @@
  ],
  "system_freeze": {
   "date": "2026-12-01",
-  "fingerprint": "70d1664a52b3ad629bffb41030f664b7cd037fb53178d58250511e2ed257bdcf",
-  "covers": "the files listed as SYSTEM_FILES in benchmark/exposure.py: the code every system runs and the display conventions every system is sent"
+  "fingerprint": "aa47668d7716fd0999c8f57a08d62760fa907a6029f444ea087bb5653e20f80b",
+  "covers": "the files listed as SYSTEM_FILES in benchmark/exposure.py: every module the systems import, directly or through another module, the shell readers, the display conventions every system is sent, the evaluation settings the systems run with, the schema, and the pinned dependencies",
+  "coverage_widened": {
+   "date": "2026-12-01",
+   "required_by": "The second review of the benchmark revision pull request, which found that the freeze left out dependencies, the schema, and the evaluation settings.",
+   "files_added": [
+    "traceability/provenance.py",
+    "traceability/shell_pipeline.py",
+    "traceability/anb020_shells.py",
+    "traceability/dev_shells.py",
+    "benchmark/evaluation-config.draft.json",
+    "schemas/traceability.schema.json",
+    "requirements.txt"
+   ],
+   "state_of_the_added_files": "None of them has changed since commit 3fe610e, the last commit before the exposure. `git diff 3fe610e -- <the files added>` is empty.",
+   "earlier_fingerprint": "70d1664a52b3ad629bffb41030f664b7cd037fb53178d58250511e2ed257bdcf",
+   "earlier_coverage": "fourteen modules of the traceability package and benchmark/display-conventions.json"
+  },
+  "not_covered": "data/source-manifest.json is left out, because the sign-off of the held-out trials has to be written into it before the evaluation. The evaluation freeze made by benchmark/freeze_config.py covers it, with the whole of traceability/, schemas/, and benchmark/, from the freeze to the held-out run."
  },
  "changes_after_exposure": [
   {
@@ -52,10 +69,19 @@
   }
  ],
  "policy": [
-  "The files every system runs stay as frozen. A test fails when one changes, until the change is entered here with its reason and the fingerprint is updated.",
+  "Everything that can change how a system behaves stays as frozen. A test fails when a frozen file changes, until the change is entered here with its reason and the fingerprint is updated.",
   "A change is entered only when a person requires it for a reason that does not come from held-out content.",
-  "The held-out report gives every measure for all components, for the exposed components, and for the components not exposed.",
-  "The comparison between systems that the project reports as its result is the one on the components not exposed.",
+  "The held-out report gives every measure for all components and for three groups: answers exposed to development, answers not directly exposed, and the trial with no exposed answer. Every measure means the mapping measures, quotation verification, and keyword retrieval.",
+  "The components whose answers were not directly exposed are not an independent held-out set. Most of them share a trial, a SAP, and its analysis rules with exposed components. Results on them are reported with that statement beside them.",
+  "The trial with no exposed answer is the closest to an independent test, and it is one trial. An independent test needs a fresh trial family that is built, annotated, and signed off by people who do not tune the systems, and that the session developing the systems never reads.",
   "Whoever applies the held-out entries of the reviewer's file, or reads the held-out references, does not tune the systems."
- ]
+ ],
+ "independence": {
+  "exposed_trials": [
+   "ISRCTN11079129",
+   "NCT03905330"
+  ],
+  "trial_with_no_exposed_answer": "NCT03975894",
+  "fresh_family": "Not built. data/source-manifest.json lists two reserve trials whose SAPs are public and for which no authentic shell has been verified: NCT02531035 and NCT05345691. Building one into a held-out family is work for people who do not tune the systems."
+ }
 }

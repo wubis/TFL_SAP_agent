@@ -182,6 +182,12 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
             references[family_id] = {record["component_id"]: record for record in read_jsonl(path)}
         return references[family_id]
 
+    exposed = exposure.exposed_components(ROOT, partition)
+
+    def exposure_groups(family_id):
+        """{component ID: [exposure group names]} for one trial. Empty when no answer of the partition was exposed."""
+        return exposure.groups(reference(family_id), exposed) if exposed else {}
+
     results = {"partition": partition, "systems": {}, "retrieval": {}, "run_settings": {}}
     sap_text = {}
     for system, family_id, path in runs:
@@ -194,37 +200,63 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
         if family_id in (pdfs or {}) and family_id not in sap_text:
             sap_text[family_id] = mappings.sap_sources(families[family_id], pdfs[family_id])
         sap = sap_text.get(family_id)
-        # Components whose reference answers development has seen are also scored apart from the rest.
-        exposed = exposure.exposed_components(ROOT, partition)
-        groups = mappings.score(entries, reference(family_id), shell_types, sap=sap, exposed=exposed or None)
+        # Components whose reference answers development has seen are scored apart from the rest, for every measure.
+        labels = exposure_groups(family_id)
+        groups = mappings.score(entries, reference(family_id), shell_types, sap=sap, extra_groups=labels)
         record = results["systems"].setdefault(system, {"families": {}, "pooled": {}, "citations": Counter(),
-                                                         "checked_against": set()})
+                                                         "citations_by_group": {}, "checked_against": set()})
         if family_id in record["families"]:
             raise ValueError(f"Two runs were given for {system} on {family_id}")
         record["families"][family_id] = mappings.report(family_id, groups["all"])
         for name, tally in groups.items():
             record["pooled"].setdefault(name, Counter()).update(tally)
         record["citations"].update(citation_counts(entries, sap))
+        for name in exposure.GROUPS:
+            chosen = [entry for entry in entries if name in labels.get(entry["component"]["component_id"], [])]
+            if chosen:
+                record["citations_by_group"].setdefault(name, Counter()).update(citation_counts(chosen, sap))
         record["checked_against"].add("the SAP PDF" if sap else "passage text in the run file")
     for record in results["systems"].values():
         record["pooled"] = {name: mappings.report(name, tally) for name, tally in sorted(record["pooled"].items())}
-        counts = record.pop("citations")
+        counts, by_group = record.pop("citations"), record.pop("citations_by_group")
+        rate = lambda tally: round(tally["verified_citations"] / tally["citations"], 3) if tally["citations"] else None
         record["citation_accuracy"] = {
             "checked_against": sorted(record.pop("checked_against")),
-            "citations": counts["citations"], "verified": counts["verified_citations"],
-            "rate": round(counts["verified_citations"] / counts["citations"], 3) if counts["citations"] else None}
+            "citations": counts["citations"], "verified": counts["verified_citations"], "rate": rate(counts)}
+        if by_group:
+            record["citation_accuracy"]["by_group"] = {
+                name: {"citations": by_group[name]["citations"], "verified": by_group[name]["verified_citations"],
+                       "rate": rate(by_group[name])}
+                for name in exposure.GROUPS if name in by_group}
     for system, family_id, path in retrievals:
         saved = retrieval.read_records(path)
         results["run_settings"].setdefault(system, {})[family_id] = {
             "settings": recorded_settings(list(saved.values()), path), "served_models": []}
-        record = results["retrieval"].setdefault(system, {"families": {}, "pooled": {}})
+        record = results["retrieval"].setdefault(system, {"families": {}, "pooled": {}, "by_group": {}})
+        # The same split as for the mappings: the components of each exposure group are scored on their own.
+        members = {}
+        for component_id, names in exposure_groups(family_id).items():
+            for name in names:
+                members.setdefault(name, set()).add(component_id)
+        for name in members:
+            record["by_group"].setdefault(name, {"families": [], "pooled": {}})["families"].append(family_id)
         for top_k in (1, 5, 10):
             row = retrieval.coverage(reference(family_id), saved, top_k)
             record["families"].setdefault(family_id, []).append(row)
             pooled = record["pooled"].setdefault(str(top_k), Counter())
             pooled.update({key: value for key, value in row.items() if key != "k"})
+            for name, chosen in members.items():
+                part = retrieval.coverage({key: value for key, value in reference(family_id).items() if key in chosen},
+                                          {key: value for key, value in saved.items() if key in chosen}, top_k)
+                record["by_group"][name]["pooled"].setdefault(str(top_k), Counter()).update(
+                    {key: value for key, value in part.items() if key != "k"})
     for record in results["retrieval"].values():
         record["pooled"] = {top_k: dict(tally) for top_k, tally in record["pooled"].items()}
+        by_group = record.pop("by_group")
+        if by_group:
+            record["by_group"] = {name: {"families": sorted(by_group[name]["families"]),
+                                         "pooled": {top_k: dict(tally) for top_k, tally in by_group[name]["pooled"].items()}}
+                                  for name in exposure.GROUPS if name in by_group}
     results["families_scored"] = {
         system: sorted(record["families"]) for system, record in {**results["systems"], **results["retrieval"]}.items()}
     results["partition_families"] = sorted(families)
@@ -243,12 +275,16 @@ def markdown(results, frozen=None):
     lines += ["", f"Families in this partition: {', '.join(results['partition_families'])}.", ""]
     if results["retrieval"]:
         lines += ["## Retrieval on reference components", "",
-                  "| System | k | Citation anchors found | Components with every evidence group covered | Families |",
-                  "| --- | ---: | --- | --- | --- |"]
+                  "| System | Group | k | Citation anchors found | Components with every evidence group covered | Families |",
+                  "| --- | --- | ---: | --- | --- | ---: |"]
         for system, record in results["retrieval"].items():
-            for top_k, tally in record["pooled"].items():
-                lines.append(f"| {system} | {top_k} | {fraction(tally['matched_citation_anchors'], tally['total_citation_anchors'])} | "
-                             f"{fraction(tally['complete_components'], tally['components_with_citations'])} | {len(record['families'])} |")
+            groups = {"all": {"families": record["families"], "pooled": record["pooled"]}, **record.get("by_group", {})}
+            for name, group in groups.items():
+                for top_k, tally in group["pooled"].items():
+                    lines.append(
+                        f"| {system} | {name} | {top_k} | "
+                        f"{fraction(tally['matched_citation_anchors'], tally['total_citation_anchors'])} | "
+                        f"{fraction(tally['complete_components'], tally['components_with_citations'])} | {len(group['families'])} |")
         lines.append("")
     if results["systems"]:
         lines += ["## Mappings", "",
@@ -262,7 +298,8 @@ def markdown(results, frozen=None):
                   "Links where the reference has none | Correct abstentions | Quotations verified |",
                   "| --- | --- | ---: | --- | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |"]
         for system, record in results["systems"].items():
-            cited = record["citation_accuracy"]
+            # Quotation verification is given for all components and for each exposure group, like the other measures.
+            cited = {"all": record["citation_accuracy"], **record["citation_accuracy"].get("by_group", {})}
             for name, row in record["pooled"].items():
                 lines.append(
                     f"| {system} | {name} | {row['components']} | {fraction(row['status_correct'], row['components'])} | "
@@ -274,18 +311,24 @@ def markdown(results, frozen=None):
                     f"{row['verified_links_overlapping_no_anchor']} | "
                     f"{row['links_where_reference_has_none']} | "
                     f"{fraction(row['correct_abstentions'], row['reference_not_found'])} | "
-                    f"{fraction(cited['verified'], cited['citations']) if name == 'all' else ''} |")
+                    f"{fraction(cited[name]['verified'], cited[name]['citations']) if name in cited else ''} |")
         for system, record in results["systems"].items():
             lines.append(f"\nQuotations for {system} were checked against {' and '.join(record['citation_accuracy']['checked_against'])}.")
-        if any(exposure.UNSEEN in record["pooled"] for record in results["systems"].values()):
-            lines += ["", f"The reference answers of some components of this partition were seen during development "
-                          f"(`{exposure.RECORD}`). The group \"{exposure.EXPOSED}\" holds those components and the group "
-                          f"\"{exposure.UNSEEN}\" the rest. Compare the systems on the components not exposed."]
         lines += ["", "### Status confusion, reference to proposed", ""]
         for system, record in results["systems"].items():
             confusion = record["pooled"]["all"]["status_confusion_reference_to_proposed"]
             lines.append(f"- {system}: " + ", ".join(f"{pair} {count}" for pair, count in confusion.items()))
         lines.append("")
+    if any(name in record.get("pooled", {}) or name in record.get("by_group", {}) for name in exposure.GROUPS
+           for record in (*results["systems"].values(), *results["retrieval"].values())):
+        lines += ["## Answers that development has seen", "",
+                  f"The reference answers of some components of this partition were seen during development "
+                  f"(`{exposure.RECORD}`). Every measure above is given for all components and for three groups.", "",
+                  f"- \"{exposure.EXPOSED}\": the components whose reference answers were seen.",
+                  f"- \"{exposure.NOT_DIRECT}\": every other component. This group is not an independent held-out set. Most of its "
+                  "components share a trial, a SAP, and its analysis rules with exposed components.",
+                  f"- \"{exposure.CLEAN_TRIAL}\": the components of the trials in which no answer was seen. This group is the "
+                  "closest to an independent test. It is part of the group before it.", ""]
     lines += ["## Run settings", ""]
     for system, families in results["run_settings"].items():
         distinct = {json.dumps(record["settings"], sort_keys=True) for record in families.values()}
