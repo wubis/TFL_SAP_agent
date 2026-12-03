@@ -198,7 +198,7 @@ const { chromium } = require('playwright');
   check((await ownResults()).includes('Results for your SAP') && (await ownResults()).includes('the agent has run on 1 of 3 labels')
     && !(await ownResults()).includes('These are development results'), 'the Results view of the upload shows its own runs: 1 of 3 labels');
   const ranRow = page.locator('#results-body table.own tbody tr', { hasText: 'Full Analysis Set' });
-  check(await page.locator('#results-body table.own tbody tr').count() === 3 && await ranRow.locator('.badge').count() === 1
+  check(await page.locator('#results-body table.own tbody tr').count() === 3 && await ranRow.locator('.proposal-status .badge').count() === 1
     && /Accepted/.test(await ranRow.textContent()) && /model call/.test(await ranRow.textContent()),
     'the label that was run shows its status, the decision, and its run: ' + (await ranRow.textContent()).replace(/\s+/g, ' ').slice(0, 120));
   const callsBefore = asked.filter(line => line === 'POST /api/run').length;
@@ -208,7 +208,7 @@ const { chromium } = require('playwright');
   await page.screenshot({ path: out + '/hosted-live-7-upload-results-running.png' });
   await page.waitForFunction(() => /the agent has run on 3 of 3 labels|The runs stopped/.test(document.getElementById('results-body').textContent), null, { timeout: 240000 });
   const after = await ownResults();
-  check(after.includes('the agent has run on 3 of 3 labels') && !after.includes('The runs stopped') && await page.locator('#results-body table.own .badge').count() === 3,
+  check(after.includes('the agent has run on 3 of 3 labels') && !after.includes('The runs stopped') && await page.locator('#results-body table.own .proposal-status .badge').count() === 3,
     'every label of the upload now has a live result');
   check(!/\bnull\b|\bundefined\b/.test(after), 'no absent part of the page is written out as a word');
   check(asked.filter(line => line === 'POST /api/run').length - callsBefore === 2 && await page.locator('#run-remaining').isDisabled(), 'two more runs called the function, and nothing is left to run');
@@ -217,6 +217,41 @@ const { chromium } = require('playwright');
   const [third] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export matrix: CSV' }).click()]);
   await third.saveAs(out + '/hosted-upload-matrix-all.csv');
   check(fs.readFileSync(out + '/hosted-upload-matrix-all.csv', 'utf8').includes('LS mean (SE)'), 'the matrix exported from the Results view holds the labels run there');
+
+  // A correction changes the final assessment, never the account of the agent's original run.
+  const proposalCells = async () => Promise.all(['.proposal-status', '.proposal-evidence', '.proposal-conflict']
+    .map(selector => ranRow.locator(selector).textContent()));
+  const originalProposal = await proposalCells();
+  const originalSummary = await page.locator('#results-body .lede').textContent();
+  check(await ranRow.locator('.final-assessment .badge').textContent() === originalProposal[0], 'accepting a proposal shows it as the final assessment');
+  const unreviewed = page.locator('#results-body table.own tbody tr', { hasText: 'LS mean (SE)' });
+  check((await unreviewed.locator('.final-assessment').textContent()) === 'Pending review', 'an unreviewed proposal has no final assessment');
+  await ranRow.click();
+  await page.locator('.pane.detail .tabs button', { hasText: 'Finding' }).click();
+  await page.getByRole('button', { name: 'Correct', exact: true }).click();
+  const correctionStatus = originalProposal[0] === 'Needs review' ? 'partially_supported' : 'needs_review';
+  await page.locator('#tab-finding select').selectOption(correctionStatus);
+  await page.locator('#tab-finding textarea').nth(1).fill('Does this population apply to this output?');
+  // Change the evidence as well, so mixing its provenance would also be caught.
+  while (await page.locator('#tab-finding .evidence li').count() > 1) {
+    await page.locator('#tab-finding .evidence li').first().getByRole('button', { name: 'Remove' }).click();
+  }
+  const finalEvidenceCount = await page.locator('#tab-finding .evidence li').count();
+  await page.getByRole('button', { name: 'Save correction' }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 corrected'));
+  await resultsTab.click();
+  check(JSON.stringify(await proposalCells()) === JSON.stringify(originalProposal), 'a correction preserves the original proposed status, evidence, and conflict check');
+  check(await page.locator('#results-body .lede').textContent() === originalSummary, 'the Proposed totals still count agent proposals after a correction');
+  check(await ranRow.locator('.final-assessment .badge').textContent() === (correctionStatus === 'needs_review' ? 'Needs review' : 'Partially supported')
+    && (await ranRow.locator('.final-evidence').textContent()).startsWith(`${finalEvidenceCount} quotation`), 'the final assessment shows the reviewer correction and its own evidence');
+  await page.screenshot({ path: out + '/hosted-live-9-upload-corrected.png', fullPage: true });
+  await ranRow.click();
+  await page.getByRole('button', { name: 'Reject', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 rejected'));
+  await resultsTab.click();
+  check((await ranRow.locator('.final-assessment').textContent()) === 'No final assessment'
+    && JSON.stringify(await proposalCells()) === JSON.stringify(originalProposal), 'rejecting a proposal leaves its original run visible and clears the final assessment');
+
   await page.locator('#results-body table.own tbody tr', { hasText: 'LS mean (SE)' }).click();
   check(await page.locator('#workbench').evaluate(node => node.classList.contains('on')) && (await page.locator('#components li.on').textContent()).includes('LS mean (SE)'),
     'a row of the results opens its label in the Workbench');

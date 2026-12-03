@@ -890,23 +890,31 @@ function renderUploadResults(box) {
   const last = state.batch && state.batch.finished && state.batch.family === trial.family_id ? state.batch : null;
   const ran = list.filter(row => row.systems.agent), left = list.length - ran.length, plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
   const tally = {};
-  for (const row of ran) tally[standing(row).status] = (tally[standing(row).status] || 0) + 1;
+  for (const row of ran) tally[row.systems.agent.assessment.status] = (tally[row.systems.agent.assessment.status] || 0) + 1;
   const proposed = Object.keys(STATUS).filter(key => tally[key]).map(key => `${tally[key]} ${STATUS[key].toLowerCase()}`).join(" · ");
+  const evidenceSummary = assessment => {
+    const pages = [...new Set(assessment.evidence.map(item => item.page).filter(Boolean))].sort((a, b) => a - b);
+    return assessment.evidence.length ? plural(assessment.evidence.length, "quotation")
+      + (pages.length ? ` · SAP page${pages.length === 1 ? "" : "s"} ${pages.join(", ")}` : "") : "None cited";
+  };
   const seconds = agent => { const steps = agent.steps || []; return steps.length ? steps[steps.length - 1].seconds : 0; };
   const decisions = countDecisions();
   const open = id => { $('.views button[data-view="workbench"]').click(); select(id); };
   const save = kind => h("button", { class: "btn", onclick: () => hostedExport(kind).catch(error => toast(error.message)) }, `Export matrix: ${kind.toUpperCase()}`);
   const table = h("table", { class: "table left own" },
-    h("thead", {}, h("tr", {}, ["Label", "Proposed status", "Evidence", "Conflict check", "Your decision", "Run"].map(name => h("th", {}, name)))),
+    h("thead", {}, h("tr", {}, ["Label", "Agent proposal", "Agent evidence", "Agent conflict check", "Your decision", "Final assessment", "Run"].map(name => h("th", {}, name)))),
     h("tbody", {}, list.map(row => {
-      const agent = row.systems.agent, id = row.component.component_id, assessment = agent && standing(row);
-      const pages = agent ? [...new Set(assessment.evidence.map(item => item.page).filter(Boolean))].sort((a, b) => a - b) : [];
+      const agent = row.systems.agent, id = row.component.component_id, assessment = agent && agent.assessment;
+      const decision = decisionOf(row), final = agent && ["accept", "correct"].includes(decision) ? standing(row) : null;
       return h("tr", { title: "Open this label in the Workbench", onclick: () => open(id) },
         h("td", {}, h("b", {}, row.component.label), h("div", { class: "of" }, words(row.component.kind))),
-        h("td", {}, agent ? badge(assessment.status) : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
-        h("td", {}, !agent ? "" : assessment.evidence.length ? plural(assessment.evidence.length, "quotation") + (pages.length ? ` · SAP page${pages.length === 1 ? "" : "s"} ${pages.join(", ")}` : "") : "None cited"),
-        h("td", {}, agent ? conflictText(agent.conflict_check, agent.checks) : ""),
-        h("td", {}, agent ? DECISION[decisionOf(row)] : ""),
+        h("td", { class: "proposal-status" }, agent ? badge(assessment.status) : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
+        h("td", { class: "proposal-evidence" }, agent ? evidenceSummary(assessment) : ""),
+        h("td", { class: "proposal-conflict" }, agent ? conflictText(agent.conflict_check, agent.checks) : ""),
+        h("td", {}, agent ? DECISION[decision] : ""),
+        h("td", { class: "final-assessment" }, final
+          ? [badge(final.status), h("div", { class: "of final-evidence" }, evidenceSummary(final))]
+          : h("span", { class: "of" }, !agent ? "Not run yet" : decision === "reject" ? "No final assessment" : "Pending review")),
         h("td", {}, agent ? [plural(agent.model_calls || 0, "model call"), seconds(agent) ? `${seconds(agent).toFixed(1)} s` : null,
           costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(2)}` : null].filter(Boolean).join(" · ") : ""));
     })));
@@ -924,7 +932,8 @@ function renderUploadResults(box) {
     ran.length ? h("p", {}, `${decisions.accept} accepted · ${decisions.correct} corrected · ${decisions.reject} rejected · ${decisions.pending} pending${left ? ` · ${left} not run` : ""}. `
       + `The runs took ${ran.reduce((sum, row) => sum + seconds(row.systems.agent), 0).toFixed(0)} s and cost about $${ran.reduce((sum, row) => sum + (costOf(row.systems.agent.usage) || 0), 0).toFixed(2)}.`) : null,
     h("p", { class: "footnote" }, "Each row is a run the agent made on your SAP in this session, and code checked every quotation against the page it cites. "
-      + "An uploaded SAP has no reference answers, so nothing here is scored: each status is a proposal for a person to check. "
+      + "The agent's proposal, evidence, and conflict check describe its original run. A final assessment appears only after you accept or correct it; a correction's evidence is shown with that final assessment. "
+      + "An uploaded SAP has no reference answers, so nothing here is scored: the agent's status is a proposal for a person to check. "
       + "The agent has not been evaluated on uploaded SAPs. These results stay on this page until it is reloaded, so export the matrix to keep them."),
     h("p", { class: "footnote" }, "The project's development results are shown here when a trial of this copy is selected in the Workbench."),
   ].filter(Boolean));  // replaceChildren would write an absent part as the word "null"

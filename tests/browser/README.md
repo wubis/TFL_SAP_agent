@@ -1,5 +1,7 @@
 # Browser check of the reviewer workflow
 
+`node --test tests/browser/upload_results_unit.js` checks the uploaded-SAP Results renderer offline, without Playwright or a model. It covers corrected, accepted, pending, rejected, and unrun labels, including the original proposal totals and separate final evidence. The hosted browser workflow also checks a correction and rejection through the interface.
+
 `reviewer_workflow.js` drives the reviewer page in a real browser on the ANB020-004 development family. It needs Node, Playwright, the original ANB020-004 PDF, and a 64-component run file for that family. It is not part of `pytest`.
 
 ```sh
