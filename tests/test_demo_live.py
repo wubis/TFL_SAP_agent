@@ -1,10 +1,13 @@
 """A hosted copy that can run the agent: the export's function, driven as its host drives it, with a stand-in model."""
 
 import asyncio
+import csv
+import io
 import json
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -27,8 +30,13 @@ def site(tmp_path):
 
 
 def call(app, query="", method="GET", headers=(), body=b""):
-    """One request to the function, as an ASGI host makes it. Returns the status and the events, the JSON body, or the text."""
+    """One request to the function, as an ASGI host makes it. Returns the status and the events, the JSON body, or the text.
+
+    Like the page's own requests, it says it comes from the same origin unless the test says otherwise.
+    """
     sent = []
+    headers = list({b"sec-fetch-site": b"same-origin", **dict(headers)}.items())
+    headers = [(name, value) for name, value in headers if value is not None]
 
     async def receive():
         return {"type": "http.request", "body": body, "more_body": False}
@@ -76,7 +84,9 @@ def test_a_live_copy_holds_the_function_its_code_and_no_key_or_pdf(site, tmp_pat
     assert "sk-ant" not in text
     assert (out / "requirements.txt").read_text().split() == ["jsonschema==4.26.0", "anthropic==2.8.0", "pypdf==6.17.0"]
     host = json.loads((out / "vercel.json").read_text())
-    assert host["functions"] == {"api/run.py": {"maxDuration": 60}}
+    # The host's time for the function is the one a run is planned around, taken from one place.
+    assert host["functions"] == {"api/run.py": {"maxDuration": demo_live.FUNCTION_SECONDS}}
+    assert 0 < demo_live.RUN_SECONDS < demo_live.FUNCTION_SECONDS
     assert host["redirects"] == [{"source": "/_function/(.*)", "destination": "/", "permanent": False}]
     live = json.loads((out / "data/overview.json").read_text())["live"]
     assert live["enabled"] is True and live["static"] is True and live["exhausted"] is False and "token" not in live
@@ -128,9 +138,12 @@ def test_the_function_refuses_what_it_was_not_exported_for(site):
         status, events = call(app, query)
         assert status == 200 and len(events) == 1 and events[0][0] == "failed" and reason in events[0][1]["error"], query
     assert call(app, run_query(), method="POST") == (405, {"error": "Use GET"})
-    # Another site's page cannot start a run from a visitor's browser.
-    status, body = call(app, run_query(), headers=[(b"sec-fetch-site", b"cross-site")])
-    assert status == 403 and "demo page" in body["error"]
+    # Only this copy's own page may use the function: another site's page cannot, and neither can a request that
+    # does not say where it comes from. A program that writes the header itself passes, so this protects no spending.
+    for origin in (b"cross-site", b"same-site", b"none", None):
+        status, body = call(app, run_query(), headers=[(b"sec-fetch-site", origin)])
+        assert status == 403 and "demo page" in body["error"], origin
+        assert post(app, "review", {"family": "DEMO-001"}, origin=origin)[0] == 403
     assert client.calls == []
 
 
@@ -186,8 +199,9 @@ def test_the_exported_function_imports_only_the_code_beside_it(site, tmp_path):
     assert ready == "True" and live_file.startswith(str(out / "_function")) and agent_file.startswith(str(out / "_function"))
 
 
-def post(app, action, payload, kind=b"application/json"):
-    return call(app, f"do={action}", "POST", [(b"content-type", kind)], json.dumps(payload).encode())
+def post(app, action, payload, kind=b"application/json", origin=b"same-origin", passcode=None):
+    headers = [(b"content-type", kind), (b"sec-fetch-site", origin), (b"x-live-passcode", passcode)]
+    return call(app, f"do={action}", "POST", headers, json.dumps(payload).encode())
 
 
 def proposal_of(row):
@@ -332,3 +346,132 @@ def test_a_visitor_can_bring_a_sap_of_their_own(site):
     capped = FakeClient([cite("supported", [(1, QUOTE)])], slots())
     events = post(demo_live.make_app(out / "_function", capped, max_usd_per_upload_run=0.0001), "trace", body)[1]
     assert "spending limit for one live run" in events[-1][1]["error"] and len(capped.calls) == 1
+
+
+def test_a_text_upload_costs_no_more_than_its_length():
+    """A file of millions of short lines, or of millions of form feeds, is turned away at once."""
+    for text in ("\n" * 4_400_000, "a\n" * 2_200_000, "\f" * 4_400_000, "x" * 4_400_000, "a\f" * 2_000_000):
+        began = time.monotonic()
+        with pytest.raises(demo_live.Refused, match="More than 300 pages|longer than 450,000 characters"):
+            demo_live.text_pages(text)
+        assert time.monotonic() - began < 1.0
+    # Pages are cut at the first line break after about 3,000 characters, and no text is lost or repeated.
+    lines = "\n".join(f"line {number} of the plan" for number in range(600))
+    pages = demo_live.text_pages(lines)
+    assert list(pages) == [1, 2, 3, 4, 5] and all(3000 <= len(page) < 3040 for page in list(pages.values())[:-1])
+    assert "\n".join(pages.values()) == lines
+    # A range keeps only its pages, and the walk stops at the last one asked for.
+    feeds = "\f".join(f"page {number}" for number in range(1, 2001))
+    assert demo_live.text_pages(feeds, 3, 4) == {3: "page 3", 4: "page 4"}
+    assert demo_live.text_pages(feeds, 1999) == {1999: "page 1999", 2000: "page 2000"}
+    with pytest.raises(demo_live.Refused, match="More than 300 pages"):
+        demo_live.text_pages(feeds)
+    assert demo_live.text_pages("") == {1: ""} and demo_live.read_upload(b"one page\r\nof text")[0] == [[1, 1, "one page\r\nof text", "pdf_text"]]
+
+
+def test_a_run_has_a_time_budget_inside_the_time_the_host_gives_the_function(site):
+    out, _, _ = site
+    now = [0.0]
+    client = FakeClient([cite("supported", [(1, QUOTE)])], slots())
+    timed = demo_live.Timed(client, 50, clock=lambda: now[0])
+    # Each call is given what is left of the run, and no call starts with too little left.
+    timed.beta.messages.create(model="claude-opus-5-5", messages=[])
+    assert client.calls[0]["timeout"] == 50
+    now[0] = 30.0
+    timed.beta.messages.create(model="claude-opus-5-5", messages=[])
+    assert client.calls[1]["timeout"] == 20
+    now[0] = 46.0
+    with pytest.raises(demo_live.OutOfTime):
+        timed.beta.messages.create(model="claude-opus-5-5", messages=[])
+    assert len(client.calls) == 2
+
+    # One more try after a busy answer when there is time for it, and none otherwise.
+    class RateLimitError(Exception):
+        pass
+
+    class Busy(FakeClient):
+        def create(self, **arguments):
+            self.calls.append(arguments)
+            if len(self.calls) == 1:
+                raise RateLimitError()
+            return "answer"
+
+    now[0] = 0.0
+    busy = Busy()
+    assert demo_live.Timed(busy, 50, clock=lambda: now[0]).create(model="m") == "answer" and len(busy.calls) == 2
+    short = Busy()
+    with pytest.raises(RateLimitError):
+        demo_live.Timed(short, 12, clock=lambda: now[0]).create(model="m")
+    assert len(short.calls) == 1
+
+    # A run that is out of time ends with a message in its stream, and so does one the model was too slow or too busy for.
+    app = demo_live.make_app(out / "_function", FakeClient([cite("supported", [(1, QUOTE)])], slots()), run_seconds=1)
+    assert "did not finish in the 1 seconds" in call(app, run_query())[1][-1][1]["error"]
+
+    class APITimeoutError(Exception):
+        pass
+
+    class Slow(FakeClient):
+        def create(self, **arguments):
+            raise APITimeoutError()
+
+    assert "did not answer in time" in call(demo_live.make_app(out / "_function", Slow()), run_query())[1][-1][1]["error"]
+    always = type("Always", (FakeClient,), {"create": lambda self, **arguments: (_ for _ in ()).throw(RateLimitError())})
+    assert "busy right now" in call(demo_live.make_app(out / "_function", always()), run_query())[1][-1][1]["error"]
+    # The real client never retries on its own and never waits longer than a run.
+    real = demo_live.Hosted(out / "_function", environ={"ANTHROPIC_API_KEY": "sk-ant-test-not-a-key"}).client()
+    assert real.max_retries == 0 and real.timeout == demo_live.RUN_SECONDS
+
+
+def test_a_passcode_set_on_the_host_is_asked_for_before_anything_that_spends(site):
+    pytest.importorskip("pypdf")
+    out, _, bench = site
+    answers = lambda: FakeClient([cite("supported", [(1, QUOTE)])], slots(), [cite("supported", [(1, QUOTE)])], slots())
+    client = answers()
+    app = demo_live.make_app(out / "_function", client, environ={"LIVE_PASSCODE": "pain-score-12"})
+    refused = (401, {"error": "This copy asks for a passcode before a live run or an upload", "passcode": True})
+    pdf = (demo_family.FOLDER / "demo-001.pdf").read_bytes()
+    assert call(app, run_query()) == refused
+    assert call(app, run_query() + "&passcode=wrong") == refused
+    assert post(app, "run", {"family": "DEMO-001", "component": POPULATION}) == refused
+    assert post(app, "run", {"family": "DEMO-001", "component": POPULATION}, passcode=b"pain-score-1") == refused
+    assert upload(app, pdf) == refused and client.calls == []
+    # With the passcode, by header from the page or in the address, the run starts.
+    assert post(app, "run", {"family": "DEMO-001", "component": POPULATION}, passcode=b"pain-score-12")[1][-1][0] == "done"
+    assert call(app, run_query() + "&passcode=pain-score-12")[1][-1][0] == "done"
+    assert call(app, "do=read", "POST", [(b"x-live-passcode", b"pain-score-12")], pdf)[0] == 200
+    # Checking a decision calls no model, so it asks for none.
+    row = next(row for row in bench.trial("DEMO-001").detail()["rows"] if row["systems"]["agent"]["assessment"]["evidence"])
+    assert post(app, "review", {"family": "DEMO-001", "proposal": proposal_of(row), "action": "accept", "note": ""})[0] == 200
+    # With no passcode set on the host, nothing asks for one, and a run by POST works like one by GET.
+    open_app = demo_live.make_app(out / "_function", answers(), environ={})
+    events = post(open_app, "run", {"family": "DEMO-001", "component": POPULATION})[1]
+    assert events[-1][0] == "done" and events[-1][1]["located"]
+    assert post(open_app, "run", {"family": "DEMO-001", "component": "nothing"})[1][-1][1] == {"error": "Unknown component"}
+
+
+def test_no_cell_of_the_matrix_can_run_as_a_spreadsheet_formula(site):
+    """Labels, SAP text, and notes come from documents and people. A cell that begins like a formula is written as text."""
+    from traceability.review import csv_cell, matrix_csv, matrix_json
+
+    out, _, _ = site
+    assert [csv_cell(value) for value in ("=1+1", "+1", "-1", "@SUM(A1)", "\tcmd", "\rcmd")] == [
+        "'=1+1", "'+1", "'-1", "'@SUM(A1)", "'\tcmd", "'\rcmd"]
+    assert [csv_cell(value) for value in ("Full Analysis Set", "p = 0.05", " =1", "", 3, None)] == ["Full Analysis Set", "p = 0.05", " =1", "", 3, None]
+    # Through the hosted function: a label a visitor wrote, and a note, both starting like a formula.
+    formula = '=HYPERLINK("https://example.com","Click")'
+    app = demo_live.make_app(out / "_function", FakeClient([cite("supported", [(1, QUOTE)])], slots()))
+    sap = {"pages": [[1, 1, "2 Analysis populations\n" + QUOTE, "pdf_text"]]}
+    label = written(formula)
+    agent = post(app, "trace", {"sap": sap, "component": label, "output_type": "table"})[1][-1][1]["agent"]
+    proposal = {"component_id": label["component_id"], "component": label, "mapping_id": agent["mapping_id"], "candidates": agent["candidates"],
+                "assessment": {**{key: agent["assessment"][key] for key in ("status", "rationale", "open_questions", "convention_ids")},
+                               "evidence": [{"passage_id": item["passage_id"], "quote": item["quote"]} for item in agent["assessment"]["evidence"]]}}
+    review = post(app, "review", {"sap": sap, "proposal": proposal, "action": "accept", "note": "+cmd|' /C calc'!A0"})[1]["review"]
+    items = [{"proposal": proposal, "review": review}]
+    rows = list(csv.DictReader(io.StringIO(post(app, "export", {"sap": sap, "kind": "csv", "items": items})[1])))
+    assert rows[0]["label"] == "'" + formula and rows[0]["reviewer_note"] == "'+cmd|' /C calc'!A0"
+    assert not [value for row in rows for value in row.values() if value.startswith(("=", "+", "-", "@"))]
+    # The JSON export carries the values as they are.
+    assert formula in post(app, "export", {"sap": sap, "kind": "json", "items": items})[1].replace('\\"', '"')
+    assert matrix_csv([], {}).startswith("component_id,") and matrix_json([], {}).strip() == "[]"

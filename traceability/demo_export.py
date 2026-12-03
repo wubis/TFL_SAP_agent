@@ -267,8 +267,8 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     host = {"cleanUrls": False, "headers": [{"source": "/(.*)", "headers": HEADERS}]}
     if live:
-        # The function may run for a minute. Nothing under the folder it reads is served to a visitor.
-        host["functions"] = {"api/run.py": {"maxDuration": 60}}
+        # The host stops the function after the time a run is planned around. Nothing under the folder it reads is served.
+        host["functions"] = {"api/run.py": {"maxDuration": demo_live.FUNCTION_SECONDS}}
         host["redirects"] = [{"source": f"/{LIVE}/(.*)", "destination": "/", "permanent": False}]
     write_json(out / "vercel.json", host)
     if access == "restricted":

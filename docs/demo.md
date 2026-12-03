@@ -72,7 +72,15 @@ Set `ANTHROPIC_API_KEY` in the host's environment before deploying. On Vercel, a
 
 Accept, Correct, and Reject work on a live copy as well. The function checks each decision with the same code as the local demo and keeps nothing, so a correction the local demo refuses is refused here with the same message. The function takes a passage only when it is the SAP's own text. The page holds the decisions until it is reloaded, and "Export matrix" writes the CSV or JSON from what the page holds, live results and decisions included. For decisions that have to last, such as a reviewer study, use the local demo, which appends every decision to a file.
 
-Anyone who can open the page can start a run, and each run spends from that key. On the fictional trial a run cost 2 to 7 cents in the checks of December 1, 2026. The function keeps three soft limits: $0.75 for one run, $6 for one running instance, and 40 runs an hour for one instance. A serverless host may run several instances and replaces them often, so those limits bound a burst and do not bound a day. Set a spending limit on the key itself. To turn live runs off without a new export, set `LIVE_RUNS=off` in the host's environment or remove the key, and redeploy.
+Anyone who can open the page can start a run, and each run spends from that key. On the fictional trial a run cost 2 to 7 cents in the checks of December 1, 2026. The function keeps three soft limits: $0.75 for one run, $6 for one running instance, and 40 runs an hour for one instance. They live in the memory of one instance. A serverless host runs several instances and replaces them often, so they bound a burst and are not a spending protection. Three things do protect the key, and the host has to set them:
+
+- A spending limit on the key at the provider. It is the only firm bound on spend. Check that it is set before a live copy is public.
+- `LIVE_PASSCODE` in the host's environment. Every request that calls the model or reads an upload then needs that passcode, and the page asks for it once for each browser tab.
+- `LIVE_RUNS=off` in the host's environment, or removing the key. Either turns live runs off without a new export. Redeploy after changing an environment variable.
+
+A request also has to say that it comes from the copy's own page (`Sec-Fetch-Site: same-origin`), which keeps another site's page from using a visitor's browser. A program that writes its own headers passes that check.
+
+A run has 50 seconds, inside the 60 the host gives the function, and each model call is given what is left. The client does not retry on its own. So a slow or busy model ends the run with a message, and the host never cuts a stream in the middle. Both numbers come from `FUNCTION_SECONDS` in `traceability/demo_live.py`.
 
 Of the trials in this repository, the function runs only the ones in the public copy, which today means DEMO-001. A restricted copy cannot be exported with `--live`. `traceability/demo_live.py` lists what the function refuses.
 
@@ -81,7 +89,7 @@ A visitor can also bring a SAP of their own with "Use your own SAP". They choose
 - Nothing is stored. The page holds the SAP text and sends it with every request, and it is gone when the page is reloaded.
 - The text is sent to the model on the host's key. One run on a long SAP costs far more than one on the fictional trial, so one run on an upload has its own soft limit of $1.50. `LIVE_UPLOADS=off` in the host's environment turns uploads off and leaves the other live runs on.
 - The labels are the ones the visitor writes. No shell file is read: the shell readers of this project cover the layouts they were written for, and none of them is run on an upload.
-- A page with no text layer is reported and left out, because the function has no text recognition. The SAP has at most 300 pages and 450,000 characters.
+- A page with no text layer is reported and left out, because the function has no text recognition. The SAP has at most 300 pages and 450,000 characters. Both limits are applied while the file is read, so a file made to be slow to read is turned away at once.
 - An uploaded SAP has no page images. Its quotations are shown marked in the passage text.
 - The page tells the visitor not to upload a confidential document. Nothing enforces that.
 
@@ -130,7 +138,7 @@ node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
 5. A component with no SAP support. Filter by "Not found" and open one. No passage is cited, and the status records an absence. It makes no claim that the shell is wrong.
 6. The systems. Open "Compare systems" to see keyword search's top passages, the general-purpose LLM's answer, the two-pass LLM's answer where a run of it is loaded, and the agent's answer for the same component.
 7. A review action. Press Accept on one proposal. On another press Correct, search the SAP in the Passages tab, select the exact words in a passage, press "Cite selection", set the status, and save. A correction to partially supported or needs review is refused until an open question is written.
-8. Export. Use "Export matrix: CSV" at the bottom of the list. The file has one row per quotation with its section and page, the proposed status, the decision, and the status that stands after review.
+8. Export. Use "Export matrix: CSV" at the bottom of the list. The file has one row per quotation with its section and page, the proposed status, the decision, and the status that stands after review. A cell that begins with =, +, -, or @ is written with a leading apostrophe, so a spreadsheet shows it as text and never runs it as a formula. The JSON export carries the values unchanged.
 9. Results. Open the Results view for the measured numbers and their cautions, and "How it works" for the flow diagram.
 
 Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.

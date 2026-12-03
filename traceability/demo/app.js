@@ -98,15 +98,28 @@ const KINDS = ["table_row", "table_column", "footnote", "figure_axis", "figure_l
 // True on a hosted copy that has the function. False on a read-only copy and in the local demo.
 const hosted = () => STATIC && !!(state.overview && state.overview.live.enabled);
 
-async function hostedPost(action, body) {
-  const response = await fetch("api/run?do=" + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!response.ok) {
-    let message = "The request failed";
-    try { message = (await response.json()).error || message; } catch (error) { /* not JSON */ }
-    throw new Error(message);
+// One request to the function. When the host has set a passcode, the function answers 401 and says so:
+// the visitor is asked for it once, and it is kept for this tab only.
+async function hostedFetch(query, type, body) {
+  for (let attempt = 0; ; attempt += 1) {
+    const headers = { "Content-Type": type };
+    let passcode = null;
+    try { passcode = sessionStorage.getItem("live-passcode"); } catch (error) { /* storage is off */ }
+    if (passcode) headers["X-Live-Passcode"] = passcode;
+    const response = await fetch("api/run?do=" + query, { method: "POST", headers, body });
+    if (response.ok) return response;
+    let answer = {};
+    try { answer = await response.json(); } catch (error) { /* not JSON */ }
+    if (response.status === 401 && answer.passcode && attempt === 0) {
+      const given = window.prompt("This copy asks for a passcode before a live run or an upload.");
+      if (given) { try { sessionStorage.setItem("live-passcode", given.trim()); } catch (error) { /* storage is off */ } continue; }
+    }
+    if (response.status === 401) { try { sessionStorage.removeItem("live-passcode"); } catch (error) { /* storage is off */ } }
+    throw new Error(answer.error || "The request failed");
   }
-  return response;
 }
+
+const hostedPost = (action, body) => hostedFetch(action, "application/json", JSON.stringify(body));
 
 // The agent's proposal for a row in the form the function checks: the passage and the words of each quotation.
 function proposalOf(row) {
@@ -725,9 +738,9 @@ function runLive() {
   const run = { mode: "live", steps: [], finished: false, id };
   state.run = run;
   renderTrace();
-  if (uploads[state.family]) return runUploaded(run, id);
+  if (STATIC) return runHosted(run, id);
   const target = `family=${encodeURIComponent(state.family)}&component=${encodeURIComponent(id)}`;
-  const source = new EventSource(STATIC ? `api/run?${target}` : `/api/run?${target}&token=${encodeURIComponent(state.overview.live.token)}`);
+  const source = new EventSource(`/api/run?${target}&token=${encodeURIComponent(state.overview.live.token)}`);
   source.addEventListener("step", event => {
     run.steps.push(JSON.parse(event.data));
     if (state.run === run) renderTrace();
@@ -736,16 +749,6 @@ function runLive() {
     source.close();
     run.finished = true;
     const done = JSON.parse(event.data);
-    if (STATIC) {
-      // A hosted copy has no store behind it. The result replaces the saved proposal on this page only.
-      const row = rowOf(id), tab = state.tab;
-      if (row && row.review && row.review.action !== "pending") toast(`The earlier decision (${row.review.action}) was on the previous proposal. This new proposal is pending.`);
-      if (row) { row.systems.agent = done.agent; row.review = null; row.reviewer_passages = []; }
-      Object.assign(liveLocated[state.family] || (liveLocated[state.family] = {}), done.located || {});
-      renderList();
-      if (state.selected === id) { state.run = null; state.tab = tab; renderDetail(); const assessment = standing(current()); if (assessment.evidence.length) showEvidence(assessment.evidence[0]); renderPassages(); }
-      return;
-    }
     state.overview.live = done.live;
     renderMode();
     if (done.replaced_decision) toast(`The earlier decision (${done.replaced_decision}) was on the previous proposal. This new proposal is pending.`);
@@ -768,8 +771,6 @@ function runLive() {
     run.finished = true;
     if (run.steps.length) {
       toast("The connection to the demo server was lost during the run.");
-    } else if (STATIC) {
-      toast("The live run could not be reached. Try again in a moment.");
     } else {
       // Nothing arrived, so the run never started. A restarted server has a new session token: fetch it and say so.
       api("/api/overview").then(overview => { state.overview = overview; renderMode(); if (state.run === run) renderTrace(); },
@@ -780,12 +781,15 @@ function runLive() {
   };
 }
 
-// A live run on an uploaded SAP. The request carries the SAP pages and the label, and the reply is the same stream.
-async function runUploaded(run, id) {
+// A live run on a hosted copy. For a trial of the copy the request names the component. For an uploaded SAP it
+// carries the SAP pages and the label. The reply is the stream of steps either way.
+async function runHosted(run, id) {
   const family = state.family, row = rowOf(id), shell = state.trial.shells[row.component.shell_id];
   const finish = message => { run.finished = true; if (message) toast(message); if (state.run === run) renderTrace(); };
   try {
-    const response = await hostedPost("trace", { ...uploadPart(family), component: row.component, output_type: shell.type });
+    const response = uploads[family]
+      ? await hostedPost("trace", { ...uploadPart(family), component: row.component, output_type: shell.type })
+      : await hostedPost("run", { family, component: id });
     const reader = response.body.getReader(), decoder = new TextDecoder();
     let buffer = "", ended = false;
     for (;;) {
@@ -807,6 +811,7 @@ async function runUploaded(run, id) {
         row.systems.agent = payload.agent;
         row.review = null;
         row.reviewer_passages = [];
+        Object.assign(liveLocated[family] || (liveLocated[family] = {}), payload.located || {});
         if (state.family !== family) continue;
         const tab = state.tab;
         renderList();
@@ -850,9 +855,7 @@ async function addUpload(event) {
   go.textContent = "Reading the SAP...";
   try {
     const pages = ["first", "last"].map(name => $("#upload-" + name).value ? `&${name}=${encodeURIComponent($("#upload-" + name).value)}` : "").join("");
-    const response = await fetch("api/run?do=read" + pages, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
-    const answer = await response.json().catch(() => ({ error: "The server could not read the file." }));
-    if (!response.ok) return fail(answer.error || "The server could not read the file.");
+    const answer = await (await hostedFetch("read" + pages, "application/octet-stream", file)).json();
     const family = "UPLOAD-" + (Object.keys(uploads).length + 1), shell = `${family}-${type.toUpperCase()}-1`;
     const context = { population: population || null, endpoint: null, visit: visit || null, treatment_groups: [], surrounding_labels: title ? [title] : [] };
     const components = written.map(([kind, label], index) => ({ record_type: "component", component_id: `${shell}:label-${index + 1}`,

@@ -17,12 +17,22 @@ What the function is given, and what it refuses:
   documents may be published, so no other document can be sent to the model through it.
 - The API key comes from the host's environment variable ANTHROPIC_API_KEY and is never sent to the
   page. Without it every request is answered with a plain message that live runs are off.
-- Anyone who can open the page can start a run, and each run spends money. Three soft limits apply:
-  the estimated cost of one run, the estimated spend of one running server instance, and the number of
-  runs an instance starts in an hour. A serverless host may run several instances and replaces them
-  often, so these limits bound a burst. They do not bound a day. Set a spending limit on the API key
-  itself, and set LIVE_RUNS=off in the host's environment to turn live runs off without a new export.
+- Anyone who can reach the function can start a run, and each run spends money. Three soft limits
+  apply: the estimated cost of one run, the estimated spend of one running server instance, and the
+  number of runs an instance starts in an hour. They are kept in the memory of one instance. A
+  serverless host runs several instances and replaces them often, so these limits bound a burst and
+  nothing more. They are not a spending protection.
+- The protections that hold are outside this code or switched on by the host. A spending limit set
+  on the API key at the provider is the only firm bound on spend. LIVE_PASSCODE in the host's
+  environment makes every request that calls the model or reads an upload ask for that passcode.
+  LIVE_RUNS=off turns live runs off without a new export.
+- A request must say it comes from this copy's own page (Sec-Fetch-Site: same-origin). That keeps
+  another site's page from using a visitor's browser. A program that writes its own headers passes
+  it, so it protects no spending.
 - One run at a time for each instance.
+- A run has a time budget shorter than the time the host gives the function, and each model call is
+  given what is left of it. So a slow answer ends the run with a message. The host never cuts the
+  stream in the middle.
 
 The same function checks review decisions and writes the traceability matrix, and keeps neither:
 
@@ -57,6 +67,7 @@ on the host.
 
 import asyncio
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -66,6 +77,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 from jsonschema import Draft202012Validator
@@ -83,6 +95,14 @@ MAX_USD_PER_INSTANCE = 6.0
 RUNS_PER_HOUR = 40
 BUNDLES = "data/live"
 MAX_USD_PER_UPLOAD_RUN = 1.50
+# The host stops the function after FUNCTION_SECONDS: the export writes that number into the host's settings.
+# A run plans to end before then, so its stream always closes with a result or a reason.
+FUNCTION_SECONDS = 60
+RUN_SECONDS = FUNCTION_SECONDS - 10
+MIN_CALL_SECONDS = 5
+PAGE_CHARACTERS = 3000
+BUSY = ("RateLimitError", "InternalServerError", "OverloadedError", "APIStatusError", "ServiceUnavailableError")
+SLOW = ("APITimeoutError", "APIConnectionError")
 MAX_BODY = 1_500_000
 MAX_ITEMS = 300
 # An uploaded SAP: the file, its pages, and its text. A serverless host takes a request of 4.5 MB at most.
@@ -147,6 +167,63 @@ class Refused(Exception):
     """A live run that was not started, with the reason to show on the page."""
 
 
+class OutOfTime(Exception):
+    """The run's time budget does not leave room for another model call."""
+
+
+class Timed:
+    """A model client for one run. Each call gets what is left of the run's time, and none starts with too little left.
+
+    There is one more try after an answer that says the model is busy, when enough time is left for it.
+    The client itself never retries, so the time a run can take is the run's budget and no more.
+    """
+
+    def __init__(self, client, seconds, clock=time.monotonic):
+        self.client, self.clock, self.ends = client, clock, clock() + seconds
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+
+    def left(self):
+        return self.ends - self.clock()
+
+    def create(self, **arguments):
+        for attempt in (1, 2):
+            if self.left() < MIN_CALL_SECONDS:
+                raise OutOfTime()
+            try:
+                return self.client.beta.messages.create(**arguments, timeout=self.left())
+            except Exception as problem:
+                if attempt == 2 or type(problem).__name__ not in BUSY or self.left() < 3 * MIN_CALL_SECONDS:
+                    raise
+        raise OutOfTime()
+
+
+def text_pages(text, first=None, last=None):
+    """A plain text file as numbered pages: cut at form feeds, or else at the first line break after about 3,000 characters.
+
+    The text is walked once. Only the pages in the range asked for are kept, and the walk stops when there
+    are more of them than a SAP may have or more text than one may hold. So a file of a million short lines,
+    or of a million form feeds, costs no more than its length.
+    """
+    kept, total, number, start, size = {}, 0, 0, 0, len(text)
+    feeds = "\f" in text
+    while True:
+        end = text.find("\f", start) if feeds else text.find("\n", start + PAGE_CHARACTERS - 1)
+        number += 1
+        if last is not None and number > last:
+            break
+        if number >= (first or 1):
+            if len(kept) >= MAX_SAP_PAGES:
+                raise Refused(f"More than {MAX_SAP_PAGES} pages. Give the first and last page of the SAP")
+            kept[number] = text[start:size if end == -1 else end]
+            total += len(kept[number])
+            if total > MAX_SAP_CHARACTERS:
+                raise Refused(f"The SAP text is longer than {MAX_SAP_CHARACTERS:,} characters. Give the first and last page of the SAP")
+        if end == -1:
+            break
+        start = end + 1
+    return kept
+
+
 def read_upload(data, first=None, last=None):
     """An uploaded SAP as pages of text. Returns the pages and the numbers of the pages that had no text.
 
@@ -170,7 +247,7 @@ def read_upload(data, first=None, last=None):
             raise
         except Exception:
             raise Refused("The file could not be read as a PDF") from None
-        texts = {}
+        texts, total = {}, 0
         for number in range(max(1, first or 1), min(last or count, count) + 1):
             if len(texts) >= MAX_SAP_PAGES:
                 raise Refused(f"More than {MAX_SAP_PAGES} pages. Give the first and last page of the SAP")
@@ -178,30 +255,18 @@ def read_upload(data, first=None, last=None):
                 texts[number] = reader.pages[number - 1].extract_text() or ""
             except Exception:
                 texts[number] = ""
+            total += len(texts[number])
+            if total > MAX_SAP_CHARACTERS:  # stop reading as soon as the SAP is too long to take
+                raise Refused(f"The SAP text is longer than {MAX_SAP_CHARACTERS:,} characters. Give the first and last page of the SAP")
     else:
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             raise Refused("Upload a PDF or a plain text file") from None
-        if "\f" in text:
-            parts = text.split("\f")
-        else:
-            parts, lines = [], []
-            for line in text.splitlines():
-                lines.append(line)
-                if sum(len(item) + 1 for item in lines) >= 3000:
-                    parts.append("\n".join(lines))
-                    lines = []
-            parts.append("\n".join(lines))
-        texts = {number: part for number, part in enumerate(parts, 1)
-                 if number >= (first or 1) and number <= (last or len(parts))}
-        if len(texts) > MAX_SAP_PAGES:
-            raise Refused(f"More than {MAX_SAP_PAGES} pages. Give the first and last page of the SAP")
+        texts = text_pages(text, first, last)
     pages = [[number, number, text, "pdf_text"] for number, text in texts.items() if text.strip()]
     if not pages:
         raise Refused("No text could be read from these pages. A scanned SAP has to be recognized first")
-    if sum(len(page[2]) for page in pages) > MAX_SAP_CHARACTERS:
-        raise Refused(f"The SAP text is longer than {MAX_SAP_CHARACTERS:,} characters. Give the first and last page of the SAP")
     return pages, [number for number, text in texts.items() if not text.strip()]
 
 
@@ -210,11 +275,11 @@ class Hosted:
 
     def __init__(self, root, client=None, *, model=None, effort="medium", max_usd_per_run=MAX_USD_PER_RUN,
                  max_usd_per_instance=MAX_USD_PER_INSTANCE, runs_per_hour=RUNS_PER_HOUR,
-                 max_usd_per_upload_run=MAX_USD_PER_UPLOAD_RUN, environ=None):
+                 max_usd_per_upload_run=MAX_USD_PER_UPLOAD_RUN, run_seconds=RUN_SECONDS, environ=None):
         self.root, self.environ = Path(root), os.environ if environ is None else environ
         self.model = model or self.environ.get("TRACEABILITY_MODEL") or DEFAULT_MODEL
         self.effort, self.max_usd_per_run, self.runs_per_hour = effort, max_usd_per_run, runs_per_hour
-        self.max_usd_per_upload_run, self._component = max_usd_per_upload_run, None
+        self.max_usd_per_upload_run, self._component, self.run_seconds = max_usd_per_upload_run, None, run_seconds
         self.spend = budget.Budget(self.model, max_usd_per_instance)
         self._client, self._trials, self._rules = client, {}, None
         self.running, self.lock, self.started = threading.Lock(), threading.Lock(), deque()
@@ -224,8 +289,14 @@ class Hosted:
             if not self.environ.get("ANTHROPIC_API_KEY"):
                 raise Refused("Live runs are not set up on this copy: the host has no API key")
             import anthropic
-            self._client = anthropic.Anthropic(max_retries=2, timeout=45.0)
+            # No retries by the client, and no call longer than a run: the run's own budget decides (see Timed).
+            self._client = anthropic.Anthropic(max_retries=0, timeout=float(self.run_seconds))
         return self._client
+
+    def admitted(self, given):
+        """Whether a request may call the model or read an upload: always, unless the host set a passcode."""
+        wanted = str(self.environ.get("LIVE_PASSCODE", "")).strip()
+        return not wanted or hmac.compare_digest(str(given or "").encode("utf-8"), wanted.encode("utf-8"))
 
     def trial(self, family_id):
         """The bundle of one trial with its SAP index, built once for each instance."""
@@ -472,11 +543,20 @@ class Hosted:
 
             began = time.monotonic()
             try:
-                entry = live_entry(component, shell, bundle["index"], self._rules, client,
+                entry = live_entry(component, shell, bundle["index"], self._rules, Timed(client, self.run_seconds),
                                    self.model, self.effort, on_event=on_event, on_usage=count, before_call=check)
             except budget.CapReached:
                 raise Refused("The spending limit for one live run was reached, so the run was stopped before its "
                               "next model call") from None
+            except OutOfTime:
+                raise Refused(f"The run did not finish in the {self.run_seconds} seconds it is given, so it was stopped "
+                              "before its next model call. Nothing was recorded. Try again, or try a shorter SAP") from None
+            except Exception as problem:
+                if type(problem).__name__ in SLOW:
+                    raise Refused("The model did not answer in time. Nothing was recorded. Try again") from None
+                if type(problem).__name__ in BUSY:
+                    raise Refused("The model is busy right now. Nothing was recorded. Try again in a moment") from None
+                raise
             return {"agent": system_view(entry, "agent"), "located": self.locate(bundle, entry["mapping"]["assessment"]),
                     "run": {"seconds": round(time.monotonic() - began, 2), "estimated_usd": one.report()["estimated_usd"],
                             "ran_at": entry["run_settings"]["ran_at"], "model": self.model, "effort": self.effort}}
@@ -549,7 +629,7 @@ def make_app(root, client=None, **settings):
             return await reply(send, 413, {"error": f"The file is larger than {MAX_UPLOAD / 1e6:.1f} MB. Upload the SAP pages alone, or as text"})
         try:
             pages = [int(query[name]) if query.get(name, "").isdigit() and int(query[name]) > 0 else None for name in ("first", "last")]
-            return await reply(send, 200, hosted.read(data, *pages))
+            return await reply(send, 200, await asyncio.to_thread(hosted.read, data, *pages))
         except Refused as refusal:
             return await reply(send, 400, {"error": str(refusal)[:500]})
 
@@ -566,6 +646,9 @@ def make_app(root, client=None, **settings):
                 raise ValueError("Unknown request")
             if action == "trace":
                 return await stream(send, lambda put: hosted.trace(body, lambda step: put("step", step)))
+            if action == "run":
+                family_id, component_id = str(body.get("family", "")), str(body.get("component", ""))
+                return await stream(send, lambda put: hosted.run(family_id, component_id, lambda step: put("step", step)))
             if action == "review":
                 return await reply(send, 200, hosted.review(body))
             text, kind = hosted.export(body)
@@ -592,14 +675,19 @@ def make_app(root, client=None, **settings):
             return
         headers = {name.decode("latin-1").lower(): value.decode("latin-1") for name, value in scope.get("headers", [])}
         query = {key: values[0] for key, values in parse_qs(scope.get("query_string", b"").decode("utf-8", "replace")).items()}
-        # A browser says where a request comes from. Another site's page may not use this copy from a visitor's browser.
-        if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        # A browser says where a request comes from, and only this copy's own page may use the function. This keeps
+        # another site's page from using a visitor's browser. A program that writes its own headers passes it.
+        if headers.get("sec-fetch-site") != "same-origin":
             return await reply(send, 403, {"error": "A live run must be started from the demo page"})
-        if scope.get("method") == "POST" and query.get("do") == "read":
+        method, action = scope.get("method"), query.get("do")
+        spends = method == "GET" or action in ("read", "trace", "run")
+        if spends and not hosted.admitted(headers.get("x-live-passcode") or query.get("passcode")):
+            return await reply(send, 401, {"error": "This copy asks for a passcode before a live run or an upload", "passcode": True})
+        if method == "POST" and action == "read":
             return await read(receive, send, query)
-        if scope.get("method") == "POST" and query.get("do") in ("review", "export", "trace"):
-            return await decide(scope, receive, send, headers, query["do"])
-        if scope.get("method") != "GET":
+        if method == "POST" and action in ("review", "export", "trace", "run"):
+            return await decide(scope, receive, send, headers, action)
+        if method != "GET":
             return await reply(send, 405, {"error": "Use GET"})
         family_id, component_id = query.get("family", ""), query.get("component", "")
         return await stream(send, lambda put: hosted.run(family_id, component_id, lambda step: put("step", step)))

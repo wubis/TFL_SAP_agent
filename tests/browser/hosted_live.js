@@ -50,7 +50,7 @@ const { chromium } = require('playwright');
   await page.screenshot({ path: out + '/hosted-live-1-running.png' });
   await page.waitForFunction(() => document.getElementById('trace-kind').textContent.startsWith('Live run made at'), null, { timeout: 120000 });
   const finished = (Date.now() - began) / 1000;
-  check(asked.includes('GET /api/run'), 'the page called the run function');
+  check(asked.includes('POST /api/run'), 'the page called the run function');
   check(await steps() >= 3, `the finished run shows ${await steps()} steps`);
   check(finished - firstStep > 2, `the first step showed after ${firstStep.toFixed(1)} s and the run ended after ${finished.toFixed(1)} s`);
   check(await page.getByRole('button', { name: 'Replay this run' }).count() === 1, 'the replay button now refers to this run');
