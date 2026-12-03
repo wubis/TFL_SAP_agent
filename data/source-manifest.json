@@ -255,8 +255,8 @@
       "partition": "held_out",
       "annotation_review": {
         "annotated_by": "AI annotator, with a source audit",
-        "signed_off_by": null,
-        "signed_off_on": null,
+        "signed_off_by": "Richa Singh",
+        "signed_off_on": "2026-12-02",
         "disagreements_settled_by": null
       }
     },
@@ -321,8 +321,8 @@
       "partition": "held_out",
       "annotation_review": {
         "annotated_by": "AI annotator, with a source audit",
-        "signed_off_by": null,
-        "signed_off_on": null,
+        "signed_off_by": "Richa Singh",
+        "signed_off_on": "2026-12-02",
         "disagreements_settled_by": null
       }
     },
@@ -367,8 +367,8 @@
       "source_status": "verified_pair",
       "annotation_review": {
         "annotated_by": "AI annotator, with a source audit",
-        "signed_off_by": null,
-        "signed_off_on": null,
+        "signed_off_by": "Richa Singh",
+        "signed_off_on": "2026-12-02",
         "disagreements_settled_by": null
       }
     }
