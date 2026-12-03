@@ -35,6 +35,10 @@ class StubModels:
     def rerank(self, name, query, texts):
         return np.array([5.0 if "Per Protocol" in text else 0.0 for text in texts])  # and the reranker likes the last one
 
+    def llm_rerank(self, tag, model, effort, keep, component, candidates):
+        self.asked = getattr(self, "asked", []) + [(tag, model, effort, keep, component, candidates)]
+        return [at for at, (page, text) in enumerate(candidates) if "Per Protocol" in text][:keep]  # the model names that one too
+
 
 def family(references):
     component = {"record_type": "component", "component_id": "T:row", "family_id": "T", "shell_id": "T-TABLE", "shell_version": "1",
@@ -129,3 +133,45 @@ def test_a_named_list_is_scored_without_choosing_and_the_report_names_the_baseli
     text = experiments.report([baseline, pick], [one], "development", [pick])
     assert "## The baseline the systems use" in text and "## The configurations named for this run" in text
     assert "page-whole" in text and "No system was changed" in text
+
+
+def test_a_language_model_reranker_moves_what_it_names_to_the_front_and_keeps_the_rest_in_order():
+    one = family(reference(("median", 1, "summarized with the median")))
+    chunks, plain = one.chunks("para-90-60"), {"chunker": "para-90-60", "method": "bm25"}
+    named = {"chunker": "para-90-60", "method": "llm", "pool": plain, "pool_size": 50, "model": "a-model", "effort": "low", "keep": 3}
+    first, before = one.ranking(named)[0], one.ranking(plain)[0]
+    assert "Per Protocol" in chunks[first[0]].text and first[1:] == [at for at in before if at != first[0]]
+    tag, model, effort, keep, component, candidates = one.models.asked[0]
+    assert (model, effort, keep) == ("a-model", "low", 3) and tag == experiments.label(named) and "a-model" in tag
+    # The model is shown the label with its context, and each candidate with its page.
+    assert component.splitlines()[:3] == ["Label: ANCOVA model", "Kind of label: table row", "Population: Full Analysis Set"]
+    assert [page for page, _ in candidates] == [chunks[at].page for at in before]
+    # No call is made for a component that has no reference evidence, because it is not scored.
+    none = family(reference())
+    assert none.ranking(named)[0] == none.ranking(plain)[0] and not hasattr(none.models, "asked")
+
+
+def test_a_language_model_answer_is_stored_counted_and_checked(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+
+    def create(**request):
+        calls.append(request)
+        usage = SimpleNamespace(model_dump=lambda: {"input_tokens": 1000, "output_tokens": 200})
+        return SimpleNamespace(model=request["model"], stop_reason="end_turn", usage=usage,
+                               content=[SimpleNamespace(type="text", text=json.dumps({"ranked": [2, 9, 2, 1]}))])
+
+    models = experiments.Models(experiments.Cache(tmp_path))
+    models.client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+    ask = lambda: models.llm_rerank("tag", "claude-haiku-5-5", "low", 2, "Label: Mean (SD)", [(1, "first"), (2, "second")])
+    # A number outside the list and a repeated number are dropped. The places returned count from zero.
+    assert ask() == [1, 0]
+    request = calls[0]
+    assert request["output_config"] == {"effort": "low", "format": experiments.LLM_FORMAT} and "the 2 most useful" in request["system"]
+    assert "[1] page 1\nfirst" in request["messages"][0]["content"] and "Label: Mean (SD)" in request["messages"][0]["content"]
+    # The second time the stored answer is read, and its tokens are still counted for the report.
+    assert ask() == [1, 0] and len(calls) == 1
+    assert models.llm_usage["tag"] == {"model": "claude-haiku-5-5", "calls": 2, "unanswered": 0, "input_tokens": 2000, "output_tokens": 400}
+    row = experiments.evaluate([SimpleNamespace(models=models, record={"family_id": "T"}, score=lambda config: {"anchors": 1})],
+                               {"chunker": "para-90-60", "method": "bm25"})
+    assert "llm" not in row  # only a configuration that called the model carries a cost
