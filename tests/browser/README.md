@@ -50,6 +50,8 @@ node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
 
 Result on December 1, 2026: all 28 checks passed on this computer and against `https://tfl-sap-traceability-demo.vercel.app`, with no failed request and no page error.
 
+Result on December 3, 2026, after the checks of the Results view, the method page, and the results of an uploaded SAP were added: all 44 checks passed on this computer and against the public address, with no failed request and no page error.
+
 ## Static export
 
 `static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, the method page, and the Results view: every table on a copy with the full results, the pooled scores on a public copy, and no Results tab on a copy with neither. It fails if the page asks for anything other than files.
