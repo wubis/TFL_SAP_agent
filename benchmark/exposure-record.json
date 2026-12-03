@@ -108,5 +108,12 @@
   },
   "preserved": "No frozen system file, reference annotation, original evaluation report, final-evaluation record, or slide was changed.",
   "details": "docs/closeout-2026-12-02.md"
+ },
+ "retrieval_experiments": {
+  "date": "2026-12-03",
+  "what": "The session that develops the systems scored retrieval configurations on the three held-out families with benchmark/retrieval_experiments.py. It ran twice, each time with a list named and committed beforehand: results/retrieval-experiments-2026-12-03/picks.json and picks-llm.json. Between the two runs it also counted how deep BM25 ranks the held-out reference anchors. The script reads the held-out reference anchors to count them. For the language model reranker, held-out labels with their context and SAP passages were sent to claude-haiku-5-5 and claude-opus-5-5. No reference was sent.",
+  "why_the_groups_stand": "No system file changed. The fingerprint is as frozen on December 1, 2026, and the held-out evaluation of December 2 was not rerun.",
+  "what_it_gives_up": "The held-out trials have now been used to check retrieval settings. A retriever picked with these numbers in view cannot be given a clean held-out score on the same three trials.",
+  "details": "docs/retrieval-experiments.md"
  }
 }

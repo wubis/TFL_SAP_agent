@@ -30,6 +30,7 @@ The source documents are not stored here. Download each from the link in the [so
 | Export the matrix | `python3 -m traceability.review export` | [Step 4](docs/build/04-reviewer-interface.md#run-the-reviewer-interface) |
 | Score and report | `python3 benchmark/evaluate.py` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-evaluation) |
 | Compare runs, build the development report | `python3 benchmark/compare_runs.py`, `python3 benchmark/development_report.py` | [Evaluation report](docs/evaluation-report.md#9-reproducing-these-results) |
+| Retrieval experiments: chunking, hybrid fusion, rerankers | `python3 benchmark/retrieval_experiments.py` | [Retrieval experiments](docs/retrieval-experiments.md) |
 | Probe the conflict check on a fictional SAP | `python3 benchmark/conflict_probe.py` | [Evaluation report](docs/evaluation-report.md#58-after-the-review-of-the-pull-request) |
 | Blind check of unmatched links | `python3 benchmark/adjudication.py` | [Step 5](docs/build/05-evaluation-and-release.md#adjudicate-unmatched-links) |
 | Reviewer crossover plan and effort | `python3 benchmark/crossover_plan.py`, `python3 benchmark/reviewer_effort.py` | [Step 4](docs/build/04-reviewer-interface.md#review-with-and-without-proposals) |
@@ -51,7 +52,7 @@ The [presentation closeout](docs/closeout-2026-12-02.md) records Justin's confir
 
 ## Documents
 
-[Terminology guide](benchmark/terminology.md) · [Annotation guide](benchmark/annotation-guide.md) · [Evaluation report (draft)](docs/evaluation-report.md) · [Known limitations](docs/limitations.md) · [Demo walkthrough](docs/demo.md) · [Agent framework decision](docs/decisions/agent-framework.md)
+[Terminology guide](benchmark/terminology.md) · [Annotation guide](benchmark/annotation-guide.md) · [Evaluation report (draft)](docs/evaluation-report.md) · [Known limitations](docs/limitations.md) · [Retrieval experiments](docs/retrieval-experiments.md) · [Demo walkthrough](docs/demo.md) · [Agent framework decision](docs/decisions/agent-framework.md)
 
 ## Rules that hold everywhere
 

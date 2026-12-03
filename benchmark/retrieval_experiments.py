@@ -18,8 +18,12 @@ Two things make the comparison fair.
 - Every configuration is listed. The choice of a best one is made on the development families by a rule
   stated in the report, and --configs scores a named list on another partition without choosing again.
 
-Embedding and reranking models run on this computer through fastembed. Their vectors and scores are
+Embedding and cross-encoder models run on this computer through fastembed. Their vectors and scores are
 cached under the --cache folder.
+
+A language model can be the reranker too: a configuration with the method "llm", named with --configs. It
+is not in the grid. It needs ANTHROPIC_API_KEY, makes one call for each label that has reference evidence,
+and stores every answer in the cache with its token counts.
 """
 
 import argparse
