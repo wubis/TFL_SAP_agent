@@ -579,7 +579,37 @@ The cause list for unmatched links still applies to the adjudication in section 
 
 ## 8. Held-out evaluation
 
-Not run. One person runs it once.
+Run once, on December 2, 2026. The full report is [results/held-out-2026-12-02/report.md](../results/held-out-2026-12-02/report.md), and `benchmark/final-evaluation-record.json` is the runner's record of the single run.
+
+### Results
+
+One run of each system on the 82 components of the three held-out trials, from the tagged freeze `evaluation-freeze-2026-12-02` (commit `105b3e5`), scored against the signed-off references.
+
+| System | Statuses correct, of 82 | TAPS-2, of 8 | E-SEE, of 33 | MARCH-PFIC, of 41 | Reference passages found, of 147 | Components with all evidence, of 76 | Quotations found on the cited page |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Agent | 73 | 7 | 31 | 35 | 102 | 45 | 265 of 265 |
+| Two-pass LLM | 74 | 7 | 31 | 36 | 97 | 40 | 240 of 240 |
+| General-purpose LLM | 73 | 7 | 30 | 36 | 96 | 39 | 235 of 235 |
+| Keyword search, ten candidates | no judgment | | | | 46 | 12 | none cited |
+
+By what development saw of the answers: on the 18 components whose answers were exposed, the agent has 14, the two-pass LLM 15, and the general-purpose LLM 14. On the 64 others each has 59. TAPS-2, the one trial with no exposed answer, is the first trial column above.
+
+By reference answer, of 60 supported, 14 partially supported, 6 not found, and 2 needs review: every system has 59 of 60 supported and 8 of 14 partially supported. Not found is 4, 5, and 5 of 6 in the order of the table. Needs review is 2, 2, and 1 of 2. The partially supported class is the weak one for every system: four to six of those labels are called supported.
+
+What the run supports. The three systems are within one component of each other on status. On development the second call added about three correct statuses of 82. Here it adds one, on a needs-review component of E-SEE where the conflict check changed the status, and the agent adds none over one call. One run of a system on development differed from another by up to three components, so this run does not rank the systems. The agent cites more of the reference evidence than the other two, 102 passages against 97 and 96. No system produced a quotation that was not on its page.
+
+Estimated API cost of the twelve runs: $16.12.
+
+### How it was run, and where that departs from the plan below
+
+- The plan was that someone who is not tuning the agent applies the reviewer's entries and runs the evaluation, and that the session developing the systems stays out of the held-out references. On December 2 the team lifted that rule so the evaluation could be run before the final presentation, and that session did all of it. Kareem Malhis reported the team's agreement to the session, which could not confirm it with the other two members. `benchmark/exposure-record.json` records this under `access_after_the_freeze`.
+- What still holds: the 22 system files were frozen on December 1 and unchanged when the references were opened, the runner checked the freeze before opening any reference, and the report keeps the 18 exposed components apart.
+- All 18 held-out entries of the reviewer's file were applied as written. One of them needed an open question the file did not give. It was written from the reviewer's own reason, is in `benchmark/held_out/review-2026-12-01-supplement.jsonl`, affects no score, and has not been read by the reviewer.
+- The sign-off of the three held-out trials is recorded under Richa Singh's name with the date December 2, on Kareem Malhis's report. She did not run the command herself.
+- TAPS-2 fails the validator's check against its SAP file on two of its seven anchors. Its SAP is a typeset article whose text layer writes fi as one ligature character. One recorded span is five characters off. One quotation is spelled with plain letters, so no cited passage can contain it in the text the systems and the evaluation read. That is one of the 42 distinct held-out anchors, and it counts against every system alike. The records were left as reviewed, and no system file was changed to read ligatures.
+- The freeze tag exists in the checkout that made the run and is not on the repository, because that session cannot push tags.
+
+The rest of this section is the plan as it was written before the run.
 
 Before the freeze, the held-out decisions of the review of December 1 have to be applied by a person who is not tuning the agent:
 

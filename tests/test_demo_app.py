@@ -599,3 +599,26 @@ def test_a_copy_without_the_results_view_gets_the_pooled_scores_and_nothing_else
     # Asked to leave results out, the export leaves the summary out too.
     bare = demo_export.export(bench, tmp_path / "bare", approved=set(), page_images=False, summary=False)
     assert bare["results_summary"] is False and json.loads((tmp_path / "bare/data/overview.json").read_text())["results"] is None
+
+
+def test_the_final_test_is_summarized_only_once_it_has_been_run(tmp_path):
+    """The Results view shows the pooled scores of the final test, and nothing of it before the run is complete."""
+    assert demo_app.final_test_summary(tmp_path) is None
+    (tmp_path / "benchmark").mkdir()
+    record = tmp_path / "benchmark" / "final-evaluation-record.json"
+    record.write_text(json.dumps({"status": "started"}))
+    report = tmp_path / "results" / "held-out-2026-12-02" / "report.json"
+    report.parent.mkdir(parents=True)
+    group = lambda right, total: {"components": total, "status_correct": right, "reference_anchors": 10, "matched_anchors": 6}
+    report.write_text(json.dumps({"partition_families": ["SECRET-A", "SECRET-B"], "families_scored": {"agent": ["SECRET-A", "SECRET-B"]},
+                                  "systems": {"agent": {"families": {"SECRET-A": {"status_correct": 3}},
+                                                        "pooled": {"all": group(7, 9), "answers exposed to development": group(2, 3),
+                                                                   "answers not directly exposed": group(5, 6), "table": group(4, 5)},
+                                                        "citation_accuracy": {"citations": 12, "verified": 12}}}}))
+    assert demo_app.final_test_summary(tmp_path) is None  # a run that did not complete is not a result
+    record.write_text(json.dumps({"status": "completed"}))
+    summary = demo_app.final_test_summary(tmp_path)
+    assert summary == {"run_on": "2026-12-02", "components": 9, "trials": 2, "systems": [
+        {"key": "agent", "components": 9, "status_correct": 7, "anchors": 10, "anchors_found": 6, "quotations": 12,
+         "quotations_verified": 12, "groups": {"seen": [2, 3], "not_seen": [5, 6]}}]}
+    assert "SECRET" not in json.dumps(summary)  # counts only: no trial is named

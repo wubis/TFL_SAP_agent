@@ -1154,6 +1154,31 @@ function referencesNote() {
   return first + (own.signed_off && held && held.trials && held.signed_off < held.trials ? " The held-out references are not signed off yet." : "");
 }
 
+// The final test on the trials kept back from development, once it has been run: counts only, from the runner's report.
+function finalTestStory(test, results) {
+  const order = ["agent", "llm_two_pass", "llm_baseline"], shown = order.map(key => test.systems.find(item => item.key === key)).filter(Boolean);
+  if (!shown.length) return [];
+  const right = shown.map(item => item.status_correct), spread = Math.max(...right) - Math.min(...right);
+  const of = key => shown.find(item => item.key === key), two = of("llm_two_pass"), one = of("llm_baseline");
+  const mean = key => { const found = results && results.headline.find(item => item.key === key && item.status); return found ? found.status.mean : null; };
+  const before = mean("llm_two_pass") !== null && mean("llm_baseline") !== null ? Math.round(mean("llm_two_pass") - mean("llm_baseline")) : null;
+  const group = name => shown.map(item => (item.groups[name] || [])[0]).join(", "), size = name => ((shown[0].groups[name] || [])[1]);
+  const finding = `The three systems are within ${spread} component${spread === 1 ? "" : "s"} of each other.`
+    + (two && one && before !== null ? ` On development the second call added about ${before} correct statuses. Here it adds ${two.status_correct - one.status_correct}.` : "");
+  return [
+    h("h2", {}, "Held-out test"),
+    h("p", {}, `${test.components} components from ${test.trials} trials that were kept back from development. Each system was run once, with the systems frozen, on ${dateText(test.run_on)}.`),
+    h("table", { class: "table story final" },
+      h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, `Support statuses correct, of ${test.components}`), h("th", {}, "Reference passages found"), h("th", {}, "Quotations verified on the cited page"))),
+      h("tbody", {}, shown.map(item => h("tr", {}, h("td", {}, SYSTEM[item.key]), h("td", {}, item.status_correct),
+        h("td", {}, `${item.anchors_found} of ${item.anchors}`), h("td", {}, item.quotations === null || item.quotations === undefined ? "" : `${item.quotations_verified} of ${item.quotations}`))))),
+    h("p", {}, finding),
+    h("p", { class: "footnote" }, (size("seen") ? `Development saw the answers to ${size("seen")} of these components before the systems were frozen. On those the systems have ${group("seen")} of ${size("seen")}, and on the other ${size("not_seen")} they have ${group("not_seen")}. ` : "")
+      + (size("trial_with_none_seen") ? `On the one trial where no answer was seen they have ${group("trial_with_none_seen")} of ${size("trial_with_none_seen")}. ` : "")
+      + "The order in each list is agent, two-pass LLM, one-pass LLM. One run of each system gives no run-to-run range. The session that developed the systems also ran this test, on frozen code."),
+  ];
+}
+
 // The same short account wherever results are shown: how many statuses each system gets right, what that supports, and its limits.
 function resultsStory(results) {
   const system = key => results.headline.find(item => item.key === key && item.status);
@@ -1170,15 +1195,17 @@ function resultsStory(results) {
     ? `The gain is in the components whose reference answer is "needs review": ${mean(needs(two))} of ${needs(two).total} with the second call, ${mean(needs(one))} of ${needs(one).total} without it.` : null;
   const tests = (results.comparisons || []).map(item => item.sign_test_p).filter(value => typeof value === "number");
   return [
-    h("h1", {}, "Development results"),
+    h("h1", {}, state.overview.final_test ? "Results" : "Development results"),
+    state.overview.final_test ? h("h2", {}, "Development results") : null,
     h("p", { class: "lede" }, finding.join(" ")),
     h("table", { class: "table story" },
       h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, `Support statuses correct, of ${total}, in each run`), h("th", {}, "Mean"))),
       h("tbody", {}, shown.map(item => h("tr", {}, h("td", {}, systemName(item.label)), h("td", {}, item.status.runs.join(", ")), h("td", {}, mean(item.status)))))),
     gain ? h("p", {}, gain) : null,
-    h("p", { class: "footnote" }, `These are development results. The systems were tuned on these same ${results.components} components from ${results.trials} trials, and the held-out trials have not been run.`
+    h("p", { class: "footnote" }, `These are development results. The systems were tuned on these same ${results.components} components from ${results.trials} trials, and ${state.overview.final_test ? "the held-out test is below" : "the held-out trials have not been run"}.`
       + (tests.length && Math.min(...tests) > 0.05 ? ` No difference between the systems is statistically significant (sign test, smallest p ${Math.min(...tests).toFixed(2)}).` : "")
       + ` The reference answers were written and cross-checked by AI. ${referencesNote()}`),
+    ...(state.overview.final_test ? finalTestStory(state.overview.final_test, results) : []),
   ].filter(Boolean);
 }
 
@@ -1313,7 +1340,9 @@ function renderMethod() {
     h("ul", { class: "method-list" },
       h("li", {}, "The reference answers the agent is scored against were written and cross-checked by AI. " + referencesNote()),
       h("li", {}, "Results come from three development trials, and one of them supplies 64 of the 82 components."),
-      h("li", {}, "The agent was changed after reading its mistakes on these same components. The held-out trials have not been run, and they will show whether the gains carry over."),
+      h("li", {}, "The agent was changed after reading its mistakes on these same components. " + (state.overview.final_test
+        ? "The held-out test was run once for each system, and the development gain from the second call did not carry over in full: see Results."
+        : "The held-out trials have not been run, and they will show whether the gains carry over.")),
       h("li", {}, "The agent is no more accurate than calling the model twice. The second call, which looks for a conflict, is what adds the correct statuses.")));
 }
 

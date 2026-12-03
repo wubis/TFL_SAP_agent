@@ -84,7 +84,7 @@ const { chromium } = require('playwright');
   if (overview.results) {
     await resultsTab.click();
     const results = await page.locator('#results-body').textContent();
-    check(results.includes('These are development results') && await page.locator('#results-body table.story tbody tr').count() === 3,
+    check(results.includes('These are development results') && await page.locator('#results-body table.story:not(.final) tbody tr').count() === 3,
       'the results view gives the three systems and labels them development results');
     check(overview.results.scope === 'summary' ? results.includes('only the pooled scores are shown') && !results.includes('The systems, every measure')
       : results.includes('The systems, every measure'), overview.results.scope === 'summary' ? 'the copy shows the pooled scores only' : 'the copy shows every table');

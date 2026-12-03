@@ -38,10 +38,17 @@ const { chromium } = require('playwright');
     const story = await page.locator('#results-body').textContent();
     const named = { agent: 'Agent', llm_two_pass: 'Two-pass LLM', llm_baseline: 'One-pass LLM' };
     const expected = Object.keys(named).map(key => [named[key], overview.results.headline.find(system => system.key === key).status.runs.join(', ')]);
-    const shown = await page.locator('#results-body table.story tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].slice(0, 2).map(cell => cell.textContent)));
+    const shown = await page.locator('#results-body table.story:not(.final) tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].slice(0, 2).map(cell => cell.textContent)));
     check(JSON.stringify(shown) === JSON.stringify(expected), 'the results show the three systems and their runs: ' + shown.map(row => row.join(' ')).join(' | '));
-    check(story.includes('Development results') && story.includes('These are development results') && story.includes('held-out trials have not been run'),
-      'the results are labeled as development results, with the held-out test still to run');
+    check(story.includes('Development results') && story.includes('These are development results')
+      && (overview.final_test ? story.includes('the held-out test is below') : story.includes('held-out trials have not been run')),
+      'the results are labeled as development results, and say whether the held-out test has run');
+    if (overview.final_test) {
+      const final = await page.locator('#results-body table.final tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].slice(0, 2).map(cell => cell.textContent)));
+      const wanted = ['agent', 'llm_two_pass', 'llm_baseline'].map(key => [named[key], String(overview.final_test.systems.find(system => system.key === key).status_correct)]);
+      check(JSON.stringify(final) === JSON.stringify(wanted) && story.includes('Held-out test') && story.includes('One run of each system'),
+        'the held-out test shows each system and its single run: ' + final.map(row => row.join(' ')).join(' | '));
+    }
     check(/A second model call[^.]* helps/.test(story) && story.includes('The agent does not outperform the two-pass LLM on average'),
       'the results say what the scores support: the second call helps, and the agent is not ahead of the two-pass LLM');
     check(!story.includes('not part of this hosted copy') && !story.includes('SECRET'), 'the Results view is not an empty page');
