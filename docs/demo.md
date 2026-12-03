@@ -74,7 +74,7 @@ Accept, Correct, and Reject work on a live copy as well. The function checks eac
 
 Anyone who can open the page can start a run, and each run spends from that key. On the fictional trial a run cost 2 to 7 cents in the checks of December 1, 2026. The function keeps three soft limits: $0.75 for one run, $6 for one running instance, and 40 runs an hour for one instance. They live in the memory of one instance. A serverless host runs several instances and replaces them often, so they bound a burst and are not a spending protection. Three things do protect the key, and the host has to set them:
 
-- A spending limit on the key at the provider. It is the only firm bound on spend. Check that it is set before a live copy is public.
+- A spending limit on the key at the provider. It is the only firm bound on spend. Check that it is set before a live copy is public. In the Claude Console it is the "Monthly spend limit" of the organization on the Spend limits page (`platform.claude.com/settings/spend-limits`), and it covers every key of the organization. When it is reached, a live run ends with "Live runs are paused: the spending limit on this copy's API key has been reached", and the saved runs, review, and export keep working.
 - `LIVE_PASSCODE` in the host's environment. Every request that calls the model or reads an upload then needs that passcode, and the page asks for it once for each browser tab.
 - `LIVE_RUNS=off` in the host's environment, or removing the key. Either turns live runs off without a new export. Redeploy after changing an environment variable.
 

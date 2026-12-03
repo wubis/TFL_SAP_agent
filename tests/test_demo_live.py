@@ -475,3 +475,47 @@ def test_no_cell_of_the_matrix_can_run_as_a_spreadsheet_formula(site):
     # The JSON export carries the values as they are.
     assert formula in post(app, "export", {"sap": sap, "kind": "json", "items": items})[1].replace('\\"', '"')
     assert matrix_csv([], {}).startswith("component_id,") and matrix_json([], {}).strip() == "[]"
+
+
+def test_a_spending_limit_reached_at_the_provider_ends_a_run_with_a_plain_message(site):
+    """The owner of the key sets a spending limit at the provider. When it is reached, the page says so."""
+    out, _, _ = site
+
+    class BadRequestError(Exception):
+        pass
+
+    class RateLimitError(Exception):
+        pass
+
+    class WithBody(Exception):
+        body = {"error": {"type": "rate_limit_error", "details": {"error_code": "enforced_spend_limit_reached"}}}
+
+    def refusing(problem):
+        class Refusing(FakeClient):
+            def create(self, **arguments):
+                self.calls.append(arguments)
+                raise problem
+
+        return Refusing()
+
+    stops = (
+        BadRequestError("Error code: 400 - You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."),
+        BadRequestError("Error code: 400 - You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."),
+        # The monthly cap of the usage tier comes as a 429, which is otherwise read as a busy model and tried again.
+        RateLimitError("Error code: 429 - You have reached your API usage limits: your organization has crossed its monthly API usage threshold"),
+        WithBody("Error code: 429"),
+        BadRequestError("Error code: 400 - Your credit balance is too low to access the Anthropic API."),
+    )
+    for problem in stops:
+        assert demo_live.spent(problem)
+        client = refusing(problem)
+        error = call(demo_live.make_app(out / "_function", client), run_query())[1][-1][1]["error"]
+        assert error == "Live runs are paused: the spending limit on this copy's API key has been reached. Nothing was recorded"
+        assert len(client.calls) == 1, problem
+    # Any other refusal is reported as before, and a busy model still gets its second try.
+    other = refusing(BadRequestError("Error code: 400 - max_tokens: Field required"))
+    assert not demo_live.spent(BadRequestError("Error code: 400 - max_tokens: Field required"))
+    assert call(demo_live.make_app(out / "_function", other), run_query())[1][-1][1] == {"error": "The run failed: BadRequestError"}
+    busy = refusing(RateLimitError("Error code: 429 - This request would exceed your organization's rate limit"))
+    assert "busy right now" in call(demo_live.make_app(out / "_function", busy), run_query())[1][-1][1]["error"]
+    assert len(busy.calls) == 2

@@ -103,6 +103,9 @@ MIN_CALL_SECONDS = 5
 PAGE_CHARACTERS = 3000
 BUSY = ("RateLimitError", "InternalServerError", "OverloadedError", "APIStatusError", "ServiceUnavailableError")
 SLOW = ("APITimeoutError", "APIConnectionError")
+# What the provider's refusal says when no more may be spent on the key: the spending limit its owner set on the
+# organization or the workspace is reached, the monthly cap of its usage tier is, or its prepaid credit has run out.
+SPENT = ("API usage limits", "enforced_spend_limit_reached", "credit balance is too low")
 MAX_BODY = 1_500_000
 MAX_ITEMS = 300
 # An uploaded SAP: the file, its pages, and its text. A serverless host takes a request of 4.5 MB at most.
@@ -171,10 +174,17 @@ class OutOfTime(Exception):
     """The run's time budget does not leave room for another model call."""
 
 
+def spent(problem):
+    """Whether the provider refused a call because no more may be spent on the key."""
+    said = f"{problem} {getattr(problem, 'body', '')}"
+    return any(mark in said for mark in SPENT)
+
+
 class Timed:
     """A model client for one run. Each call gets what is left of the run's time, and none starts with too little left.
 
-    There is one more try after an answer that says the model is busy, when enough time is left for it.
+    There is one more try after an answer that says the model is busy, when enough time is left for it,
+    and none after one that says the key's spending limit is reached.
     The client itself never retries, so the time a run can take is the run's budget and no more.
     """
 
@@ -192,7 +202,7 @@ class Timed:
             try:
                 return self.client.beta.messages.create(**arguments, timeout=self.left())
             except Exception as problem:
-                if attempt == 2 or type(problem).__name__ not in BUSY or self.left() < 3 * MIN_CALL_SECONDS:
+                if attempt == 2 or spent(problem) or type(problem).__name__ not in BUSY or self.left() < 3 * MIN_CALL_SECONDS:
                     raise
         raise OutOfTime()
 
@@ -552,6 +562,9 @@ class Hosted:
                 raise Refused(f"The run did not finish in the {self.run_seconds} seconds it is given, so it was stopped "
                               "before its next model call. Nothing was recorded. Try again, or try a shorter SAP") from None
             except Exception as problem:
+                if spent(problem):
+                    raise Refused("Live runs are paused: the spending limit on this copy's API key has been reached. "
+                                  "Nothing was recorded") from None
                 if type(problem).__name__ in SLOW:
                     raise Refused("The model did not answer in time. Nothing was recorded. Try again") from None
                 if type(problem).__name__ in BUSY:
