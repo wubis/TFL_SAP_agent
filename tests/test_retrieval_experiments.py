@@ -4,9 +4,11 @@ import importlib.util
 import json
 from pathlib import Path
 
-import numpy as np
+import pytest
 
 from traceability.retrieval import segment_pages
+
+np = pytest.importorskip("numpy")  # the experiments need numpy and the systems do not, so it is not in requirements.txt
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("retrieval_experiments", ROOT / "benchmark" / "retrieval_experiments.py")

@@ -93,4 +93,4 @@ python3 benchmark/retrieval_experiments.py --partition held_out \
   --out results/retrieval-experiments-2026-12-03/held_out-llm
 ```
 
-The embedding and cross-encoder models run on the computer through `fastembed`. Vectors, scores, and model answers are cached under `runs/retrieval-experiments/`, which is not committed.
+The script needs `numpy` and `fastembed` (versions 2.5.3 and 0.9.1 here), which the systems do not need and `requirements.txt` does not install. Its tests are skipped where `numpy` is missing. The embedding and cross-encoder models run on the computer through `fastembed`. Vectors, scores, and model answers are cached under `runs/retrieval-experiments/`, which is not committed.
