@@ -1,0 +1,86 @@
+{
+  "status": "frozen",
+  "decisions": {
+    "same_model_and_effort_for_all_systems": "Confirmed by the team on 2026-11-15 for a fair comparison.",
+    "limits": "8 first candidates, 6 lookups, and 2 submissions were set as defaults before any model run. They have not been tuned on any family. If they are tuned, use development families only.",
+    "retrieval": "BM25. Hybrid retrieval with BAAI/bge-small-en-v1.5 and with MedCPT did not beat BM25 at 5 or 10 candidates on development families.",
+    "instructions": "Changed on 2026-11-15 and again on 2026-11-28, each time with the same wording for every system. Since 2026-11-28 a system records two findings (is the label's own claim established; does the SAP provide for the item it applies to) and code derives the status (traceability/rubric.py). Every system is also told the output type of the shell. Both changes were made and measured on development families only.",
+    "agent_design": "Changed on 2026-11-28 on development families only. The agent reads the whole SAP in cached context and cites a page and a quotation, which code locates on that page. After an answer that finds support, a second call checks for a SAP passage that prescribes something else for a value the label states. The earlier design, retrieved passages only, remains available as --context retrieved and is reported as an ablation.",
+    "not_found_rule": "A system may answer not_found_in_supplied_sap after a documented search, and the record lists the searches.",
+    "spending_cap": "Set with --max-usd when the API key arrives.",
+    "freeze": "Run benchmark/freeze_config.py, commit the frozen file alone, and tag that commit. One person runs the held-out evaluation once."
+  },
+  "note": "Frozen settings for the held-out evaluation. The limits were set on development families only. code_fingerprint covers the protected paths, so later commits that leave them unchanged still match.",
+  "sap_text": {
+    "extractor": "ghostscript txtwrite, two-column pages read in column order",
+    "ocr_for_pages_without_text": true,
+    "ocr_engine": "tesseract --psm 3 at 200 DPI, one thread"
+  },
+  "passages": {
+    "window_words": 90,
+    "step_words": 60
+  },
+  "systems": {
+    "keyword_search": {
+      "command": "traceability.retrieval",
+      "method": "BM25",
+      "top_k": [
+        1,
+        5,
+        10
+      ]
+    },
+    "llm_baseline": {
+      "command": "traceability.llm_baseline",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tools": "none",
+      "retries": 0,
+      "conflict_check": false
+    },
+    "llm_two_pass": {
+      "command": "traceability.llm_baseline --conflict-check",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "tools": "none",
+      "retries": 0,
+      "conflict_check": true
+    },
+    "agent": {
+      "command": "traceability.agent",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "first_candidates": 8,
+      "max_lookups": 6,
+      "max_submissions": 2,
+      "retrieval": "BM25",
+      "context": "full",
+      "conflict_check": true,
+      "scanned_page_images": false
+    }
+  },
+  "scoring": {
+    "mapping_scorer": "benchmark/score_development_mappings.py rules, applied by benchmark/evaluate.py",
+    "link_match": "passage level: same SAP page and the cited passage window contains the reference anchor",
+    "quotation_match": "quotation level: the link also counts only when its quotation overlaps the reference anchor",
+    "quotation_verified": "the quotation is whole words of the page it cites",
+    "equivalent_spans": "verified links that overlap no reference anchor are adjudicated by a human before being counted as unsupported",
+    "uncertainty": "report each system's count per trial and the paired difference between systems per trial. With few trials, give no pooled confidence interval"
+  },
+  "frozen_on": "2026-12-02",
+  "code_commit": "8ec20edea7e08778ad62a6bff7132476b4625530",
+  "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+  "protected_paths": [
+    "traceability/",
+    "schemas/",
+    "benchmark/",
+    "data/source-manifest.json",
+    "requirements.txt",
+    "except Markdown files, benchmark/frozen-config-*.json, and benchmark/final-evaluation-record.json"
+  ],
+  "model_identifiers": {
+    "llm_baseline": "claude-opus-5-5",
+    "llm_two_pass": "claude-opus-5-5",
+    "agent": "claude-opus-5-5"
+  }
+}
