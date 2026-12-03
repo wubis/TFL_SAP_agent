@@ -1,0 +1,649 @@
+{
+ "partition": "development",
+ "families": [
+  "NCT03469934",
+  "NCT02128555",
+  "ISRCTN12368131"
+ ],
+ "budgets": [
+  450,
+  900
+ ],
+ "rows": [
+  {
+   "stage": "baseline",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "bm25"
+   },
+   "label": "BM25",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 31,
+   "found_top_5": 68,
+   "found_top_10": 82,
+   "complete_top_1": 9,
+   "complete_top_5": 27,
+   "complete_top_10": 37,
+   "found_in_450_words": 73,
+   "found_in_900_words": 85,
+   "complete_in_450_words": 30,
+   "complete_in_900_words": 40,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 25,
+     "found_top_5": 56,
+     "found_top_10": 63,
+     "complete_top_1": 7,
+     "complete_top_5": 20,
+     "complete_top_10": 24,
+     "found_in_450_words": 60,
+     "found_in_900_words": 66,
+     "complete_in_450_words": 22,
+     "complete_in_900_words": 27
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 1,
+     "found_top_5": 2,
+     "found_top_10": 7,
+     "complete_top_1": 0,
+     "complete_top_5": 1,
+     "complete_top_10": 5,
+     "found_in_450_words": 3,
+     "found_in_900_words": 7,
+     "complete_in_450_words": 2,
+     "complete_in_900_words": 5
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 5,
+     "found_top_5": 10,
+     "found_top_10": 12,
+     "complete_top_1": 2,
+     "complete_top_5": 6,
+     "complete_top_10": 8,
+     "found_in_450_words": 10,
+     "found_in_900_words": 12,
+     "complete_in_450_words": 6,
+     "complete_in_900_words": 8
+    }
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-90-60",
+     "method": "bm25"
+    },
+    "pool_size": 50,
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "keep": 12
+   },
+   "label": "claude-haiku-5-5 at low effort names 12 of the top 50 of [BM25]",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 36,
+   "found_top_5": 76,
+   "found_top_10": 88,
+   "complete_top_1": 14,
+   "complete_top_5": 32,
+   "complete_top_10": 43,
+   "found_in_450_words": 79,
+   "found_in_900_words": 91,
+   "complete_in_450_words": 35,
+   "complete_in_900_words": 46,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 25,
+     "found_top_5": 59,
+     "found_top_10": 70,
+     "complete_top_1": 8,
+     "complete_top_5": 21,
+     "complete_top_10": 31,
+     "found_in_450_words": 62,
+     "found_in_900_words": 73,
+     "complete_in_450_words": 24,
+     "complete_in_900_words": 34
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 2,
+     "found_top_5": 6,
+     "found_top_10": 6,
+     "complete_top_1": 1,
+     "complete_top_5": 4,
+     "complete_top_10": 4,
+     "found_in_450_words": 6,
+     "found_in_900_words": 6,
+     "complete_in_450_words": 4,
+     "complete_in_900_words": 4
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 9,
+     "found_top_5": 11,
+     "found_top_10": 12,
+     "complete_top_1": 5,
+     "complete_top_5": 7,
+     "complete_top_10": 8,
+     "found_in_450_words": 11,
+     "found_in_900_words": 12,
+     "complete_in_450_words": 7,
+     "complete_in_900_words": 8
+    }
+   },
+   "llm": {
+    "model": "claude-haiku-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 613111,
+    "output_tokens": 2326,
+    "estimated_usd": 0.0625
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-90-60",
+     "method": "bm25"
+    },
+    "pool_size": 50,
+    "model": "claude-haiku-5-5",
+    "effort": "medium",
+    "keep": 12
+   },
+   "label": "claude-haiku-5-5 at medium effort names 12 of the top 50 of [BM25]",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 36,
+   "found_top_5": 80,
+   "found_top_10": 87,
+   "complete_top_1": 13,
+   "complete_top_5": 36,
+   "complete_top_10": 42,
+   "found_in_450_words": 82,
+   "found_in_900_words": 91,
+   "complete_in_450_words": 38,
+   "complete_in_900_words": 45,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 25,
+     "found_top_5": 63,
+     "found_top_10": 70,
+     "complete_top_1": 8,
+     "complete_top_5": 25,
+     "complete_top_10": 31,
+     "found_in_450_words": 65,
+     "found_in_900_words": 74,
+     "complete_in_450_words": 27,
+     "complete_in_900_words": 34
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 3,
+     "found_top_5": 6,
+     "found_top_10": 6,
+     "complete_top_1": 1,
+     "complete_top_5": 4,
+     "complete_top_10": 4,
+     "found_in_450_words": 6,
+     "found_in_900_words": 6,
+     "complete_in_450_words": 4,
+     "complete_in_900_words": 4
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 8,
+     "found_top_5": 11,
+     "found_top_10": 11,
+     "complete_top_1": 4,
+     "complete_top_5": 7,
+     "complete_top_10": 7,
+     "found_in_450_words": 11,
+     "found_in_900_words": 11,
+     "complete_in_450_words": 7,
+     "complete_in_900_words": 7
+    }
+   },
+   "llm": {
+    "model": "claude-haiku-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 613111,
+    "output_tokens": 7251,
+    "estimated_usd": 0.0649
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-90-60",
+     "method": "bm25"
+    },
+    "pool_size": 30,
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "keep": 12
+   },
+   "label": "claude-haiku-5-5 at low effort names 12 of the top 30 of [BM25]",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 38,
+   "found_top_5": 82,
+   "found_top_10": 90,
+   "complete_top_1": 16,
+   "complete_top_5": 39,
+   "complete_top_10": 46,
+   "found_in_450_words": 87,
+   "found_in_900_words": 93,
+   "complete_in_450_words": 43,
+   "complete_in_900_words": 48,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 27,
+     "found_top_5": 64,
+     "found_top_10": 71,
+     "complete_top_1": 10,
+     "complete_top_5": 27,
+     "complete_top_10": 33,
+     "found_in_450_words": 69,
+     "found_in_900_words": 74,
+     "complete_in_450_words": 31,
+     "complete_in_900_words": 35
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 3,
+     "found_top_5": 7,
+     "found_top_10": 7,
+     "complete_top_1": 2,
+     "complete_top_5": 5,
+     "complete_top_10": 5,
+     "found_in_450_words": 7,
+     "found_in_900_words": 7,
+     "complete_in_450_words": 5,
+     "complete_in_900_words": 5
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 8,
+     "found_top_5": 11,
+     "found_top_10": 12,
+     "complete_top_1": 4,
+     "complete_top_5": 7,
+     "complete_top_10": 8,
+     "found_in_450_words": 11,
+     "found_in_900_words": 12,
+     "complete_in_450_words": 7,
+     "complete_in_900_words": 8
+    }
+   },
+   "llm": {
+    "model": "claude-haiku-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 393902,
+    "output_tokens": 2436,
+    "estimated_usd": 0.0406
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-90-60",
+     "method": "bm25"
+    },
+    "pool_size": 100,
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "keep": 12
+   },
+   "label": "claude-haiku-5-5 at low effort names 12 of the top 100 of [BM25]",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 37,
+   "found_top_5": 74,
+   "found_top_10": 86,
+   "complete_top_1": 15,
+   "complete_top_5": 31,
+   "complete_top_10": 41,
+   "found_in_450_words": 79,
+   "found_in_900_words": 93,
+   "complete_in_450_words": 35,
+   "complete_in_900_words": 48,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 24,
+     "found_top_5": 57,
+     "found_top_10": 68,
+     "complete_top_1": 8,
+     "complete_top_5": 20,
+     "complete_top_10": 29,
+     "found_in_450_words": 62,
+     "found_in_900_words": 74,
+     "complete_in_450_words": 24,
+     "complete_in_900_words": 35
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 5,
+     "found_top_5": 6,
+     "found_top_10": 6,
+     "complete_top_1": 3,
+     "complete_top_5": 4,
+     "complete_top_10": 4,
+     "found_in_450_words": 6,
+     "found_in_900_words": 7,
+     "complete_in_450_words": 4,
+     "complete_in_900_words": 5
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 8,
+     "found_top_5": 11,
+     "found_top_10": 12,
+     "complete_top_1": 4,
+     "complete_top_5": 7,
+     "complete_top_10": 8,
+     "found_in_450_words": 11,
+     "found_in_900_words": 12,
+     "complete_in_450_words": 7,
+     "complete_in_900_words": 8
+    }
+   },
+   "llm": {
+    "model": "claude-haiku-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 1076354,
+    "output_tokens": 2376,
+    "estimated_usd": 0.1088
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-45-30",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-45-30",
+     "method": "bm25"
+    },
+    "pool_size": 100,
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "keep": 24
+   },
+   "label": "claude-haiku-5-5 at low effort names 24 of the top 100 of [BM25]",
+   "chunker": "para-45-30",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 28,
+   "found_top_5": 71,
+   "found_top_10": 78,
+   "complete_top_1": 12,
+   "complete_top_5": 31,
+   "complete_top_10": 36,
+   "found_in_450_words": 82,
+   "found_in_900_words": 98,
+   "complete_in_450_words": 39,
+   "complete_in_900_words": 50,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 17,
+     "found_top_5": 54,
+     "found_top_10": 61,
+     "complete_top_1": 6,
+     "complete_top_5": 20,
+     "complete_top_10": 25,
+     "found_in_450_words": 64,
+     "found_in_900_words": 80,
+     "complete_in_450_words": 27,
+     "complete_in_900_words": 38
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 5,
+     "found_top_5": 6,
+     "found_top_10": 6,
+     "complete_top_1": 3,
+     "complete_top_5": 4,
+     "complete_top_10": 4,
+     "found_in_450_words": 7,
+     "found_in_900_words": 7,
+     "complete_in_450_words": 5,
+     "complete_in_900_words": 5
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 6,
+     "found_top_5": 11,
+     "found_top_10": 11,
+     "complete_top_1": 3,
+     "complete_top_5": 7,
+     "complete_top_10": 7,
+     "found_in_450_words": 11,
+     "found_in_900_words": 11,
+     "complete_in_450_words": 7,
+     "complete_in_900_words": 7
+    }
+   },
+   "llm": {
+    "model": "claude-haiku-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 780350,
+    "output_tokens": 3968,
+    "estimated_usd": 0.08
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-90-60",
+     "method": "rrf",
+     "model": "snowflake/snowflake-arctic-embed-s",
+     "k": 60,
+     "dense_weight": 1.0
+    },
+    "pool_size": 50,
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "keep": 12
+   },
+   "label": "claude-haiku-5-5 at low effort names 12 of the top 50 of [hybrid RRF k=60 dense weight 1 \u00b7 snowflake-arctic-embed-s]",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 41,
+   "found_top_5": 78,
+   "found_top_10": 83,
+   "complete_top_1": 13,
+   "complete_top_5": 34,
+   "complete_top_10": 38,
+   "found_in_450_words": 81,
+   "found_in_900_words": 84,
+   "complete_in_450_words": 37,
+   "complete_in_900_words": 39,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 33,
+     "found_top_5": 60,
+     "found_top_10": 64,
+     "complete_top_1": 9,
+     "complete_top_5": 22,
+     "complete_top_10": 25,
+     "found_in_450_words": 63,
+     "found_in_900_words": 65,
+     "complete_in_450_words": 25,
+     "complete_in_900_words": 26
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 5,
+     "found_top_5": 7,
+     "found_top_10": 7,
+     "complete_top_1": 3,
+     "complete_top_5": 5,
+     "complete_top_10": 5,
+     "found_in_450_words": 7,
+     "found_in_900_words": 7,
+     "complete_in_450_words": 5,
+     "complete_in_900_words": 5
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 3,
+     "found_top_5": 11,
+     "found_top_10": 12,
+     "complete_top_1": 1,
+     "complete_top_5": 7,
+     "complete_top_10": 8,
+     "found_in_450_words": 11,
+     "found_in_900_words": 12,
+     "complete_in_450_words": 7,
+     "complete_in_900_words": 8
+    }
+   },
+   "llm": {
+    "model": "claude-haiku-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 579681,
+    "output_tokens": 2414,
+    "estimated_usd": 0.0592
+   }
+  },
+  {
+   "stage": "named",
+   "config": {
+    "chunker": "para-90-60",
+    "method": "llm",
+    "pool": {
+     "chunker": "para-90-60",
+     "method": "bm25"
+    },
+    "pool_size": 50,
+    "model": "claude-opus-5-5",
+    "effort": "low",
+    "keep": 12
+   },
+   "label": "claude-opus-5-5 at low effort names 12 of the top 50 of [BM25]",
+   "chunker": "para-90-60",
+   "anchors": 121,
+   "components": 66,
+   "found_top_1": 53,
+   "found_top_5": 96,
+   "found_top_10": 101,
+   "complete_top_1": 19,
+   "complete_top_5": 49,
+   "complete_top_10": 52,
+   "found_in_450_words": 97,
+   "found_in_900_words": 101,
+   "complete_in_450_words": 50,
+   "complete_in_900_words": 52,
+   "by_family": {
+    "NCT03469934": {
+     "anchors": 96,
+     "components": 49,
+     "found_top_1": 42,
+     "found_top_5": 75,
+     "found_top_10": 79,
+     "complete_top_1": 15,
+     "complete_top_5": 36,
+     "complete_top_10": 38,
+     "found_in_450_words": 76,
+     "found_in_900_words": 79,
+     "complete_in_450_words": 37,
+     "complete_in_900_words": 38
+    },
+    "NCT02128555": {
+     "anchors": 11,
+     "components": 7,
+     "found_top_1": 3,
+     "found_top_5": 9,
+     "found_top_10": 9,
+     "complete_top_1": 0,
+     "complete_top_5": 5,
+     "complete_top_10": 5,
+     "found_in_450_words": 9,
+     "found_in_900_words": 9,
+     "complete_in_450_words": 5,
+     "complete_in_900_words": 5
+    },
+    "ISRCTN12368131": {
+     "anchors": 14,
+     "components": 10,
+     "found_top_1": 8,
+     "found_top_5": 12,
+     "found_top_10": 13,
+     "complete_top_1": 4,
+     "complete_top_5": 8,
+     "complete_top_10": 9,
+     "found_in_450_words": 12,
+     "found_in_900_words": 13,
+     "complete_in_450_words": 8,
+     "complete_in_900_words": 9
+    }
+   },
+   "llm": {
+    "model": "claude-opus-5-5",
+    "calls": 66,
+    "unanswered": 0,
+    "input_tokens": 613111,
+    "output_tokens": 2248,
+    "estimated_usd": 2.4974
+   }
+  }
+ ]
+}

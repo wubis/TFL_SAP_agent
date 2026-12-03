@@ -653,6 +653,22 @@ Before it opens any held-out reference, the runner checks that:
 
 It writes `benchmark/final-evaluation-record.json` before the references are opened and updates it with the full results. Whether the run completes or fails after that point, it will not run again while the record exists. The fingerprint depends only on the protected files, so runs made after the frozen file is committed still match. These checks guard against mistakes. They cannot stop someone who edits the checks themselves.
 
+## 8a. Retrieval experiments after the evaluation
+
+Run on December 3, 2026, with no change to a system. The full account is in [retrieval-experiments.md](retrieval-experiments.md). Settings were chosen on the development trials and then scored once on the held-out trials. The measure is the number of reference anchors in the first 900 words a ranking returns, which is ten chunks of the size the systems use.
+
+| Ranking | Development, of 121 | Held-out, of 147 |
+| --- | --- | --- |
+| BM25 on 90-word chunks, as the systems use it | 85 | 54 |
+| BM25 on 45-word chunks | 87 | 61 |
+| Best plain hybrid on 90-word chunks | 85 | 61 |
+| Hybrid with fusion tuned on development, 90-word chunks | 87 | 54 |
+| Cross-encoder reranker on the BM25 top 50 | 84 | 51 |
+| `claude-haiku-5-5` names 12 of the BM25 top 50 | 91 | 99 |
+| `claude-opus-5-5` names 12 of the BM25 top 50 | 101 | 111 |
+
+The language model reranker is the one change that beat BM25 by a wide margin on both sets. The row for `claude-haiku-5-5` on the top 50 was named before scoring as a sensitivity check. The development rule chose its top 30 setting, which found 93 and 77. The agent that was evaluated reads the whole SAP, so these numbers do not change the results of section 8. They bear on the agent's retrieved-passages mode, the keyword search baseline, and the search box of the review page.
+
 ## 9. Reproducing these results
 
 ```sh

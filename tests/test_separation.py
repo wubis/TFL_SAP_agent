@@ -17,5 +17,8 @@ def test_only_scoring_scripts_open_reference_annotations():
     readers = sorted(path.name for path in (ROOT / "benchmark").glob("*.py")
                      if "reference-annotations" in path.read_text(encoding="utf-8"))
     # apply_review.py writes a reviewer's changes into the references. None of the systems under evaluation calls it.
+    # retrieval_experiments.py scores other ways of cutting and ranking the SAP text against the reference anchors.
+    # It is an experiment beside the systems: none of them imports it, and it changes none of them.
     assert readers == ["adjudication.py", "apply_review.py", "challenge_tags.py", "compare_runs.py", "coverage_report.py", "development_report.py",
-                       "evaluate.py", "score_development_mappings.py", "score_development_retrieval.py", "validate_calibration.py"]
+                       "evaluate.py", "retrieval_experiments.py", "score_development_mappings.py", "score_development_retrieval.py",
+                       "validate_calibration.py"]
