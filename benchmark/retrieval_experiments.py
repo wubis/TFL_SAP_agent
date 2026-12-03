@@ -154,7 +154,8 @@ class Models:
         return self.loaded[name]
 
     def passages(self, name, texts):
-        vectors = self.cache.vectors("passages", name, texts, lambda: list(self.embedder(name).passage_embed(texts)))
+        # Small batches: a batch of long chunks through a 12-layer model otherwise takes more memory than this needs.
+        vectors = self.cache.vectors("passages", name, texts, lambda: list(self.embedder(name).passage_embed(texts, batch_size=8)))
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
     def queries(self, name, texts):
@@ -162,7 +163,7 @@ class Models:
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
     def rerank(self, name, query, texts):
-        return self.cache.vectors("rerank", name, [query, texts], lambda: list(self.reranker(name).rerank(query, texts)))
+        return self.cache.vectors("rerank", name, [query, texts], lambda: list(self.reranker(name).rerank(query, texts, batch_size=16)))
 
 
 # ---- one family ------------------------------------------------------------------------------------------
@@ -333,8 +334,11 @@ def evaluate(families, config):
     return {"config": config, "label": label(config), "chunker": config["chunker"], **pooled, "by_family": by_family}
 
 
-def grid(families, log):
-    """Every configuration tried on the development families, in the order of the plan."""
+def grid(families, log, keep=lambda rows: None):
+    """Every configuration tried on the development families, in the order of the plan.
+
+    `keep` is called with the rows so far after each part, so a run that is stopped leaves what it had.
+    """
     rows, seen = [], set()
 
     def run(config, stage):
@@ -355,6 +359,7 @@ def grid(families, log):
             run({"chunker": chunker, "method": "dense", "model": model}, "1 chunking")
             run({"chunker": chunker, "method": "rrf", "model": model, "k": 60, "dense_weight": 1.0}, "1 chunking")
         log(f"chunking {chunker} done")
+        keep(rows)
     # Stage 2: fusion, tuned on the three best plain hybrids.
     best_hybrids = sorted((row for row in rows if row["config"]["method"] == "rrf"), key=order)[:3]
     for base in best_hybrids:
@@ -365,6 +370,7 @@ def grid(families, log):
         for alpha in (0.1, 0.2, 0.35, 0.5, 0.65, 0.8):
             run({"chunker": chunker, "method": "alpha", "model": model, "alpha": alpha}, "2 fusion")
     log("fusion done")
+    keep(rows)
     # Stage 3: a small cross-encoder over the first 20 or 50 chunks of BM25 on the frozen cut, of BM25 on the
     # best cut, and of the best hybrid.
     best_bm25 = min((row for row in rows if row["config"]["method"] == "bm25"), key=order)
@@ -377,6 +383,7 @@ def grid(families, log):
                     run({"chunker": pool["chunker"], "method": "rerank", "pool": pool, "pool_size": size,
                          "reranker": reranker, **({"blend": True, "k": 60} if blend else {})}, "3 rerank")
             log(f"reranker {reranker} on [{label(pool)}] done")
+            keep(rows)
     return rows
 
 
@@ -450,7 +457,9 @@ def main():
         picks = [{"stage": "named", **evaluate(families, config)} for config in named]
         rows, text = [baseline, *picks], report([baseline, *picks], families, args.partition, picks)
     else:
-        rows = grid(families, log)
+        partial = args.cache / "rows-so-far.json"  # with the other working files, which are not committed
+        rows = grid(families, log, lambda so_far: partial.write_text(json.dumps(so_far) + "\n", encoding="utf-8"))
+        partial.unlink(missing_ok=True)
         text = report(rows, families, args.partition)
     (args.out / "report.json").write_text(json.dumps({"partition": args.partition, "families": [family.record["family_id"] for family in families],
                                                       "budgets": BUDGETS, "rows": rows}, indent=1) + "\n", encoding="utf-8")
