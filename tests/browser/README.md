@@ -52,7 +52,7 @@ node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
 
 Result on December 1, 2026: all 28 checks passed on this computer and against `https://tfl-sap-traceability-demo.vercel.app`, with no failed request and no page error.
 
-Result on December 3, 2026, after the checks of the Results view, the method page, and the results of an uploaded SAP were added: all 44 checks passed on this computer and against the public address, with no failed request and no page error. Later that day, with the checks of a correction and a rejection on an uploaded SAP added, all 50 passed against the public address.
+Result on December 3, 2026, after the checks of the Results view, the method page, and the results of an uploaded SAP were added: all 44 checks passed on this computer and against the public address, with no failed request and no page error. Later that day, with the checks of a correction and a rejection on an uploaded SAP added, all 50 passed against the public address. With the upload of a shell file added, where the shell is read into labels that are checked and edited before the trial is made, all 57 checks passed on this computer and against the public address.
 
 ## Static export
 
