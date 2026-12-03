@@ -276,3 +276,7 @@ dialog.upload input[type="text"], dialog.upload input[type="number"], dialog.upl
 dialog.upload .label-row { display: grid; grid-template-columns: 170px 1fr auto; gap: 8px; margin-bottom: 6px; }
 dialog.upload .actions { display: flex; gap: 8px; margin-top: 16px; }
 .upload-error { color: var(--review); font-size: 13px; margin: 10px 0 0; }
+dialog.upload { max-height: 90vh; overflow-y: auto; }
+dialog.upload .output-block { border: 1px solid var(--line); border-radius: 6px; padding: 4px 14px 12px; margin: 12px 0; }
+dialog.upload .output-block legend { font-size: 12px; font-weight: 600; color: var(--navy); padding: 0 6px; text-transform: capitalize; }
+dialog.upload .output-block .actions { margin-top: 6px; }
