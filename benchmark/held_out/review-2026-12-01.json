@@ -1,0 +1,209 @@
+{
+  "reviewer": "Richa Singh",
+  "date": "2026-12-01",
+  "note": "Status changes from the reviewer's check. Components not listed keep their current status. annotator_tags uses only the three annotator-set tags; run benchmark/challenge_tags.py for the derived ones.",
+  "changes": [
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu1-n",
+      "label": "N (%)",
+      "from": "needs_review",
+      "to": "partially_supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 2 month follow up (FU1). §7.1 (p10) gives 'the number of observations used' for continuous summaries, which supports N. A percentage is specified only for categorical variables ('number and percentage of observations in each category'), so the SAP says nothing about the percentage or its denominator for a continuous score. N is established and the % detail is not, so partially supported. That is silence, not a conflict, so needs review does not apply.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu1-mean",
+      "label": "Mean (SD)",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 2 month follow up (FU1). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists mean and SD, so the row is supported at FU1. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu1-median",
+      "label": "Median (IQR)",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 2 month follow up (FU1). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists median and IQR, so the row is supported at FU1. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu1-range",
+      "label": "Min, Max.",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 2 month follow up (FU1). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists minimum and maximum, so the row is supported at FU1. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu2-n",
+      "label": "N (%)",
+      "from": "needs_review",
+      "to": "partially_supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 9 month follow up (FU2). §7.1 (p10) gives 'the number of observations used' for continuous summaries, which supports N. A percentage is specified only for categorical variables ('number and percentage of observations in each category'), so the SAP says nothing about the percentage or its denominator for a continuous score. N is established and the % detail is not, so partially supported. That is silence, not a conflict, so needs review does not apply.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu2-mean",
+      "label": "Mean (SD)",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 9 month follow up (FU2). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists mean and SD, so the row is supported at FU2. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu2-median",
+      "label": "Median (IQR)",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 9 month follow up (FU2). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists median and IQR, so the row is supported at FU2. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu2-range",
+      "label": "Min, Max.",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 9 month follow up (FU2). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists minimum and maximum, so the row is supported at FU2. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu3-n",
+      "label": "N (%)",
+      "from": "needs_review",
+      "to": "partially_supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 18 month follow up (FU3). §7.1 (p10) gives 'the number of observations used' for continuous summaries, which supports N. A percentage is specified only for categorical variables ('number and percentage of observations in each category'), so the SAP says nothing about the percentage or its denominator for a continuous score. N is established and the % detail is not, so partially supported. That is silence, not a conflict, so needs review does not apply.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu3-mean",
+      "label": "Mean (SD)",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 18 month follow up (FU3). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists mean and SD, so the row is supported at FU3. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu3-median",
+      "label": "Median (IQR)",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 18 month follow up (FU3). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists median and IQR, so the row is supported at FU3. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-TABLE-6:fu3-range",
+      "label": "Min, Max.",
+      "from": "partially_supported",
+      "to": "supported",
+      "reason": "§7.6.1 (p14) says 'Descriptive statistics will be presented for ASQ:SE-2 and PHQ-9 at each time point (Appendix Table 6)', and Table 1 (§6.1, p10) has ASQ:SE-2 collected at the 18 month follow up (FU3). §7.1 (p10) is a general rule for all continuous variables: summaries comprise the number of observations, mean, median, SD, IQR, minimum and maximum. That rule lists minimum and maximum, so the row is supported at FU3. The baseline list in §7.3 (p11) is visit-specific and is not the support here.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "E-SEE",
+      "partition": "held_out",
+      "component_id": "ISRCTN11079129-FIGURE-3:time",
+      "label": "Months post randomisation",
+      "from": "partially_supported",
+      "to": "needs_review",
+      "reason": "The SAP times every assessment from baseline, not randomisation: 'baseline, 2, 9, and 18 months post-baseline' (§2.1, p6) and 'three follow-ups (2, 9 and 18 months post baseline assessment)' (summary table, p5). §4.1 (p8) says 'Randomisation occurs after eligibility has been established, informed consent obtained, and baseline measures collected', so the two origins are different moments. The axis 'Months post randomisation' uses the other origin. The applicable passages and the label give two readings of the time scale, so needs review.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "MARCH-PFIC",
+      "partition": "held_out",
+      "component_id": "NCT03905330-TABLE-14.2.2.2.1:source-listings",
+      "label": "Source: Reference Listings xx.x.x, xx.x.x",
+      "from": "partially_supported",
+      "to": "not_found_in_supplied_sap",
+      "reason": "No SAP passage says tables carry a source-listing line. The standard layout for all TLFs (§13.4, Figure 2, p86) lists title, population, body, abbreviations, notes, footnotes and program path, with no source line. The SAP does plan 'a separate participant listing for efficacy labs' (§9.2, p67), but that is the listing the note points to, not support for the note's claim. Searched: source, reference listing.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "MARCH-PFIC",
+      "partition": "held_out",
+      "component_id": "NCT03905330-LISTING-16.7.1:age-sex",
+      "label": "Age [1]/Sex",
+      "from": "partially_supported",
+      "to": "not_found_in_supplied_sap",
+      "reason": "Age at baseline (§6.1.8, p43) and sex (§7.3, p56) are defined as demographics, and p58 puts demographics in their own participant listing. §13.3 (p84) says listings include the data collected on the associated CRF pages and, for laboratory listings, study day and collection date. Nothing places age or sex in this efficacy lab listing. A definition for another output is a relevant mention, not support.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "MARCH-PFIC",
+      "partition": "held_out",
+      "component_id": "NCT03905330-LISTING-16.7.1:analysis-visit",
+      "label": "Analysis Visit",
+      "from": "supported",
+      "to": "partially_supported",
+      "reason": "Table 2 (§6.1.5, p42) defines analysis visit windows for post-baseline in-clinic visits, used in the visit-based efficacy analyses (e.g. the MMRM by analysis visit, p30). The variable is provided for, but no passage says listings display the derived analysis visit: §13.3 (p84) names study day and collection date for laboratory listings. The shell's Screening and Baseline rows also fall outside Table 2, which leaves baseline to §6.1.1.",
+      "annotator_tags": []
+    },
+    {
+      "trial": "MARCH-PFIC",
+      "partition": "held_out",
+      "component_id": "NCT03905330-LISTING-16.7.1:flag",
+      "label": "Flag [3]",
+      "from": "needs_review",
+      "to": "not_found_in_supplied_sap",
+      "reason": "No SAP passage defines a per-row flag for this listing. The only flag in the SAP marks treatment-emergent AEs (p66). The sBA responder definition (§6.1.8, p46) is a different, aggregate rule based on the average of Weeks 18, 22 and 26, and the exploratory % decrease categories (p16) are for a summary by visit, not a listing column. Searched: flag, responder, 75%, 102.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    },
+    {
+      "trial": "MARCH-PFIC",
+      "partition": "held_out",
+      "component_id": "NCT03905330-LISTING-16.7.1:flag-rule",
+      "label": "'b' indicates ≥ 75% reduction from baseline OR sBA < 102 umol/L",
+      "from": "needs_review",
+      "to": "not_found_in_supplied_sap",
+      "reason": "The footnote flags a row with a >=75% reduction or sBA <102 µmol/L. The nearest SAP rules differ: the responder definition (§6.1.8, p46) averages Weeks 18, 22 and 26 and applies <102 µmol/L only if baseline was >=102 µmol/L, and the exploratory categories (p16) use a >75% decrease by visit in a summary. Neither applies to this listing, so the SAP is silent on this rule rather than in conflict with it.",
+      "annotator_tags": [
+        "similar_analysis_different_population"
+      ]
+    }
+  ]
+}

@@ -83,5 +83,30 @@
   ],
   "trial_with_no_exposed_answer": "NCT03975894",
   "fresh_family": "Not built. data/source-manifest.json lists two reserve trials whose SAPs are public and for which no authentic shell has been verified: NCT02531035 and NCT05345691. Building one into a held-out family is work for people who do not tune the systems."
+ },
+ "access_after_the_freeze": {
+  "date": "2026-12-02",
+  "permitted_by": "The team, as reported to the AI session that develops the systems by Kareem Malhis, who said that Richa Singh and Justin Wang had agreed. The session could not confirm that with them directly.",
+  "what": "The rule that the session developing the systems stays out of benchmark/held_out/ was lifted so that the held-out evaluation could be run before the final presentation. From this date every held-out reference record was open to that session. It applied the held-out entries of the reviewer's file of December 1, 2026, wrote the one open question the schema requires for NCT03905330-LISTING-16.7.1:analysis-visit from the reviewer's own reason (benchmark/held_out/review-2026-12-01-supplement.jsonl), and ran the validation of each held-out family.",
+  "why_the_groups_stand": "The systems were frozen on December 1, 2026 and their fingerprint was unchanged when the references were opened. The evaluation refuses to start when a frozen file differs. So nothing read from this date can change a system, and the three groups of the held-out report still say what development saw while the systems could change.",
+  "what_it_gives_up": "The session that applied the reviewer's entries is the session that tuned the systems. The project's rule was that these be different, and that separation no longer holds. The one open question it wrote has not been read by the reviewer.",
+  "after_it": "That session changes no file that can change how a system behaves.",
+  "sign_off": "The sign-off of the three held-out families is recorded in data/source-manifest.json under Richa Singh's name with the date 2026-12-02. It was recorded by the session that develops the systems, on Kareem Malhis's report that she had signed off. The reviewer did not run the command herself.",
+  "validation": "NCT03905330 and ISRCTN11079129 pass benchmark/validate_calibration.py against their SAP files, checksums included. NCT03975894 passes every check of its records and fails the check against its SAP file on two of its seven evidence anchors, both on page 4 of a typeset article whose text layer writes fi and fl as single ligature characters. One anchor's recorded span is five characters off. The other, the anchor named comparisons, has a quotation spelled with plain letters where the page text has a ligature, so in the text the systems and the evaluation read, no cited passage can contain it. That is one of the 42 distinct held-out anchors. The records were left as the reviewer checked them. No system file was changed to read ligatures, because the freeze forbids a change that comes from held-out content."
+ },
+ "presentation_closeout": {
+  "date": "2026-12-02",
+  "confirmed_by": "Justin Wang",
+  "source": "Explicit answers in the project Codex conversation: 1. yes, 2. yes, 3. deferred for now.",
+  "reviewer_approval": "Justin confirmed that Richa Singh personally approved the current held-out references and the supplemental analysis-visit question. This records Justin's confirmation, not a direct exchange between Richa and this agent.",
+  "evaluation_waiver": "Justin directly confirmed the waiver allowing the development session to apply the reviewed records and run the frozen evaluation.",
+  "deferred": "The human reviewer-time study and citation adjudication are deferred for now. Neither is reported as completed.",
+  "release_tag": {
+   "name": "evaluation-freeze-2026-12-02",
+   "commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+   "published": true
+  },
+  "preserved": "No frozen system file, reference annotation, original evaluation report, final-evaluation record, or slide was changed.",
+  "details": "docs/closeout-2026-12-02.md"
  }
 }

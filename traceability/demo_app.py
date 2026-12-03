@@ -232,6 +232,38 @@ class Trial:
             return self.store.save(mapping_id, action, correction, note, **self.tags)
 
 
+FINAL_GROUPS = {"answers exposed to development": "seen", "answers not directly exposed": "not_seen",
+                "trial with no exposed answer": "trial_with_none_seen"}
+
+
+def final_test_summary(root=None):
+    """The pooled scores of the final test on the trials kept back from development, or None before it has run.
+
+    It is read from the runner's record and the report beside it. Only counts are kept: no trial is named,
+    and no component, label, or reference answer is in it, so a public copy can show it.
+    """
+    root = Path(root) if root else ROOT
+    record_path = root / "benchmark" / "final-evaluation-record.json"
+    reports = sorted((root / "results").glob("held-out-*/report.json"))
+    if not record_path.is_file() or not reports:
+        return None
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    if record.get("status") != "completed":
+        return None
+    report = json.loads(reports[-1].read_text(encoding="utf-8"))
+    systems = []
+    for key, body in report["systems"].items():
+        pooled, quoted = body["pooled"], body.get("citation_accuracy") or {}
+        whole = pooled["all"]
+        systems.append({"key": key, "components": whole["components"], "status_correct": whole["status_correct"],
+                        "anchors": whole["reference_anchors"], "anchors_found": whole["matched_anchors"],
+                        "quotations": quoted.get("citations"), "quotations_verified": quoted.get("verified"),
+                        "groups": {name: [pooled[group]["status_correct"], pooled[group]["components"]]
+                                   for group, name in FINAL_GROUPS.items() if group in pooled}})
+    return {"run_on": reports[-1].parent.name[-10:], "components": systems[0]["components"] if systems else 0,
+            "trials": len(report.get("partition_families") or []), "systems": systems}
+
+
 def reference_review(manifest):
     """How many trials of each partition have reference answers a person signed off, and when.
 
@@ -303,7 +335,8 @@ class Workbench:
     def overview(self):
         results = json.loads(RESULTS.read_text(encoding="utf-8")) if self.show_results and RESULTS.is_file() else None
         return {"trials": [trial.overview() for trial in self.trials.values()], "live": self.live(), "results": results,
-                "reviewer": self.reviewer, "references": self.references}
+                "reviewer": self.reviewer, "references": self.references,
+                "final_test": final_test_summary() if self.show_results else None}
 
     def run_live(self, family_id, component_id, on_event):
         """Trace one component now. Returns the run entry and the decision on the proposal it replaced, if any.

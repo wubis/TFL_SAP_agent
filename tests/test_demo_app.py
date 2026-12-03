@@ -472,6 +472,8 @@ def test_a_reviewer_session_has_its_own_folder_no_results_and_tagged_decisions(b
     results = tmp_path / "results.json"
     results.write_text(json.dumps({"failures": [{"label": "names a reference answer"}]}))
     monkeypatch.setattr(demo_app, "RESULTS", results)
+    final_test = {"run_on": "2026-12-02", "components": 82, "systems": [{"key": "agent", "status_correct": 73}]}
+    monkeypatch.setattr(demo_app, "final_test_summary", lambda: final_test)
     manifest = {"families": [trial.family for trial in bench.trials.values()]}
     sources, runs, state = tmp_path / "sources", tmp_path / "runs", tmp_path / "state"
 
@@ -480,9 +482,12 @@ def test_a_reviewer_session_has_its_own_folder_no_results_and_tagged_decisions(b
 
     open_session = session()
     assert open_session.overview()["results"] is not None and open_session.overview()["reviewer"] is None
+    assert open_session.overview()["final_test"] == final_test
     first, second = session(reviewer="rev-a", results=True), session(reviewer="rev_b")
     # Asking for results does not show them to a reviewer.
     assert first.overview()["results"] is None and first.overview()["reviewer"] == "rev-a"
+    assert first.overview()["final_test"] is None and second.overview()["final_test"] is None
+    assert session(results=False).overview()["final_test"] is None
     assert first.state == state / "reviewers" / "rev-a" and second.state == state / "reviewers" / "rev_b"
     for name in ("", "../other", "a b", "x" * 41, "-lead"):
         with pytest.raises(ValueError, match="reviewer name"):
@@ -588,14 +593,46 @@ def test_a_copy_without_the_results_view_gets_the_pooled_scores_and_nothing_else
     results = tmp_path / "results.json"
     results.write_text(json.dumps(recorded))
     monkeypatch.setattr(demo_app, "RESULTS", results)
+    final_test = {"run_on": "2026-12-02", "components": 82, "systems": [{"key": "agent", "status_correct": 73}]}
+    monkeypatch.setattr(demo_app, "final_test_summary", lambda: final_test)
     manifest = json.loads((demo_app.ROOT / "data/source-manifest.json").read_text())
     bench = demo_app.Workbench(manifest, None, None, tmp_path / "state", ocr=False, results=False, demonstration=True)
     report = demo_export.export(bench, tmp_path / "site", approved=set(), page_images=False)
     assert report["results_view"] is False and report["results_summary"] is True
     overview = json.loads((tmp_path / "site/data/overview.json").read_text())
     assert overview["results"] == summary and overview["references"]["development"]["trials"] == 3
+    assert overview["final_test"] == final_test
     everything = "".join(path.read_text(errors="ignore") for path in (tmp_path / "site").rglob("*") if path.is_file())
     assert "SECRETTRIAL" not in everything
     # Asked to leave results out, the export leaves the summary out too.
     bare = demo_export.export(bench, tmp_path / "bare", approved=set(), page_images=False, summary=False)
-    assert bare["results_summary"] is False and json.loads((tmp_path / "bare/data/overview.json").read_text())["results"] is None
+    bare_overview = json.loads((tmp_path / "bare/data/overview.json").read_text())
+    assert bare["results_summary"] is False and bare_overview["results"] is None and bare_overview["final_test"] is None
+    reviewer = demo_app.Workbench(manifest, None, None, tmp_path / "reviewer-state", ocr=False,
+                                 reviewer="blind", demonstration=True)
+    demo_export.export(reviewer, tmp_path / "reviewer-site", approved=set(), page_images=False)
+    reviewer_overview = json.loads((tmp_path / "reviewer-site/data/overview.json").read_text())
+    assert reviewer_overview["results"] is None and reviewer_overview["final_test"] is None
+
+
+def test_the_final_test_is_summarized_only_once_it_has_been_run(tmp_path):
+    """The Results view shows the pooled scores of the final test, and nothing of it before the run is complete."""
+    assert demo_app.final_test_summary(tmp_path) is None
+    (tmp_path / "benchmark").mkdir()
+    record = tmp_path / "benchmark" / "final-evaluation-record.json"
+    record.write_text(json.dumps({"status": "started"}))
+    report = tmp_path / "results" / "held-out-2026-12-02" / "report.json"
+    report.parent.mkdir(parents=True)
+    group = lambda right, total: {"components": total, "status_correct": right, "reference_anchors": 10, "matched_anchors": 6}
+    report.write_text(json.dumps({"partition_families": ["SECRET-A", "SECRET-B"], "families_scored": {"agent": ["SECRET-A", "SECRET-B"]},
+                                  "systems": {"agent": {"families": {"SECRET-A": {"status_correct": 3}},
+                                                        "pooled": {"all": group(7, 9), "answers exposed to development": group(2, 3),
+                                                                   "answers not directly exposed": group(5, 6), "table": group(4, 5)},
+                                                        "citation_accuracy": {"citations": 12, "verified": 12}}}}))
+    assert demo_app.final_test_summary(tmp_path) is None  # a run that did not complete is not a result
+    record.write_text(json.dumps({"status": "completed"}))
+    summary = demo_app.final_test_summary(tmp_path)
+    assert summary == {"run_on": "2026-12-02", "components": 9, "trials": 2, "systems": [
+        {"key": "agent", "components": 9, "status_correct": 7, "anchors": 10, "anchors_found": 6, "quotations": 12,
+         "quotations_verified": 12, "groups": {"seen": [2, 3], "not_seen": [5, 6]}}]}
+    assert "SECRET" not in json.dumps(summary)  # counts only: no trial is named

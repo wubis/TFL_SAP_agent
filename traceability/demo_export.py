@@ -303,12 +303,17 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
         (out / "middleware.js").write_text(MIDDLEWARE, encoding="utf-8")
         write_json(out / "package.json", {"private": True, "type": "module"})
 
+    # A reviewer session never exports scored results, including the fallback summaries.
+    summary = summary and bench.reviewer is None
     overview = bench.overview()
     overview["trials"] = [{**item, "reviews": None} for item in overview["trials"] if item["family_id"] in kept]
     if left_out or overview["results"] is None:
         # The full results cover every trial, including the ones left out. A copy without them gets the pooled scores.
         recorded = json.loads(demo_app.RESULTS.read_text(encoding="utf-8")) if summary and demo_app.RESULTS.is_file() else None
         overview["results"] = results_summary(recorded)
+    # Public fictional-only copies request summaries explicitly even though their local
+    # workbench has no development results. --no-results disables both kinds of summary.
+    overview["final_test"] = demo_app.final_test_summary() if (bench.show_results or summary) and bench.reviewer is None else None
     overview["access"] = access
     overview["live"] = {"enabled": bool(live), "static": True, "model": bench.model, "effort": bench.effort,
                         "prices": bench.budget.rates, "estimated_usd": None,

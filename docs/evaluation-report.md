@@ -519,7 +519,7 @@ Full tables are in `results/development-2026-12-01-reviewed/report.md`. Estimate
 
 ## 6. Reviewer effort
 
-Not yet run. The design the team agreed is a small crossover on development families.
+Deferred for now by Justin's December 2 closeout confirmation. No reviewer-efficiency claim is measured. The design retained for future work is a small crossover on development families.
 
 - **Reviewers.** Two teammates who did not annotate the family they review.
 - **Material.** One table, one figure, and one listing, 20 to 30 components per reviewer.
@@ -532,7 +532,7 @@ The workflow itself was run in a real browser on the 64 ANB020-004 components, w
 
 ## 6a. Adjudicating unmatched links
 
-Not yet run. A link the scorer leaves unmatched may still be an equivalent valid span. Before it counts as unsupported:
+Deferred for now by Justin's December 2 closeout confirmation. A link the scorer leaves unmatched may still be an equivalent valid span, so evidence precision is not established. The retained procedure for future work is:
 
 1. `benchmark/adjudication.py export` writes one row per unmatched link, with the component, its context, the proposed quotation and passage, and the reference rationale and quotations. Links proposed by several systems appear once. The system name is kept in a separate key file.
 2. A person who built none of the three systems rules on each row as equivalent, unsupported, or unsure, with a reason, and does not see the key.
@@ -579,7 +579,45 @@ The cause list for unmatched links still applies to the adjudication in section 
 
 ## 8. Held-out evaluation
 
-Not run. One person runs it once.
+Run once, on December 2, 2026. The full report is [results/held-out-2026-12-02/report.md](../results/held-out-2026-12-02/report.md), and `benchmark/final-evaluation-record.json` is the runner's record of the single run.
+
+### Results
+
+One run of each system on the 82 components of the three held-out trials, from the tagged freeze `evaluation-freeze-2026-12-02` (commit `105b3e5`), scored against the signed-off references.
+
+| System | Statuses correct, of 82 | TAPS-2, of 8 | E-SEE, of 33 | MARCH-PFIC, of 41 | Reference passages found, of 147 | Components with all evidence, of 76 | Quotations found on the cited page |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Agent | 73 | 7 | 31 | 35 | 102 | 45 | 265 of 265 |
+| Two-pass LLM | 74 | 7 | 31 | 36 | 97 | 40 | 240 of 240 |
+| General-purpose LLM | 73 | 7 | 30 | 36 | 96 | 39 | 235 of 235 |
+| Keyword search, ten candidates | no judgment | | | | 46 | 12 | none cited |
+
+By what development saw of the answers: on the 18 components whose answers were exposed, the agent has 14, the two-pass LLM 15, and the general-purpose LLM 14. On the 64 others each has 59. TAPS-2, the one trial with no exposed answer, is the first trial column above.
+
+By reference answer, of 60 supported, 14 partially supported, 6 not found, and 2 needs review: every system has 59 of 60 supported and 8 of 14 partially supported. Not found is 4, 5, and 5 of 6 in the order of the table. Needs review is 2, 2, and 1 of 2. The partially supported class is the weak one for every system: four to six of those labels are called supported.
+
+What the run supports. The three systems are within one component of each other on status. On development the second call added about three correct statuses of 82. Here it adds one, on a needs-review component of E-SEE where the conflict check changed the status, and the agent adds none over one call. One run of a system on development differed from another by up to three components, so this run does not rank the systems. The agent cites more of the reference evidence than the other two, 102 passages against 97 and 96. No system produced a quotation that was not on its page.
+
+Estimated API cost of the twelve runs: $16.12.
+
+### How it was run, and where that departs from the plan below
+
+- The plan was that someone who is not tuning the agent applies the reviewer's entries and runs the evaluation, and that the session developing the systems stays out of the held-out references. On December 2 the team lifted that rule so the evaluation could be run before the final presentation, and that session did all of it. Kareem Malhis reported the team's agreement to the session, which could not confirm it with the other two members. `benchmark/exposure-record.json` records this under `access_after_the_freeze`.
+- What still holds: the 22 system files were frozen on December 1 and unchanged when the references were opened, the runner checked the freeze before opening any reference, and the report keeps the 18 exposed components apart.
+- All 18 held-out entries of the reviewer's file were applied as written. One of them needed an open question the file did not give. It was written from the reviewer's own reason, is in `benchmark/held_out/review-2026-12-01-supplement.jsonl`, and affects no score. It had not been read by the reviewer when the test ran; Justin subsequently confirmed her approval during closeout.
+- The sign-off of the three held-out trials is recorded under Richa Singh's name with the date December 2, on Kareem Malhis's report. She did not run the command herself.
+- TAPS-2 fails the validator's check against its SAP file on two of its seven anchors. Its SAP is a typeset article whose text layer writes fi as one ligature character. One recorded span is five characters off. One quotation is spelled with plain letters, so no cited passage can contain it in the text the systems and the evaluation read. That is one of the 42 distinct held-out anchors, and it counts against every system alike. The records were left as reviewed, and no system file was changed to read ligatures.
+- The freeze tag was initially present only in the checkout that made the run. Closeout published `evaluation-freeze-2026-12-02` at the original commit `105b3e5`.
+
+### Presentation closeout
+
+Justin Wang subsequently confirmed Richa's approval of the current held-out reference records and the supplemental analysis-visit question, confirmed the evaluation waiver, and deferred the reviewer-time study and citation adjudication for now. This records Justin's explicit confirmation, rather than a direct exchange between Richa and this agent. The earlier account above describes what was known when the test ran. [The closeout record](closeout-2026-12-02.md) preserves the confirmation and current scope.
+
+The TAPS-2 diagnostic was checked again against the checksummed source PDF. All seven distinct anchors and their spans pass on the closeout Mac with Ghostscript 10.05.1; the scorer's extraction also contains the quotations. The original failure is therefore extraction-environment dependent. No frozen score or reference was overwritten. A separate [post-hoc sensitivity analysis](../results/held-out-2026-12-02/taps2-sensitivity.md) shows the conditional denominator adjustment and bounds on an anchor-only repair for the two affected components. These are scenarios, not new measured scores or another model run.
+
+The held-out run verifies 265/265 agent quotations, but 171 overlap no reference anchor; the analogous counts are 152 for the two-pass LLM and 150 for the one-pass LLM. Without the deferred human adjudication, these counts do not measure evidence precision. Without the deferred reviewer study, the project makes no measured efficiency claim.
+
+The rest of this section is the plan as it was written before the run.
 
 Before the freeze, the held-out decisions of the review of December 1 have to be applied by a person who is not tuning the agent:
 

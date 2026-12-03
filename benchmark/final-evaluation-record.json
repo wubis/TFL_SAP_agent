@@ -1,0 +1,1860 @@
+{
+ "status": "completed",
+ "started_at": "2026-12-03T03:30:30+00:00",
+ "frozen_config": {
+  "path": "benchmark/frozen-config-2026-12-02.json",
+  "sha256": "0cded2e0af2365658c825cdf116188b40ee67b10bf44116c1b4f6154f08756a5"
+ },
+ "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+ "systems": {
+  "agent": [
+   "ISRCTN11079129",
+   "NCT03905330",
+   "NCT03975894"
+  ],
+  "llm_baseline": [
+   "ISRCTN11079129",
+   "NCT03905330",
+   "NCT03975894"
+  ],
+  "llm_two_pass": [
+   "ISRCTN11079129",
+   "NCT03905330",
+   "NCT03975894"
+  ],
+  "keyword_search": [
+   "ISRCTN11079129",
+   "NCT03905330",
+   "NCT03975894"
+  ]
+ },
+ "results": {
+  "partition": "held_out",
+  "systems": {
+   "agent": {
+    "families": {
+     "NCT03975894": {
+      "group": "NCT03975894",
+      "components": 8,
+      "status_correct": 7,
+      "status_accuracy": 0.875,
+      "proposed_links": 20,
+      "matched_links": 7,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.35,
+      "reference_anchors": 11,
+      "matched_anchors": 7,
+      "anchor_recall": 0.636,
+      "quoted_anchors": 6,
+      "anchor_recall_quotation_level": 0.545,
+      "quoting_links": 6,
+      "verified_links_overlapping_no_anchor": 14,
+      "complete_components": 3,
+      "complete_components_quotation_level": 2,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 1,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 1
+      }
+     },
+     "ISRCTN11079129": {
+      "group": "ISRCTN11079129",
+      "components": 33,
+      "status_correct": 31,
+      "status_accuracy": 0.939,
+      "proposed_links": 102,
+      "matched_links": 55,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.539,
+      "reference_anchors": 60,
+      "matched_anchors": 52,
+      "anchor_recall": 0.867,
+      "quoted_anchors": 46,
+      "anchor_recall_quotation_level": 0.767,
+      "quoting_links": 46,
+      "verified_links_overlapping_no_anchor": 56,
+      "complete_components": 26,
+      "complete_components_quotation_level": 21,
+      "components_with_citations": 33,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "partially_supported->partially_supported": 3,
+       "partially_supported->supported": 2,
+       "supported->supported": 27
+      }
+     },
+     "NCT03905330": {
+      "group": "NCT03905330",
+      "components": 41,
+      "status_correct": 35,
+      "status_accuracy": 0.854,
+      "proposed_links": 143,
+      "matched_links": 49,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.343,
+      "reference_anchors": 76,
+      "matched_anchors": 43,
+      "anchor_recall": 0.566,
+      "quoted_anchors": 41,
+      "anchor_recall_quotation_level": 0.539,
+      "quoting_links": 42,
+      "verified_links_overlapping_no_anchor": 101,
+      "complete_components": 16,
+      "complete_components_quotation_level": 15,
+      "components_with_citations": 36,
+      "links_where_reference_has_none": 8,
+      "reference_not_found": 5,
+      "correct_abstentions": 3,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 3,
+       "not_found_in_supplied_sap->partially_supported": 2,
+       "partially_supported->supported": 4,
+       "supported->supported": 31
+      }
+     }
+    },
+    "pooled": {
+     "all": {
+      "group": "all",
+      "components": 82,
+      "status_correct": 73,
+      "status_accuracy": 0.89,
+      "proposed_links": 265,
+      "matched_links": 111,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.419,
+      "reference_anchors": 147,
+      "matched_anchors": 102,
+      "anchor_recall": 0.694,
+      "quoted_anchors": 93,
+      "anchor_recall_quotation_level": 0.633,
+      "quoting_links": 94,
+      "verified_links_overlapping_no_anchor": 171,
+      "complete_components": 45,
+      "complete_components_quotation_level": 38,
+      "components_with_citations": 76,
+      "links_where_reference_has_none": 8,
+      "reference_not_found": 6,
+      "correct_abstentions": 4,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 2,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 4,
+       "not_found_in_supplied_sap->partially_supported": 2,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 6,
+       "supported->partially_supported": 1,
+       "supported->supported": 59
+      }
+     },
+     "answers exposed to development": {
+      "group": "answers exposed to development",
+      "components": 18,
+      "status_correct": 14,
+      "status_accuracy": 0.778,
+      "proposed_links": 49,
+      "matched_links": 16,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.327,
+      "reference_anchors": 19,
+      "matched_anchors": 19,
+      "anchor_recall": 1.0,
+      "quoted_anchors": 16,
+      "anchor_recall_quotation_level": 0.842,
+      "quoting_links": 16,
+      "verified_links_overlapping_no_anchor": 33,
+      "complete_components": 14,
+      "complete_components_quotation_level": 11,
+      "components_with_citations": 14,
+      "links_where_reference_has_none": 8,
+      "reference_not_found": 4,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "not_found_in_supplied_sap->partially_supported": 2,
+       "partially_supported->partially_supported": 2,
+       "partially_supported->supported": 2,
+       "supported->supported": 9
+      }
+     },
+     "answers not directly exposed": {
+      "group": "answers not directly exposed",
+      "components": 64,
+      "status_correct": 59,
+      "status_accuracy": 0.922,
+      "proposed_links": 216,
+      "matched_links": 95,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.44,
+      "reference_anchors": 128,
+      "matched_anchors": 83,
+      "anchor_recall": 0.648,
+      "quoted_anchors": 77,
+      "anchor_recall_quotation_level": 0.602,
+      "quoting_links": 78,
+      "verified_links_overlapping_no_anchor": 138,
+      "complete_components": 31,
+      "complete_components_quotation_level": 27,
+      "components_with_citations": 62,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 2,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "partially_supported->partially_supported": 6,
+       "partially_supported->supported": 4,
+       "supported->partially_supported": 1,
+       "supported->supported": 50
+      }
+     },
+     "case: evidence_across_multiple_sections": {
+      "group": "case: evidence_across_multiple_sections",
+      "components": 45,
+      "status_correct": 42,
+      "status_accuracy": 0.933,
+      "proposed_links": 166,
+      "matched_links": 79,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.476,
+      "reference_anchors": 110,
+      "matched_anchors": 69,
+      "anchor_recall": 0.627,
+      "quoted_anchors": 64,
+      "anchor_recall_quotation_level": 0.582,
+      "quoting_links": 64,
+      "verified_links_overlapping_no_anchor": 102,
+      "complete_components": 18,
+      "complete_components_quotation_level": 15,
+      "components_with_citations": 45,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "partially_supported->partially_supported": 3,
+       "partially_supported->supported": 3,
+       "supported->supported": 38
+      }
+     },
+     "case: incomplete_specification": {
+      "group": "case: incomplete_specification",
+      "components": 14,
+      "status_correct": 8,
+      "status_accuracy": 0.571,
+      "proposed_links": 47,
+      "matched_links": 22,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.468,
+      "reference_anchors": 24,
+      "matched_anchors": 21,
+      "anchor_recall": 0.875,
+      "quoted_anchors": 17,
+      "anchor_recall_quotation_level": 0.708,
+      "quoting_links": 17,
+      "verified_links_overlapping_no_anchor": 30,
+      "complete_components": 11,
+      "complete_components_quotation_level": 8,
+      "components_with_citations": 14,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 6
+      }
+     },
+     "case: similar_analysis_different_population": {
+      "group": "case: similar_analysis_different_population",
+      "components": 11,
+      "status_correct": 10,
+      "status_accuracy": 0.909,
+      "proposed_links": 28,
+      "matched_links": 9,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.321,
+      "reference_anchors": 12,
+      "matched_anchors": 12,
+      "anchor_recall": 1.0,
+      "quoted_anchors": 9,
+      "anchor_recall_quotation_level": 0.75,
+      "quoting_links": 9,
+      "verified_links_overlapping_no_anchor": 19,
+      "complete_components": 9,
+      "complete_components_quotation_level": 6,
+      "components_with_citations": 9,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 2,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "supported->supported": 9
+      }
+     },
+     "case: unsupported_footnote": {
+      "group": "case: unsupported_footnote",
+      "components": 2,
+      "status_correct": 1,
+      "status_accuracy": 0.5,
+      "proposed_links": 3,
+      "matched_links": 0,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.0,
+      "reference_anchors": 0,
+      "matched_anchors": 0,
+      "anchor_recall": null,
+      "quoted_anchors": 0,
+      "anchor_recall_quotation_level": null,
+      "quoting_links": 0,
+      "verified_links_overlapping_no_anchor": 3,
+      "complete_components": 0,
+      "complete_components_quotation_level": 0,
+      "components_with_citations": 0,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 2,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "not_found_in_supplied_sap->partially_supported": 1
+      }
+     },
+     "figure": {
+      "group": "figure",
+      "components": 7,
+      "status_correct": 7,
+      "status_accuracy": 1.0,
+      "proposed_links": 18,
+      "matched_links": 11,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.611,
+      "reference_anchors": 13,
+      "matched_anchors": 10,
+      "anchor_recall": 0.769,
+      "quoted_anchors": 9,
+      "anchor_recall_quotation_level": 0.692,
+      "quoting_links": 9,
+      "verified_links_overlapping_no_anchor": 9,
+      "complete_components": 5,
+      "complete_components_quotation_level": 4,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "supported->supported": 6
+      }
+     },
+     "listing": {
+      "group": "listing",
+      "components": 20,
+      "status_correct": 14,
+      "status_accuracy": 0.7,
+      "proposed_links": 69,
+      "matched_links": 22,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.319,
+      "reference_anchors": 25,
+      "matched_anchors": 20,
+      "anchor_recall": 0.8,
+      "quoted_anchors": 19,
+      "anchor_recall_quotation_level": 0.76,
+      "quoting_links": 19,
+      "verified_links_overlapping_no_anchor": 50,
+      "complete_components": 12,
+      "complete_components_quotation_level": 11,
+      "components_with_citations": 16,
+      "links_where_reference_has_none": 8,
+      "reference_not_found": 4,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "not_found_in_supplied_sap->partially_supported": 2,
+       "partially_supported->supported": 4,
+       "supported->supported": 11
+      }
+     },
+     "table": {
+      "group": "table",
+      "components": 55,
+      "status_correct": 52,
+      "status_accuracy": 0.945,
+      "proposed_links": 178,
+      "matched_links": 78,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.438,
+      "reference_anchors": 109,
+      "matched_anchors": 72,
+      "anchor_recall": 0.661,
+      "quoted_anchors": 65,
+      "anchor_recall_quotation_level": 0.596,
+      "quoting_links": 66,
+      "verified_links_overlapping_no_anchor": 112,
+      "complete_components": 28,
+      "complete_components_quotation_level": 23,
+      "components_with_citations": 53,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 2,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 2,
+       "supported->partially_supported": 1,
+       "supported->supported": 42
+      }
+     },
+     "trial with no exposed answer": {
+      "group": "trial with no exposed answer",
+      "components": 8,
+      "status_correct": 7,
+      "status_accuracy": 0.875,
+      "proposed_links": 20,
+      "matched_links": 7,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.35,
+      "reference_anchors": 11,
+      "matched_anchors": 7,
+      "anchor_recall": 0.636,
+      "quoted_anchors": 6,
+      "anchor_recall_quotation_level": 0.545,
+      "quoting_links": 6,
+      "verified_links_overlapping_no_anchor": 14,
+      "complete_components": 3,
+      "complete_components_quotation_level": 2,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 1,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 1
+      }
+     }
+    },
+    "citation_accuracy": {
+     "checked_against": [
+      "the SAP PDF"
+     ],
+     "citations": 265,
+     "verified": 265,
+     "rate": 1.0,
+     "by_group": {
+      "answers exposed to development": {
+       "citations": 49,
+       "verified": 49,
+       "rate": 1.0
+      },
+      "answers not directly exposed": {
+       "citations": 216,
+       "verified": 216,
+       "rate": 1.0
+      },
+      "trial with no exposed answer": {
+       "citations": 20,
+       "verified": 20,
+       "rate": 1.0
+      }
+     }
+    }
+   },
+   "llm_baseline": {
+    "families": {
+     "NCT03975894": {
+      "group": "NCT03975894",
+      "components": 8,
+      "status_correct": 7,
+      "status_accuracy": 0.875,
+      "proposed_links": 15,
+      "matched_links": 6,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.4,
+      "reference_anchors": 11,
+      "matched_anchors": 6,
+      "anchor_recall": 0.545,
+      "quoted_anchors": 6,
+      "anchor_recall_quotation_level": 0.545,
+      "quoting_links": 6,
+      "verified_links_overlapping_no_anchor": 9,
+      "complete_components": 2,
+      "complete_components_quotation_level": 2,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 1,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 1
+      }
+     },
+     "ISRCTN11079129": {
+      "group": "ISRCTN11079129",
+      "components": 33,
+      "status_correct": 30,
+      "status_accuracy": 0.909,
+      "proposed_links": 95,
+      "matched_links": 47,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.495,
+      "reference_anchors": 60,
+      "matched_anchors": 47,
+      "anchor_recall": 0.783,
+      "quoted_anchors": 41,
+      "anchor_recall_quotation_level": 0.683,
+      "quoting_links": 41,
+      "verified_links_overlapping_no_anchor": 54,
+      "complete_components": 21,
+      "complete_components_quotation_level": 16,
+      "components_with_citations": 33,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->partially_supported": 1,
+       "partially_supported->partially_supported": 3,
+       "partially_supported->supported": 2,
+       "supported->supported": 27
+      }
+     },
+     "NCT03905330": {
+      "group": "NCT03905330",
+      "components": 41,
+      "status_correct": 36,
+      "status_accuracy": 0.878,
+      "proposed_links": 125,
+      "matched_links": 48,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.384,
+      "reference_anchors": 76,
+      "matched_anchors": 43,
+      "anchor_recall": 0.566,
+      "quoted_anchors": 38,
+      "anchor_recall_quotation_level": 0.5,
+      "quoting_links": 38,
+      "verified_links_overlapping_no_anchor": 87,
+      "complete_components": 16,
+      "complete_components_quotation_level": 14,
+      "components_with_citations": 36,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 5,
+      "correct_abstentions": 4,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 4,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->supported": 3,
+       "supported->supported": 31
+      }
+     }
+    },
+    "pooled": {
+     "all": {
+      "group": "all",
+      "components": 82,
+      "status_correct": 73,
+      "status_accuracy": 0.89,
+      "proposed_links": 235,
+      "matched_links": 101,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.43,
+      "reference_anchors": 147,
+      "matched_anchors": 96,
+      "anchor_recall": 0.653,
+      "quoted_anchors": 85,
+      "anchor_recall_quotation_level": 0.578,
+      "quoting_links": 85,
+      "verified_links_overlapping_no_anchor": 150,
+      "complete_components": 39,
+      "complete_components_quotation_level": 32,
+      "components_with_citations": 76,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 6,
+      "correct_abstentions": 5,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "needs_review->partially_supported": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 5,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 59
+      }
+     },
+     "answers exposed to development": {
+      "group": "answers exposed to development",
+      "components": 18,
+      "status_correct": 14,
+      "status_accuracy": 0.778,
+      "proposed_links": 36,
+      "matched_links": 13,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.361,
+      "reference_anchors": 19,
+      "matched_anchors": 16,
+      "anchor_recall": 0.842,
+      "quoted_anchors": 13,
+      "anchor_recall_quotation_level": 0.684,
+      "quoting_links": 13,
+      "verified_links_overlapping_no_anchor": 23,
+      "complete_components": 12,
+      "complete_components_quotation_level": 9,
+      "components_with_citations": 14,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 4,
+      "correct_abstentions": 3,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->partially_supported": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 3,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 2,
+       "partially_supported->supported": 1,
+       "supported->supported": 9
+      }
+     },
+     "answers not directly exposed": {
+      "group": "answers not directly exposed",
+      "components": 64,
+      "status_correct": 59,
+      "status_accuracy": 0.922,
+      "proposed_links": 199,
+      "matched_links": 88,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.442,
+      "reference_anchors": 128,
+      "matched_anchors": 80,
+      "anchor_recall": 0.625,
+      "quoted_anchors": 72,
+      "anchor_recall_quotation_level": 0.562,
+      "quoting_links": 72,
+      "verified_links_overlapping_no_anchor": 127,
+      "complete_components": 27,
+      "complete_components_quotation_level": 23,
+      "components_with_citations": 62,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 2,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "partially_supported->partially_supported": 6,
+       "partially_supported->supported": 4,
+       "supported->partially_supported": 1,
+       "supported->supported": 50
+      }
+     },
+     "case: evidence_across_multiple_sections": {
+      "group": "case: evidence_across_multiple_sections",
+      "components": 45,
+      "status_correct": 41,
+      "status_accuracy": 0.911,
+      "proposed_links": 154,
+      "matched_links": 73,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.474,
+      "reference_anchors": 110,
+      "matched_anchors": 66,
+      "anchor_recall": 0.6,
+      "quoted_anchors": 60,
+      "anchor_recall_quotation_level": 0.545,
+      "quoting_links": 60,
+      "verified_links_overlapping_no_anchor": 94,
+      "complete_components": 14,
+      "complete_components_quotation_level": 12,
+      "components_with_citations": 45,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->partially_supported": 1,
+       "partially_supported->partially_supported": 3,
+       "partially_supported->supported": 3,
+       "supported->supported": 38
+      }
+     },
+     "case: incomplete_specification": {
+      "group": "case: incomplete_specification",
+      "components": 14,
+      "status_correct": 8,
+      "status_accuracy": 0.571,
+      "proposed_links": 35,
+      "matched_links": 17,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.486,
+      "reference_anchors": 24,
+      "matched_anchors": 17,
+      "anchor_recall": 0.708,
+      "quoted_anchors": 14,
+      "anchor_recall_quotation_level": 0.583,
+      "quoting_links": 14,
+      "verified_links_overlapping_no_anchor": 21,
+      "complete_components": 8,
+      "complete_components_quotation_level": 6,
+      "components_with_citations": 14,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 5
+      }
+     },
+     "case: similar_analysis_different_population": {
+      "group": "case: similar_analysis_different_population",
+      "components": 11,
+      "status_correct": 10,
+      "status_accuracy": 0.909,
+      "proposed_links": 27,
+      "matched_links": 9,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.333,
+      "reference_anchors": 12,
+      "matched_anchors": 12,
+      "anchor_recall": 1.0,
+      "quoted_anchors": 9,
+      "anchor_recall_quotation_level": 0.75,
+      "quoting_links": 9,
+      "verified_links_overlapping_no_anchor": 18,
+      "complete_components": 9,
+      "complete_components_quotation_level": 6,
+      "components_with_citations": 9,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 2,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "supported->supported": 9
+      }
+     },
+     "case: unsupported_footnote": {
+      "group": "case: unsupported_footnote",
+      "components": 2,
+      "status_correct": 1,
+      "status_accuracy": 0.5,
+      "proposed_links": 3,
+      "matched_links": 0,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.0,
+      "reference_anchors": 0,
+      "matched_anchors": 0,
+      "anchor_recall": null,
+      "quoted_anchors": 0,
+      "anchor_recall_quotation_level": null,
+      "quoting_links": 0,
+      "verified_links_overlapping_no_anchor": 3,
+      "complete_components": 0,
+      "complete_components_quotation_level": 0,
+      "components_with_citations": 0,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 2,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "not_found_in_supplied_sap->partially_supported": 1
+      }
+     },
+     "figure": {
+      "group": "figure",
+      "components": 7,
+      "status_correct": 6,
+      "status_accuracy": 0.857,
+      "proposed_links": 15,
+      "matched_links": 8,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.533,
+      "reference_anchors": 13,
+      "matched_anchors": 8,
+      "anchor_recall": 0.615,
+      "quoted_anchors": 7,
+      "anchor_recall_quotation_level": 0.538,
+      "quoting_links": 7,
+      "verified_links_overlapping_no_anchor": 8,
+      "complete_components": 3,
+      "complete_components_quotation_level": 2,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->partially_supported": 1,
+       "supported->supported": 6
+      }
+     },
+     "listing": {
+      "group": "listing",
+      "components": 20,
+      "status_correct": 15,
+      "status_accuracy": 0.75,
+      "proposed_links": 55,
+      "matched_links": 21,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.382,
+      "reference_anchors": 25,
+      "matched_anchors": 19,
+      "anchor_recall": 0.76,
+      "quoted_anchors": 15,
+      "anchor_recall_quotation_level": 0.6,
+      "quoting_links": 15,
+      "verified_links_overlapping_no_anchor": 40,
+      "complete_components": 11,
+      "complete_components_quotation_level": 9,
+      "components_with_citations": 16,
+      "links_where_reference_has_none": 3,
+      "reference_not_found": 4,
+      "correct_abstentions": 3,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 3,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->supported": 3,
+       "supported->supported": 11
+      }
+     },
+     "table": {
+      "group": "table",
+      "components": 55,
+      "status_correct": 52,
+      "status_accuracy": 0.945,
+      "proposed_links": 165,
+      "matched_links": 72,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.436,
+      "reference_anchors": 109,
+      "matched_anchors": 69,
+      "anchor_recall": 0.633,
+      "quoted_anchors": 63,
+      "anchor_recall_quotation_level": 0.578,
+      "quoting_links": 63,
+      "verified_links_overlapping_no_anchor": 102,
+      "complete_components": 25,
+      "complete_components_quotation_level": 21,
+      "components_with_citations": 53,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 2,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 2,
+       "supported->partially_supported": 1,
+       "supported->supported": 42
+      }
+     },
+     "trial with no exposed answer": {
+      "group": "trial with no exposed answer",
+      "components": 8,
+      "status_correct": 7,
+      "status_accuracy": 0.875,
+      "proposed_links": 15,
+      "matched_links": 6,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.4,
+      "reference_anchors": 11,
+      "matched_anchors": 6,
+      "anchor_recall": 0.545,
+      "quoted_anchors": 6,
+      "anchor_recall_quotation_level": 0.545,
+      "quoting_links": 6,
+      "verified_links_overlapping_no_anchor": 9,
+      "complete_components": 2,
+      "complete_components_quotation_level": 2,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 1,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 1
+      }
+     }
+    },
+    "citation_accuracy": {
+     "checked_against": [
+      "the SAP PDF"
+     ],
+     "citations": 235,
+     "verified": 235,
+     "rate": 1.0,
+     "by_group": {
+      "answers exposed to development": {
+       "citations": 36,
+       "verified": 36,
+       "rate": 1.0
+      },
+      "answers not directly exposed": {
+       "citations": 199,
+       "verified": 199,
+       "rate": 1.0
+      },
+      "trial with no exposed answer": {
+       "citations": 15,
+       "verified": 15,
+       "rate": 1.0
+      }
+     }
+    }
+   },
+   "llm_two_pass": {
+    "families": {
+     "NCT03975894": {
+      "group": "NCT03975894",
+      "components": 8,
+      "status_correct": 7,
+      "status_accuracy": 0.875,
+      "proposed_links": 17,
+      "matched_links": 7,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.412,
+      "reference_anchors": 11,
+      "matched_anchors": 7,
+      "anchor_recall": 0.636,
+      "quoted_anchors": 7,
+      "anchor_recall_quotation_level": 0.636,
+      "quoting_links": 7,
+      "verified_links_overlapping_no_anchor": 10,
+      "complete_components": 3,
+      "complete_components_quotation_level": 3,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 1,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 1
+      }
+     },
+     "ISRCTN11079129": {
+      "group": "ISRCTN11079129",
+      "components": 33,
+      "status_correct": 31,
+      "status_accuracy": 0.939,
+      "proposed_links": 99,
+      "matched_links": 50,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.505,
+      "reference_anchors": 60,
+      "matched_anchors": 48,
+      "anchor_recall": 0.8,
+      "quoted_anchors": 42,
+      "anchor_recall_quotation_level": 0.7,
+      "quoting_links": 42,
+      "verified_links_overlapping_no_anchor": 57,
+      "complete_components": 22,
+      "complete_components_quotation_level": 16,
+      "components_with_citations": 33,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "partially_supported->partially_supported": 3,
+       "partially_supported->supported": 2,
+       "supported->supported": 27
+      }
+     },
+     "NCT03905330": {
+      "group": "NCT03905330",
+      "components": 41,
+      "status_correct": 36,
+      "status_accuracy": 0.878,
+      "proposed_links": 124,
+      "matched_links": 49,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.395,
+      "reference_anchors": 76,
+      "matched_anchors": 42,
+      "anchor_recall": 0.553,
+      "quoted_anchors": 38,
+      "anchor_recall_quotation_level": 0.5,
+      "quoting_links": 39,
+      "verified_links_overlapping_no_anchor": 85,
+      "complete_components": 15,
+      "complete_components_quotation_level": 13,
+      "components_with_citations": 36,
+      "links_where_reference_has_none": 2,
+      "reference_not_found": 5,
+      "correct_abstentions": 4,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 4,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 2,
+       "partially_supported->supported": 2,
+       "supported->supported": 31
+      }
+     }
+    },
+    "pooled": {
+     "all": {
+      "group": "all",
+      "components": 82,
+      "status_correct": 74,
+      "status_accuracy": 0.902,
+      "proposed_links": 240,
+      "matched_links": 106,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.442,
+      "reference_anchors": 147,
+      "matched_anchors": 97,
+      "anchor_recall": 0.66,
+      "quoted_anchors": 87,
+      "anchor_recall_quotation_level": 0.592,
+      "quoting_links": 88,
+      "verified_links_overlapping_no_anchor": 152,
+      "complete_components": 40,
+      "complete_components_quotation_level": 32,
+      "components_with_citations": 76,
+      "links_where_reference_has_none": 2,
+      "reference_not_found": 6,
+      "correct_abstentions": 5,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 2,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 5,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 2,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 4,
+       "supported->partially_supported": 1,
+       "supported->supported": 59
+      }
+     },
+     "answers exposed to development": {
+      "group": "answers exposed to development",
+      "components": 18,
+      "status_correct": 15,
+      "status_accuracy": 0.833,
+      "proposed_links": 37,
+      "matched_links": 14,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.378,
+      "reference_anchors": 19,
+      "matched_anchors": 17,
+      "anchor_recall": 0.895,
+      "quoted_anchors": 14,
+      "anchor_recall_quotation_level": 0.737,
+      "quoting_links": 14,
+      "verified_links_overlapping_no_anchor": 23,
+      "complete_components": 13,
+      "complete_components_quotation_level": 10,
+      "components_with_citations": 14,
+      "links_where_reference_has_none": 2,
+      "reference_not_found": 4,
+      "correct_abstentions": 3,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 3,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 2,
+       "partially_supported->supported": 1,
+       "supported->supported": 9
+      }
+     },
+     "answers not directly exposed": {
+      "group": "answers not directly exposed",
+      "components": 64,
+      "status_correct": 59,
+      "status_accuracy": 0.922,
+      "proposed_links": 203,
+      "matched_links": 92,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.453,
+      "reference_anchors": 128,
+      "matched_anchors": 80,
+      "anchor_recall": 0.625,
+      "quoted_anchors": 73,
+      "anchor_recall_quotation_level": 0.57,
+      "quoting_links": 74,
+      "verified_links_overlapping_no_anchor": 129,
+      "complete_components": 27,
+      "complete_components_quotation_level": 22,
+      "components_with_citations": 62,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 2,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 6,
+       "partially_supported->supported": 3,
+       "supported->partially_supported": 1,
+       "supported->supported": 50
+      }
+     },
+     "case: evidence_across_multiple_sections": {
+      "group": "case: evidence_across_multiple_sections",
+      "components": 45,
+      "status_correct": 42,
+      "status_accuracy": 0.933,
+      "proposed_links": 157,
+      "matched_links": 76,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.484,
+      "reference_anchors": 110,
+      "matched_anchors": 66,
+      "anchor_recall": 0.6,
+      "quoted_anchors": 61,
+      "anchor_recall_quotation_level": 0.555,
+      "quoting_links": 61,
+      "verified_links_overlapping_no_anchor": 96,
+      "complete_components": 14,
+      "complete_components_quotation_level": 11,
+      "components_with_citations": 45,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "partially_supported->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 3,
+       "partially_supported->supported": 2,
+       "supported->supported": 38
+      }
+     },
+     "case: incomplete_specification": {
+      "group": "case: incomplete_specification",
+      "components": 14,
+      "status_correct": 8,
+      "status_accuracy": 0.571,
+      "proposed_links": 34,
+      "matched_links": 18,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.529,
+      "reference_anchors": 24,
+      "matched_anchors": 17,
+      "anchor_recall": 0.708,
+      "quoted_anchors": 15,
+      "anchor_recall_quotation_level": 0.625,
+      "quoting_links": 15,
+      "verified_links_overlapping_no_anchor": 19,
+      "complete_components": 9,
+      "complete_components_quotation_level": 7,
+      "components_with_citations": 14,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "partially_supported->not_found_in_supplied_sap": 2,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 4
+      }
+     },
+     "case: similar_analysis_different_population": {
+      "group": "case: similar_analysis_different_population",
+      "components": 11,
+      "status_correct": 11,
+      "status_accuracy": 1.0,
+      "proposed_links": 24,
+      "matched_links": 9,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.375,
+      "reference_anchors": 12,
+      "matched_anchors": 12,
+      "anchor_recall": 1.0,
+      "quoted_anchors": 9,
+      "anchor_recall_quotation_level": 0.75,
+      "quoting_links": 9,
+      "verified_links_overlapping_no_anchor": 15,
+      "complete_components": 9,
+      "complete_components_quotation_level": 6,
+      "components_with_citations": 9,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 2,
+      "correct_abstentions": 2,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 2,
+       "supported->supported": 9
+      }
+     },
+     "case: unsupported_footnote": {
+      "group": "case: unsupported_footnote",
+      "components": 2,
+      "status_correct": 1,
+      "status_accuracy": 0.5,
+      "proposed_links": 2,
+      "matched_links": 0,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.0,
+      "reference_anchors": 0,
+      "matched_anchors": 0,
+      "anchor_recall": null,
+      "quoted_anchors": 0,
+      "anchor_recall_quotation_level": null,
+      "quoting_links": 0,
+      "verified_links_overlapping_no_anchor": 2,
+      "complete_components": 0,
+      "complete_components_quotation_level": 0,
+      "components_with_citations": 0,
+      "links_where_reference_has_none": 2,
+      "reference_not_found": 2,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "not_found_in_supplied_sap->partially_supported": 1
+      }
+     },
+     "figure": {
+      "group": "figure",
+      "components": 7,
+      "status_correct": 7,
+      "status_accuracy": 1.0,
+      "proposed_links": 15,
+      "matched_links": 8,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.533,
+      "reference_anchors": 13,
+      "matched_anchors": 8,
+      "anchor_recall": 0.615,
+      "quoted_anchors": 7,
+      "anchor_recall_quotation_level": 0.538,
+      "quoting_links": 7,
+      "verified_links_overlapping_no_anchor": 8,
+      "complete_components": 3,
+      "complete_components_quotation_level": 2,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 0,
+      "correct_abstentions": 0,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "supported->supported": 6
+      }
+     },
+     "listing": {
+      "group": "listing",
+      "components": 20,
+      "status_correct": 16,
+      "status_accuracy": 0.8,
+      "proposed_links": 46,
+      "matched_links": 20,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.435,
+      "reference_anchors": 25,
+      "matched_anchors": 17,
+      "anchor_recall": 0.68,
+      "quoted_anchors": 15,
+      "anchor_recall_quotation_level": 0.6,
+      "quoting_links": 15,
+      "verified_links_overlapping_no_anchor": 31,
+      "complete_components": 10,
+      "complete_components_quotation_level": 9,
+      "components_with_citations": 16,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 4,
+      "correct_abstentions": 4,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "needs_review->needs_review": 1,
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 4,
+       "partially_supported->not_found_in_supplied_sap": 2,
+       "partially_supported->supported": 2,
+       "supported->supported": 11
+      }
+     },
+     "table": {
+      "group": "table",
+      "components": 55,
+      "status_correct": 51,
+      "status_accuracy": 0.927,
+      "proposed_links": 179,
+      "matched_links": 78,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.436,
+      "reference_anchors": 109,
+      "matched_anchors": 72,
+      "anchor_recall": 0.661,
+      "quoted_anchors": 65,
+      "anchor_recall_quotation_level": 0.596,
+      "quoting_links": 66,
+      "verified_links_overlapping_no_anchor": 113,
+      "complete_components": 27,
+      "complete_components_quotation_level": 21,
+      "components_with_citations": 53,
+      "links_where_reference_has_none": 2,
+      "reference_not_found": 2,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "not_found_in_supplied_sap->partially_supported": 1,
+       "partially_supported->partially_supported": 8,
+       "partially_supported->supported": 2,
+       "supported->partially_supported": 1,
+       "supported->supported": 42
+      }
+     },
+     "trial with no exposed answer": {
+      "group": "trial with no exposed answer",
+      "components": 8,
+      "status_correct": 7,
+      "status_accuracy": 0.875,
+      "proposed_links": 17,
+      "matched_links": 7,
+      "unverified_links": 0,
+      "link_precision_proxy": 0.412,
+      "reference_anchors": 11,
+      "matched_anchors": 7,
+      "anchor_recall": 0.636,
+      "quoted_anchors": 7,
+      "anchor_recall_quotation_level": 0.636,
+      "quoting_links": 7,
+      "verified_links_overlapping_no_anchor": 10,
+      "complete_components": 3,
+      "complete_components_quotation_level": 3,
+      "components_with_citations": 7,
+      "links_where_reference_has_none": 0,
+      "reference_not_found": 1,
+      "correct_abstentions": 1,
+      "deferred_without_links": 0,
+      "status_confusion_reference_to_proposed": {
+       "not_found_in_supplied_sap->not_found_in_supplied_sap": 1,
+       "partially_supported->partially_supported": 5,
+       "supported->partially_supported": 1,
+       "supported->supported": 1
+      }
+     }
+    },
+    "citation_accuracy": {
+     "checked_against": [
+      "the SAP PDF"
+     ],
+     "citations": 240,
+     "verified": 240,
+     "rate": 1.0,
+     "by_group": {
+      "answers exposed to development": {
+       "citations": 37,
+       "verified": 37,
+       "rate": 1.0
+      },
+      "answers not directly exposed": {
+       "citations": 203,
+       "verified": 203,
+       "rate": 1.0
+      },
+      "trial with no exposed answer": {
+       "citations": 17,
+       "verified": 17,
+       "rate": 1.0
+      }
+     }
+    }
+   }
+  },
+  "retrieval": {
+   "keyword_search": {
+    "families": {
+     "NCT03975894": [
+      {
+       "k": 1,
+       "matched_citation_anchors": 1,
+       "total_citation_anchors": 11,
+       "complete_components": 1,
+       "components_with_citations": 7
+      },
+      {
+       "k": 5,
+       "matched_citation_anchors": 4,
+       "total_citation_anchors": 11,
+       "complete_components": 1,
+       "components_with_citations": 7
+      },
+      {
+       "k": 10,
+       "matched_citation_anchors": 6,
+       "total_citation_anchors": 11,
+       "complete_components": 2,
+       "components_with_citations": 7
+      }
+     ],
+     "ISRCTN11079129": [
+      {
+       "k": 1,
+       "matched_citation_anchors": 2,
+       "total_citation_anchors": 60,
+       "complete_components": 0,
+       "components_with_citations": 33
+      },
+      {
+       "k": 5,
+       "matched_citation_anchors": 8,
+       "total_citation_anchors": 60,
+       "complete_components": 0,
+       "components_with_citations": 33
+      },
+      {
+       "k": 10,
+       "matched_citation_anchors": 18,
+       "total_citation_anchors": 60,
+       "complete_components": 4,
+       "components_with_citations": 33
+      }
+     ],
+     "NCT03905330": [
+      {
+       "k": 1,
+       "matched_citation_anchors": 6,
+       "total_citation_anchors": 76,
+       "complete_components": 3,
+       "components_with_citations": 36
+      },
+      {
+       "k": 5,
+       "matched_citation_anchors": 20,
+       "total_citation_anchors": 76,
+       "complete_components": 6,
+       "components_with_citations": 36
+      },
+      {
+       "k": 10,
+       "matched_citation_anchors": 22,
+       "total_citation_anchors": 76,
+       "complete_components": 6,
+       "components_with_citations": 36
+      }
+     ]
+    },
+    "pooled": {
+     "1": {
+      "matched_citation_anchors": 9,
+      "total_citation_anchors": 147,
+      "complete_components": 4,
+      "components_with_citations": 76
+     },
+     "5": {
+      "matched_citation_anchors": 32,
+      "total_citation_anchors": 147,
+      "complete_components": 7,
+      "components_with_citations": 76
+     },
+     "10": {
+      "matched_citation_anchors": 46,
+      "total_citation_anchors": 147,
+      "complete_components": 12,
+      "components_with_citations": 76
+     }
+    },
+    "by_group": {
+     "answers exposed to development": {
+      "families": [
+       "ISRCTN11079129",
+       "NCT03905330"
+      ],
+      "pooled": {
+       "1": {
+        "matched_citation_anchors": 0,
+        "total_citation_anchors": 19,
+        "complete_components": 0,
+        "components_with_citations": 14
+       },
+       "5": {
+        "matched_citation_anchors": 1,
+        "total_citation_anchors": 19,
+        "complete_components": 0,
+        "components_with_citations": 14
+       },
+       "10": {
+        "matched_citation_anchors": 1,
+        "total_citation_anchors": 19,
+        "complete_components": 0,
+        "components_with_citations": 14
+       }
+      }
+     },
+     "answers not directly exposed": {
+      "families": [
+       "ISRCTN11079129",
+       "NCT03905330",
+       "NCT03975894"
+      ],
+      "pooled": {
+       "1": {
+        "matched_citation_anchors": 9,
+        "total_citation_anchors": 128,
+        "complete_components": 4,
+        "components_with_citations": 62
+       },
+       "5": {
+        "matched_citation_anchors": 31,
+        "total_citation_anchors": 128,
+        "complete_components": 7,
+        "components_with_citations": 62
+       },
+       "10": {
+        "matched_citation_anchors": 45,
+        "total_citation_anchors": 128,
+        "complete_components": 12,
+        "components_with_citations": 62
+       }
+      }
+     },
+     "trial with no exposed answer": {
+      "families": [
+       "NCT03975894"
+      ],
+      "pooled": {
+       "1": {
+        "matched_citation_anchors": 1,
+        "total_citation_anchors": 11,
+        "complete_components": 1,
+        "components_with_citations": 7
+       },
+       "5": {
+        "matched_citation_anchors": 4,
+        "total_citation_anchors": 11,
+        "complete_components": 1,
+        "components_with_citations": 7
+       },
+       "10": {
+        "matched_citation_anchors": 6,
+        "total_citation_anchors": 11,
+        "complete_components": 2,
+        "components_with_citations": 7
+       }
+      }
+     }
+    }
+   }
+  },
+  "run_settings": {
+   "agent": {
+    "NCT03975894": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": true,
+      "context": "full",
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "first_candidates": 8,
+      "limit": null,
+      "max_lookups": 6,
+      "max_submissions": 2,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retrieval": "BM25",
+      "sap_text_cache": false,
+      "scanned_page_images": false,
+      "system": "agent",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    },
+    "ISRCTN11079129": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": true,
+      "context": "full",
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "first_candidates": 8,
+      "limit": null,
+      "max_lookups": 6,
+      "max_submissions": 2,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retrieval": "BM25",
+      "sap_text_cache": false,
+      "scanned_page_images": false,
+      "system": "agent",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    },
+    "NCT03905330": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": true,
+      "context": "full",
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "first_candidates": 8,
+      "limit": null,
+      "max_lookups": 6,
+      "max_submissions": 2,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retrieval": "BM25",
+      "sap_text_cache": false,
+      "scanned_page_images": false,
+      "system": "agent",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    }
+   },
+   "llm_baseline": {
+    "NCT03975894": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": false,
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "limit": null,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retries": 0,
+      "sap_text_cache": false,
+      "system": "llm_baseline",
+      "tools": "none",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    },
+    "ISRCTN11079129": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": false,
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "limit": null,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retries": 0,
+      "sap_text_cache": false,
+      "system": "llm_baseline",
+      "tools": "none",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    },
+    "NCT03905330": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": false,
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "limit": null,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retries": 0,
+      "sap_text_cache": false,
+      "system": "llm_baseline",
+      "tools": "none",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    }
+   },
+   "llm_two_pass": {
+    "NCT03975894": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": true,
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "limit": null,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retries": 0,
+      "sap_text_cache": false,
+      "system": "llm_two_pass",
+      "tools": "none",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    },
+    "ISRCTN11079129": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": true,
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "limit": null,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retries": 0,
+      "sap_text_cache": false,
+      "system": "llm_two_pass",
+      "tools": "none",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    },
+    "NCT03905330": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "conflict_check": true,
+      "effort": "medium",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "limit": null,
+      "model": "claude-opus-5-5",
+      "ocr": true,
+      "retries": 0,
+      "sap_text_cache": false,
+      "system": "llm_two_pass",
+      "tools": "none",
+      "uncommitted_changes": false
+     },
+     "served_models": [
+      "claude-opus-5-5"
+     ]
+    }
+   },
+   "keyword_search": {
+    "NCT03975894": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "method": "BM25",
+      "ocr": true,
+      "sap_text_cache": false,
+      "system": "keyword_search",
+      "top_k": 10,
+      "uncommitted_changes": false
+     },
+     "served_models": []
+    },
+    "ISRCTN11079129": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "method": "BM25",
+      "ocr": true,
+      "sap_text_cache": false,
+      "system": "keyword_search",
+      "top_k": 10,
+      "uncommitted_changes": false
+     },
+     "served_models": []
+    },
+    "NCT03905330": {
+     "settings": {
+      "code_commit": "105b3e5abb6da140975986abc823a06ad0ccd03c",
+      "code_fingerprint": "e9cb0744aba9ca8877fe76fae121ecd5f26151006c41678ffe92e40faf34e571",
+      "extractor": "ghostscript-txtwrite+column-order+tesseract-psm3-200dpi/4",
+      "method": "BM25",
+      "ocr": true,
+      "sap_text_cache": false,
+      "system": "keyword_search",
+      "top_k": 10,
+      "uncommitted_changes": false
+     },
+     "served_models": []
+    }
+   }
+  },
+  "families_scored": {
+   "agent": [
+    "ISRCTN11079129",
+    "NCT03905330",
+    "NCT03975894"
+   ],
+   "llm_baseline": [
+    "ISRCTN11079129",
+    "NCT03905330",
+    "NCT03975894"
+   ],
+   "llm_two_pass": [
+    "ISRCTN11079129",
+    "NCT03905330",
+    "NCT03975894"
+   ],
+   "keyword_search": [
+    "ISRCTN11079129",
+    "NCT03905330",
+    "NCT03975894"
+   ]
+  },
+  "partition_families": [
+   "ISRCTN11079129",
+   "NCT03905330",
+   "NCT03975894"
+  ],
+  "frozen_config": {
+   "path": "benchmark/frozen-config-2026-12-02.json",
+   "sha256": "0cded2e0af2365658c825cdf116188b40ee67b10bf44116c1b4f6154f08756a5"
+  }
+ }
+}
