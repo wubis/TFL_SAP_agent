@@ -52,7 +52,7 @@ Result on December 1, 2026: all 28 checks passed on this computer and against `h
 
 ## Static export
 
-`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, and the Results view when the export has one. It fails if the page asks for anything other than files.
+`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, the method page, and the Results view: every table on a copy with the full results, the pooled scores on a public copy, and no Results tab on a copy with neither. It fails if the page asks for anything other than files.
 
 ```sh
 python3 -m traceability.demo_export --out site

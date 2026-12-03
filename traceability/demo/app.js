@@ -35,7 +35,12 @@ const FINDING = {
   not_applicable: ["", "Not applicable"],
 };
 const DECISION = { accept: "Accepted", correct: "Corrected", reject: "Rejected", pending: "Pending" };
-const SYSTEM = { agent: "Traceability agent", llm_baseline: "General-purpose LLM", llm_two_pass: "Two-pass LLM", keyword_search: "Keyword search" };
+const SYSTEM = { agent: "Agent", llm_baseline: "One-pass LLM", llm_two_pass: "Two-pass LLM", keyword_search: "Keyword search" };
+// The results file names two systems at greater length. Every table of the Results view shows the short names.
+const SYSTEM_NAMES = { "Traceability agent": "Agent", "General-purpose LLM": "One-pass LLM" };
+const systemName = label => SYSTEM_NAMES[label] || label;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const dateText = iso => { const [year, month, day] = String(iso).split("-").map(Number); return `${MONTHS[month - 1]} ${day}, ${year}`; };
 // Why a difference the conflict check reported did not count, in the order code tests them.
 const SET_ASIDE = {
   label_value_in_label: "the value is not in the component's own label",
@@ -52,7 +57,7 @@ const reasons = slot => (slot.set_aside_because || []).map(name => SET_ASIDE[nam
 const state = {
   overview: null, trial: null, family: null, shell: null, selected: null,
   tab: "finding", source: "page", page: 1, quote: null, correcting: null,
-  run: null, keyword: {}, found: [],
+  run: null, keyword: {}, found: [], batch: null, resultsFor: null,
 };
 
 const squash = text => String(text || "").split(/\s+/).filter(Boolean).join(" ");
@@ -367,6 +372,8 @@ function renderList() {
     : STATIC ? (rows().some(row => row.systems.agent) ? `${rows().length} components · proposals shown as the agent made them`
         : "No saved agent run is part of this hosted copy for this trial.")
       : "No agent run is loaded for this trial.";
+  // The Results view follows the trial. An uploaded SAP shows its own runs, which change as labels are run and decided.
+  if (state.trial.uploaded || state.resultsFor !== state.family) renderResults();
 }
 
 function select(id) {
@@ -681,7 +688,7 @@ function renderTrace() {
   const shown = run && run.mode === "replay" ? run.shown : steps.length;
   const busy = run && !run.finished;
   const head = h("div", { class: "trace-head" },
-    live.enabled ? h("button", { class: "btn primary", disabled: busy || live.exhausted, onclick: runLive }, busy && run.mode === "live" ? "Running..." : "Run the agent now") : null,
+    live.enabled ? h("button", { class: "btn primary", disabled: busy || live.exhausted || !!batch(), onclick: runLive }, busy && run.mode === "live" ? "Running..." : "Run the agent now") : null,
     agent && agent.steps ? h("button", { class: "btn", disabled: busy, onclick: replay }, wasLive(agent) ? "Replay this run" : "Replay the saved run") : null,
     agent ? h("span", { class: "meta" }, [
       `${agent.model_calls || 0} model call${agent.model_calls === 1 ? "" : "s"}`,
@@ -783,9 +790,12 @@ function runLive() {
 
 // A live run on a hosted copy. For a trial of the copy the request names the component. For an uploaded SAP it
 // carries the SAP pages and the label. The reply is the stream of steps either way.
-async function runHosted(run, id) {
-  const family = state.family, row = rowOf(id), shell = state.trial.shells[row.component.shell_id];
-  const finish = message => { run.finished = true; if (message) toast(message); if (state.run === run) renderTrace(); };
+// It resolves to true when the run gave a result. A run that gave none leaves its reason in run.error.
+async function runHosted(run, id, own) {
+  const trial = own || state.trial, family = trial.family_id || state.family;
+  const row = trial.rows.find(item => item.component.component_id === id), shell = trial.shells[row.component.shell_id];
+  const finish = message => { run.finished = true; run.error = message; if (message) toast(message); if (state.run === run) renderTrace(); };
+  let result = false;
   try {
     const response = uploads[family]
       ? await hostedPost("trace", { ...uploadPart(family), component: row.component, output_type: shell.type })
@@ -803,10 +813,11 @@ async function runHosted(run, id) {
         const kind = (block.match(/^event: (.*)$/m) || [])[1], data = (block.match(/^data: (.*)$/m) || [])[1];
         if (!kind || !data) continue;
         const payload = JSON.parse(data);
-        if (kind === "step") { run.steps.push(payload); if (state.run === run) renderTrace(); continue; }
+        if (kind === "step") { run.steps.push(payload); if (state.run === run) renderTrace(); if (run.onStep) run.onStep(); continue; }
         ended = true;
         if (kind === "failed") { finish(payload.error); continue; }
         run.finished = true;
+        result = true;
         if (row.review && row.review.action !== "pending") toast(`The earlier decision (${row.review.action}) was on the previous proposal. This new proposal is pending.`);
         row.systems.agent = payload.agent;
         row.review = null;
@@ -820,6 +831,99 @@ async function runHosted(run, id) {
     }
     if (!ended) finish("The live run ended before its result arrived. Try again.");
   } catch (error) { finish(error.message); }
+  return result;
+}
+
+// ---- results of your own SAP ----------------------------------------------------------------------
+
+const batch = () => state.batch && !state.batch.finished ? state.batch : null;
+
+function batchText() {
+  const job = batch();
+  if (!job) return "";
+  const row = uploads[job.family].trial.rows.find(item => item.component.component_id === job.current);
+  return `Label ${job.done + 1} of ${job.total}${row ? `: ${row.component.label}` : ""} · ${job.steps} step${job.steps === 1 ? "" : "s"} so far`;
+}
+
+// Runs the agent on every label of the uploaded SAP that has no proposal yet. One label at a time, because the
+// function takes one run at a time. It stops at the first run that gives no result, so a limit is not hit over and over.
+async function runRemaining() {
+  const trial = state.trial;
+  if (batch() || !trial || !trial.uploaded) return;
+  const ids = trial.rows.filter(row => !row.systems.agent).map(row => row.component.component_id);
+  if (!ids.length) return;
+  const job = { family: trial.family_id, total: ids.length, done: 0, current: null, steps: 0, stop: false, finished: false, error: null };
+  const show = () => { if (state.family === job.family) { renderResults(); if (current()) renderTrace(); } };
+  state.batch = job;
+  for (const id of ids) {
+    if (job.stop) break;
+    const run = { mode: "live", steps: [], finished: false, id };
+    run.onStep = () => { job.steps = run.steps.length; const line = $("#batch-line"); if (line) line.textContent = batchText(); };
+    job.current = id;
+    job.steps = 0;
+    if (state.family === job.family && state.selected === id) state.run = run;
+    show();
+    if (!await runHosted(run, id, trial)) { job.error = run.error || "The run ended without a result."; break; }
+    job.done += 1;
+  }
+  job.finished = true;
+  job.current = null;
+  show();
+}
+
+function conflictText(check) {
+  if (!check) return "Not run";
+  if (check.usable_answer === false) return "Not checked";
+  const clashes = (check.slots || []).filter(counts);
+  if (clashes.length) return clashes.map(slot => `The label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'`).join("; ");
+  return (check.slots || []).some(slot => slot.relation === "different") ? "A difference was set aside" : "No conflict";
+}
+
+// The Results view when the trial is a SAP the visitor uploaded: what the agent did on it in this session.
+function renderUploadResults(box) {
+  const trial = state.trial, own = uploads[trial.family_id], list = trial.rows, live = state.overview.live;
+  const job = batch() && state.batch.family === trial.family_id ? state.batch : null;
+  const last = state.batch && state.batch.finished && state.batch.family === trial.family_id ? state.batch : null;
+  const ran = list.filter(row => row.systems.agent), left = list.length - ran.length, plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const tally = {};
+  for (const row of ran) tally[standing(row).status] = (tally[standing(row).status] || 0) + 1;
+  const proposed = Object.keys(STATUS).filter(key => tally[key]).map(key => `${tally[key]} ${STATUS[key].toLowerCase()}`).join(" · ");
+  const seconds = agent => { const steps = agent.steps || []; return steps.length ? steps[steps.length - 1].seconds : 0; };
+  const decisions = countDecisions();
+  const open = id => { $('.views button[data-view="workbench"]').click(); select(id); };
+  const save = kind => h("button", { class: "btn", onclick: () => hostedExport(kind).catch(error => toast(error.message)) }, `Export matrix: ${kind.toUpperCase()}`);
+  const table = h("table", { class: "table left own" },
+    h("thead", {}, h("tr", {}, ["Label", "Proposed status", "Evidence", "Conflict check", "Your decision", "Run"].map(name => h("th", {}, name)))),
+    h("tbody", {}, list.map(row => {
+      const agent = row.systems.agent, id = row.component.component_id, assessment = agent && standing(row);
+      const pages = agent ? [...new Set(assessment.evidence.map(item => item.page).filter(Boolean))].sort((a, b) => a - b) : [];
+      return h("tr", { title: "Open this label in the Workbench", onclick: () => open(id) },
+        h("td", {}, h("b", {}, row.component.label), h("div", { class: "of" }, words(row.component.kind))),
+        h("td", {}, agent ? badge(assessment.status) : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
+        h("td", {}, !agent ? "" : assessment.evidence.length ? plural(assessment.evidence.length, "quotation") + (pages.length ? ` · SAP page${pages.length === 1 ? "" : "s"} ${pages.join(", ")}` : "") : "None cited"),
+        h("td", {}, agent ? conflictText(agent.conflict_check) : ""),
+        h("td", {}, agent ? DECISION[decisionOf(row)] : ""),
+        h("td", {}, agent ? [plural(agent.model_calls || 0, "model call"), seconds(agent) ? `${seconds(agent).toFixed(1)} s` : null,
+          costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(2)}` : null].filter(Boolean).join(" · ") : ""));
+    })));
+  box.replaceChildren(...[
+    h("h1", {}, "Results for your SAP"),
+    h("p", { class: "lede" }, `${own.name}: the agent has run on ${ran.length} of ${plural(list.length, "label")}.` + (proposed ? ` Proposed: ${proposed}.` : "")),
+    h("div", { class: "trace-head" },
+      h("button", { class: "btn primary", id: "run-remaining", disabled: !left || !!batch() || live.exhausted, onclick: runRemaining },
+        job ? "Running..." : left ? `Run the agent on the ${plural(left, "label")} not yet run` : "Every label has been run"),
+      job ? h("button", { class: "btn", disabled: job.stop, onclick: () => { job.stop = true; renderResults(); } }, job.stop ? "Stopping after this label" : "Stop after this label") : null,
+      ran.length ? save("csv") : null, ran.length ? save("json") : null,
+      h("span", { class: "meta", id: "batch-line" }, batchText())),
+    last && last.error ? h("p", { class: "none-note" }, `The runs stopped after ${plural(last.done, "label")}: ${last.error}`) : null,
+    table,
+    ran.length ? h("p", {}, `${decisions.accept} accepted · ${decisions.correct} corrected · ${decisions.reject} rejected · ${decisions.pending} pending${left ? ` · ${left} not run` : ""}. `
+      + `The runs took ${ran.reduce((sum, row) => sum + seconds(row.systems.agent), 0).toFixed(0)} s and cost about $${ran.reduce((sum, row) => sum + (costOf(row.systems.agent.usage) || 0), 0).toFixed(2)}.`) : null,
+    h("p", { class: "footnote" }, "Each row is a run the agent made on your SAP in this session, and code checked every quotation against the page it cites. "
+      + "An uploaded SAP has no reference answers, so nothing here is scored: each status is a proposal for a person to check. "
+      + "The agent has not been evaluated on uploaded SAPs. These results stay on this page until it is reloaded, so export the matrix to keep them."),
+    h("p", { class: "footnote" }, "The project's development results are shown here when a trial of this copy is selected in the Workbench."),
+  ].filter(Boolean));  // replaceChildren would write an absent part as the word "null"
 }
 
 // ---- your own SAP ---------------------------------------------------------------------------------
@@ -1025,40 +1129,89 @@ function rate(cell) {
       h("span", { class: "track" }, h("i", { style: `width:${Math.min(100, 100 * mean / cell.total)}%` }))));
 }
 
+// What the project's records say about who checked the reference answers. It comes from the source manifest.
+function referencesNote() {
+  const all = state.overview.references || {}, own = all.development, held = all.test;
+  if (!own || !own.trials) return "";
+  const who = own.reviewers === 1 ? "One person" : "A reviewer";
+  const first = own.signed_off === own.trials
+    ? `${who} then reviewed the development references against the plans and signed them off${own.signed_off_on ? " on " + dateText(own.signed_off_on) : ""}.`
+    : own.signed_off ? `A person has signed off the references of ${own.signed_off} of the ${own.trials} development trials.`
+    : "A person has not signed them off yet.";
+  return first + (own.signed_off && held && held.trials && held.signed_off < held.trials ? " The held-out references are not signed off yet." : "");
+}
+
+// The same short account wherever results are shown: how many statuses each system gets right, what that supports, and its limits.
+function resultsStory(results) {
+  const system = key => results.headline.find(item => item.key === key && item.status);
+  const agent = system("agent"), two = system("llm_two_pass"), one = system("llm_baseline"), shown = [agent, two, one].filter(Boolean);
+  const mean = cell => Number.isInteger(cell.mean) ? `${cell.mean}` : cell.mean.toFixed(1);
+  const total = shown.length ? shown[0].status.total : results.components;
+  const finding = [];
+  if (two && one) finding.push(`A second model call, which checks each answer for a conflict with the plan, ${two.status.mean > one.status.mean ? "helps" : "does not help here"}: `
+    + `the two-pass LLM averages ${mean(two.status)} correct statuses of ${total}, and the one-pass LLM ${mean(one.status)}.`);
+  if (agent && two) finding.push(agent.status.mean > two.status.mean ? `The agent averages ${mean(agent.status)}, ahead of the two-pass LLM.`
+    : `The agent does not outperform the two-pass LLM on average: ${mean(agent.status)} against ${mean(two.status)}.`);
+  const needs = item => { const found = item && ((results.by_reference_status || {}).systems || []).find(other => other.label === item.label); return found && found.cells.needs_review; };
+  const gain = needs(two) && needs(one) && needs(two).mean > needs(one).mean
+    ? `The gain is in the components whose reference answer is "needs review": ${mean(needs(two))} of ${needs(two).total} with the second call, ${mean(needs(one))} of ${needs(one).total} without it.` : null;
+  const tests = (results.comparisons || []).map(item => item.sign_test_p).filter(value => typeof value === "number");
+  return [
+    h("h1", {}, "Development results"),
+    h("p", { class: "lede" }, finding.join(" ")),
+    h("table", { class: "table story" },
+      h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, `Support statuses correct, of ${total}, in each run`), h("th", {}, "Mean"))),
+      h("tbody", {}, shown.map(item => h("tr", {}, h("td", {}, systemName(item.label)), h("td", {}, item.status.runs.join(", ")), h("td", {}, mean(item.status)))))),
+    gain ? h("p", {}, gain) : null,
+    h("p", { class: "footnote" }, `These are development results. The systems were tuned on these same ${results.components} components from ${results.trials} trials, and the held-out trials have not been run.`
+      + (tests.length && Math.min(...tests) > 0.05 ? ` No difference between the systems is statistically significant (sign test, smallest p ${Math.min(...tests).toFixed(2)}).` : "")
+      + ` The reference answers were written and cross-checked by AI. ${referencesNote()}`),
+  ].filter(Boolean);
+}
+
 function renderResults() {
-  const results = state.overview.results, box = $("#results-body");
+  const box = $("#results-body"), uploaded = !!(state.trial && state.trial.uploaded), results = state.overview.results;
+  state.resultsFor = state.family;
+  // A hosted copy with no results of its own has nothing to show here until a visitor's SAP is open.
+  $('.views button[data-view="results"]').hidden = STATIC && !results && !uploaded;
+  if (uploaded) return renderUploadResults(box);
   if (!results) {
     box.replaceChildren(h("h1", {}, "Development results"), h("p", {}, STATIC
-      ? "The results are not part of this hosted copy. They cover every development trial, so they are left out when a trial is."
+      ? "The results are not part of this hosted copy."
       : "No results file was found. Run benchmark/development_report.py to write results/development-latest.json."));
+    return;
+  }
+  if (results.scope === "summary") {
+    box.replaceChildren(...resultsStory(results), h("p", { class: "footnote" },
+      "This hosted copy holds no development trial, so only the pooled scores are shown. The results by trial and by component are in the local demo."));
     return;
   }
   const head = h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, "Support statuses correct"), h("th", {}, "Reference passages found"),
     h("th", {}, "Components with all required evidence"), h("th", {}, "Quotations not verified")));
   const headline = h("table", { class: "table" }, head, h("tbody", {}, results.headline.map(system => h("tr", { class: system.key === "agent" ? "lead" : "" },
-    h("td", {}, system.label, system.runs > 1 ? h("span", { class: "of" }, ` · mean of ${system.runs} runs`) : ""),
+    h("td", {}, systemName(system.label), system.runs > 1 ? h("span", { class: "of" }, ` · mean of ${system.runs} runs`) : ""),
     rate(system.status), rate(system.anchors), rate(system.complete),
     h("td", {}, system.unverified ? (Number.isInteger(system.unverified.mean) ? system.unverified.mean : system.unverified.mean.toFixed(1)) : h("span", { class: "of" }, "none cited"))))));
   const statuses = results.by_reference_status.statuses;
   const byStatus = h("table", { class: "table" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Reference answer"), h("th", {}, "Components"), results.by_reference_status.systems.map(system => h("th", {}, system.label)))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Reference answer"), h("th", {}, "Components"), results.by_reference_status.systems.map(system => h("th", {}, systemName(system.label))))),
     h("tbody", {}, statuses.map(status => h("tr", {}, h("td", {}, STATUS[status.key]), h("td", {}, status.components),
       results.by_reference_status.systems.map(system => rate(system.cells[status.key]))))));
   const types = results.by_output_type;
   const byType = types && h("table", { class: "table" },
     h("thead", {}, h("tr", {}, h("th", {}, "Output type"), h("th", {}, "Components"),
-      types.systems.map(system => [h("th", {}, `${system.label}: status`), h("th", {}, `${system.label}: passages`)]))),
+      types.systems.map(system => [h("th", {}, `${systemName(system.label)}: status`), h("th", {}, `${systemName(system.label)}: passages`)]))),
     h("tbody", {}, types.types.map(kind => h("tr", {}, h("td", {}, kind.key[0].toUpperCase() + kind.key.slice(1) + "s"), h("td", {}, kind.components),
       types.systems.map(system => [rate(system.status[kind.key]), rate(system.anchors[kind.key])])))));
   const byTrial = h("table", { class: "table" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Trial"), h("th", {}, "Components"), results.by_trial.systems.map(system => h("th", {}, system.label)))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Trial"), h("th", {}, "Components"), results.by_trial.systems.map(system => h("th", {}, systemName(system.label))))),
     h("tbody", {}, results.by_trial.trials.map(trial => h("tr", {}, h("td", {}, trial.label), h("td", {}, trial.components),
       results.by_trial.systems.map(system => rate(system.cells[trial.key]))))));
   const ladder = h("table", { class: "table" },
     h("thead", {}, h("tr", {}, h("th", {}, "Configuration"), h("th", {}, "Support statuses correct"), h("th", {}, "Reference passages found"), h("th", {}, "What it shows"))),
-    h("tbody", {}, results.ablations.map(item => h("tr", {}, h("td", {}, item.label), rate(item.status), rate(item.anchors), h("td", { style: "text-align:left" }, item.note)))));
+    h("tbody", {}, results.ablations.map(item => h("tr", {}, h("td", {}, item.label.replace("General-purpose LLM", "One-pass LLM")), rate(item.status), rate(item.anchors), h("td", { style: "text-align:left" }, item.note)))));
   const history = h("table", { class: "table" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Step"), h("th", {}, "General-purpose LLM"), h("th", {}, "Agent"), h("th", {}, "What changed"))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Step"), h("th", {}, "One-pass LLM"), h("th", {}, "Agent"), h("th", {}, "What changed"))),
     h("tbody", {}, results.history.map(item => h("tr", {}, h("td", {}, item.label), h("td", {}, item.llm_baseline), h("td", {}, item.agent), h("td", { style: "text-align:left" }, item.note)))));
   const failures = h("table", { class: "table left" },
     h("thead", {}, h("tr", {}, h("th", {}, "Component"), h("th", {}, "Trial"), h("th", {}, "Reference answer"), h("th", {}, "Agent answered"))),
@@ -1069,7 +1222,7 @@ function renderResults() {
   const trust = results.comparisons && results.comparisons.length ? h("table", { class: "table left" },
     h("thead", {}, h("tr", {}, h("th", {}, "Comparison"), h("th", {}, "Statuses correct, range over runs"), h("th", {}, "Difference, each run against each run"),
       h("th", {}, "Only the first gets right"), h("th", {}, "Only the second gets right"), h("th", {}, "Sign test p"), h("th", {}, "Mean difference by trial"))),
-    h("tbody", {}, results.comparisons.map(item => h("tr", {}, h("td", {}, `${item.first} against ${item.second}`),
+    h("tbody", {}, results.comparisons.map(item => h("tr", {}, h("td", {}, `${systemName(item.first)} against ${systemName(item.second)}`),
       h("td", {}, `${span(...ranges[item.first])} against ${span(...ranges[item.second])}`),
       h("td", {}, `${signed(item.difference_min)} to ${signed(item.difference_max)}, mean ${signed(item.difference_mean)}`,
         h("div", { class: "of" }, `first ahead in ${item.run_pairs_where_first_leads} of ${item.run_pairs} run pairs`)),
@@ -1079,14 +1232,13 @@ function renderResults() {
   const evidence = measured.length ? h("table", { class: "table" },
     h("thead", {}, h("tr", {}, h("th", {}, "System"), h("th", {}, "Reference passages found"), h("th", {}, "Reference passages a quotation overlaps"),
       h("th", {}, "All required evidence, quotation level"), h("th", {}, "Quotations verified on the cited page"), h("th", {}, "Verified quotations that overlap no reference passage"))),
-    h("tbody", {}, measured.map(system => h("tr", { class: system.key === "agent" ? "lead" : "" }, h("td", {}, system.label),
+    h("tbody", {}, measured.map(system => h("tr", { class: system.key === "agent" ? "lead" : "" }, h("td", {}, systemName(system.label)),
       rate(system.anchors), rate(system.quoted), rate(system.complete_quoted), h("td", {}, system.verified.runs.join(", ")),
       h("td", { title: `Runs: ${system.unaccounted.runs.join(", ")}` }, Number.isInteger(system.unaccounted.mean) ? system.unaccounted.mean : system.unaccounted.mean.toFixed(1)))))) : null;
   box.replaceChildren(
-    h("h1", {}, "Development results"),
-    h("p", { class: "lede" }, results.summary),
-    h("p", {}, `${results.components} components from ${results.trials} development trials. Generated ${results.generated_on}. The held-out trials have not been run.`),
-    h("h2", {}, "The systems"), headline, h("p", { class: "footnote" }, results.notes.headline),
+    ...resultsStory(results),
+    h("p", { class: "footnote" }, `Generated ${results.generated_on}.`),
+    h("h2", {}, "The systems, every measure"), headline, h("p", { class: "footnote" }, results.notes.headline),
     ...(trust ? [h("h2", {}, "How far the comparison can be trusted"), trust,
       h("p", { class: "footnote" }, "A component counts for a system when most of its runs get the status right. No confidence interval is given: repeated runs of one component are not independent, and components of one trial share a SAP. " + (results.notes.uncertainty || ""))] : []),
     ...(evidence ? [h("h2", {}, "Evidence, three measures kept apart"), evidence,
@@ -1135,7 +1287,9 @@ function renderMethod() {
       h("li", {}, h("b", {}, "Code checks every quotation. "), "A quotation counts only when its exact words are on the page it cites. A failed check goes back to the model once. After two failures the component goes to a reviewer."),
       h("li", {}, h("b", {}, "Code derives the status. "), "The same pair of findings always gives the same status, so a reviewer can see which finding drove it."),
       h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
-      h("li", {}, h("b", {}, "A person decides. "), "The reviewer accepts, corrects, or rejects each proposal. Decisions are appended to a file and never overwritten.")),
+      h("li", {}, h("b", {}, "A person decides. "), "The reviewer accepts, corrects, or rejects each proposal. " + (!STATIC ? "Decisions are appended to a file and never overwritten."
+        : hosted() ? "On this hosted copy the decisions stay on the page and are lost when it is reloaded, so export the matrix to keep them. The local demo appends every decision to a file."
+        : "This hosted copy is read-only. Decisions are made in the local demo, which appends each one to a file."))),
     h("h2", {}, "The four statuses"),
     h("table", { class: "table left" }, h("tbody", {},
       h("tr", {}, h("td", {}, badge("supported")), h("td", {}, "The claim is established and the plan provides for what it applies to.")),
@@ -1144,9 +1298,10 @@ function renderMethod() {
       h("tr", {}, h("td", {}, badge("needs_review")), h("td", {}, "The plan prescribes something incompatible, or the evidence could not be settled.")))),
     h("h2", {}, "Limits"),
     h("ul", { class: "method-list" },
-      h("li", {}, "The reference answers the agent is scored against were written and cross-checked by AI. A person has not signed them off yet."),
+      h("li", {}, "The reference answers the agent is scored against were written and cross-checked by AI. " + referencesNote()),
       h("li", {}, "Results come from three development trials, and one of them supplies 64 of the 82 components."),
-      h("li", {}, "The agent was changed after reading its mistakes on these same components. The held-out trials will show whether the gains carry over.")));
+      h("li", {}, "The agent was changed after reading its mistakes on these same components. The held-out trials have not been run, and they will show whether the gains carry over."),
+      h("li", {}, "The agent is no more accurate than calling the model twice. The second call, which looks for a conflict, is what adds the correct statuses.")));
 }
 
 // ---- wiring ---------------------------------------------------------------------------------------

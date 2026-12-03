@@ -34,6 +34,10 @@ uploading. Turn on the host's own protection as well where the plan offers it.
 Only development trials are ever exported. The Results view covers every development trial and names
 the reference status of the components the agent gets wrong, so it is written only when no trial was
 left out, and never with --no-results.
+
+A copy that leaves a trial out gets the pooled scores in its place: how many support statuses each system
+gets right over the whole development set, in each run. That summary names no trial and no component, and
+holds no label, reference answer, or text of a document. It is left out with --no-results too.
 """
 
 import argparse
@@ -45,7 +49,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from traceability import demo_live
+from traceability import demo_app, demo_live
 from traceability.demo_app import STATIC, Workbench
 from traceability.retrieval import ROOT
 from traceability.review import matrix_csv, matrix_json
@@ -208,7 +212,7 @@ def remove(path):
         shutil.rmtree(path)
 
 
-def export(bench, out, *, access="public", page_images=True, approved=None, live=False):
+def export(bench, out, *, access="public", page_images=True, approved=None, live=False, summary=True):
     """Write the site and return what was written. `bench` should hold no review state: none is exported either way.
 
     `access` is "public" or "restricted". A public copy holds only trials whose every document has open
@@ -241,7 +245,7 @@ def export(bench, out, *, access="public", page_images=True, approved=None, live
     out.parent.mkdir(parents=True, exist_ok=True)
     build = Path(tempfile.mkdtemp(prefix=".export-", dir=out.parent))
     try:
-        report = write_site(bench, build, kept, left_out, page_images, access, live)
+        report = write_site(bench, build, kept, left_out, page_images, access, live, summary)
         out.mkdir(exist_ok=True)
         for name in OWN:
             remove(out / name)
@@ -253,7 +257,31 @@ def export(bench, out, *, access="public", page_images=True, approved=None, live
     return report
 
 
-def write_site(bench, out, kept, left_out, page_images, access="public", live=False):
+SUMMARY_SYSTEM = ("key", "label", "runs", "status", "anchors", "complete", "unverified", "status_range")
+SUMMARY_COMPARISON = ("first", "second", "run_pairs", "difference_min", "difference_max", "difference_mean",
+                      "run_pairs_where_first_leads", "sign_test_p")
+
+
+def results_summary(results):
+    """The pooled development scores, for a copy that leaves a trial out. None when there are no scores to give.
+
+    Only counts over the whole development set are kept, field by field. No trial is named, and no component,
+    label, reference answer, or text of a document is in it.
+    """
+    results = results or {}
+    headline = [{key: system.get(key) for key in SUMMARY_SYSTEM} for system in results.get("headline") or []]
+    if not any(system["status"] for system in headline):
+        return None
+    by_status = results.get("by_reference_status") or {}
+    return {"scope": "summary", "generated_on": results.get("generated_on"), "components": results.get("components"),
+            "trials": results.get("trials"), "headline": headline,
+            "comparisons": [{key: item.get(key) for key in SUMMARY_COMPARISON} for item in results.get("comparisons") or []],
+            "by_reference_status": {
+                "statuses": [{"key": status.get("key"), "components": status.get("components")} for status in by_status.get("statuses") or []],
+                "systems": [{"label": system.get("label"), "cells": system.get("cells")} for system in by_status.get("systems") or []]}}
+
+
+def write_site(bench, out, kept, left_out, page_images, access="public", live=False, summary=True):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/app.css"', 'href="app.css"')
     page = page.replace('<script src="/static/app.js"></script>',
@@ -277,8 +305,10 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
 
     overview = bench.overview()
     overview["trials"] = [{**item, "reviews": None} for item in overview["trials"] if item["family_id"] in kept]
-    if left_out:
-        overview["results"] = None  # the results cover every trial, including the ones left out
+    if left_out or overview["results"] is None:
+        # The full results cover every trial, including the ones left out. A copy without them gets the pooled scores.
+        recorded = json.loads(demo_app.RESULTS.read_text(encoding="utf-8")) if summary and demo_app.RESULTS.is_file() else None
+        overview["results"] = results_summary(recorded)
     overview["access"] = access
     overview["live"] = {"enabled": bool(live), "static": True, "model": bench.model, "effort": bench.effort,
                         "prices": bench.budget.rates, "estimated_usd": None,
@@ -334,7 +364,8 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
     megabytes = round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)
     (out / MARKER).write_text("Written by traceability.demo_export. A re-export replaces the export's own files in this folder.\n",
                               encoding="utf-8")
-    return {**counts, "access": access, "results_view": overview["results"] is not None,
+    whole = overview["results"] is not None and overview["results"].get("scope") != "summary"
+    return {**counts, "access": access, "results_view": whole, "results_summary": overview["results"] is not None and not whole,
             "left_out_as_unverified": left_out, "megabytes": megabytes, "live_runs": bool(live),
             "function_modules": modules}
 
@@ -355,7 +386,8 @@ def main():
     parser.add_argument("--no-page-images", action="store_true",
                         help="Leave out the SAP and shell page images. Some pages carry signatures or a confidential mark")
     parser.add_argument("--no-results", action="store_true",
-                        help="Leave out the Results view, which names the reference status of the agent's misses")
+                        help="Leave out the Results view, which names the reference status of the agent's misses, "
+                             "and the pooled scores a copy without that view shows in its place")
     parser.add_argument("--no-ocr", action="store_true", help="Skip Tesseract for pages with no text layer")
     args = parser.parse_args()
     try:
@@ -363,13 +395,15 @@ def main():
         with tempfile.TemporaryDirectory() as state:  # no review decisions or live results are exported
             bench = Workbench(manifest, args.sources, args.runs, state, ocr=not args.no_ocr,
                               results=not args.no_results and args.sources is not None, demonstration=True)
-            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images, live=args.live)
+            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images, live=args.live,
+                            summary=not args.no_results)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, indent=1))
     if report["left_out_as_unverified"]:
         print("Left out because a document has no open redistribution terms or no recorded hosting approval: "
-              + ", ".join(report["left_out_as_unverified"]) + ". The Results view was left out with them.")
+              + ", ".join(report["left_out_as_unverified"]) + ". The Results view was left out with them"
+              + (", and the copy shows the pooled scores in its place." if report["results_summary"] else "."))
     if report["live_runs"]:
         print("This copy can run the agent. Set ANTHROPIC_API_KEY in the host's environment before deploying. Anyone who "
               "can open the page can start a run and spend from that key, so set a spending limit on the key. "

@@ -232,6 +232,29 @@ class Trial:
             return self.store.save(mapping_id, action, correction, note, **self.tags)
 
 
+def reference_review(manifest):
+    """How many trials of each partition have reference answers a person signed off, and when.
+
+    It is read from the source manifest, so the page says what the project's records say. No name is given:
+    the page is also written for a public copy.
+    """
+    review = {}
+    for family in manifest.get("families") or []:
+        development, record = family.get("partition") == "development", family.get("annotation_review")
+        if not development and record is None:
+            continue  # a trial with no reference answers to sign off, such as the fictional one
+        record = record or {}
+        # Two groups: the development trials, and the trials kept back for the final test.
+        part = review.setdefault("development" if development else "test", {"trials": 0, "signed_off": 0, "signed_off_on": None, "names": set()})
+        part["trials"] += 1
+        if record.get("signed_off_by") and record.get("signed_off_on"):
+            part["signed_off"] += 1
+            part["signed_off_on"] = max(part["signed_off_on"] or "", record["signed_off_on"])
+            part["names"].add(record["signed_off_by"])
+    return {partition: {"trials": part["trials"], "signed_off": part["signed_off"], "signed_off_on": part["signed_off_on"],
+                        "reviewers": len(part["names"])} for partition, part in review.items()}
+
+
 class Workbench:
     def __init__(self, manifest, sources, runs=None, state=None, *, client=None, model=DEFAULT_MODEL, effort="medium",
                  max_usd=3.0, ocr=True, prices=None, results=True, reviewer=None, demonstration=False):
@@ -243,7 +266,7 @@ class Workbench:
             # Each reviewer has a folder of their own, so no reviewer sees or overwrites another's decisions,
             # and a reviewer in a study never sees the Results view.
             self.state, results = self.state / "reviewers" / reviewer, False
-        self.reviewer = reviewer
+        self.reviewer, self.references = reviewer, reference_review(manifest)
         tags = {"reviewer": reviewer, "results_visible": bool(results)} if reviewer else {"results_visible": bool(results)}
         self.trials = {}
         for family in manifest["families"]:
@@ -280,7 +303,7 @@ class Workbench:
     def overview(self):
         results = json.loads(RESULTS.read_text(encoding="utf-8")) if self.show_results and RESULTS.is_file() else None
         return {"trials": [trial.overview() for trial in self.trials.values()], "live": self.live(), "results": results,
-                "reviewer": self.reviewer}
+                "reviewer": self.reviewer, "references": self.references}
 
     def run_live(self, family_id, component_id, on_event):
         """Trace one component now. Returns the run entry and the decision on the proposal it replaced, if any.

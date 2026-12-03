@@ -92,6 +92,13 @@ A visitor can also bring a SAP of their own with "Use your own SAP". They choose
 - A page with no text layer is reported and left out, because the function has no text recognition. The SAP has at most 300 pages and 450,000 characters. Both limits are applied while the file is read, so a file made to be slow to read is turned away at once.
 - An uploaded SAP has no page images. Its quotations are shown marked in the passage text.
 - The page tells the visitor not to upload a confidential document. Nothing enforces that.
+- The Results view of an uploaded SAP is its own runs, made in that session. It has one row for each label: the proposed status, the quotations and their SAP pages, what the conflict check found, the visitor's decision, and the run's model calls, time, and cost. "Run the agent on the labels not yet run" runs them one at a time, because the function takes one run at a time, and stops at the first run that gives no result. An upload has no reference answers, so nothing there is scored.
+
+The Results view and "How it works" say what is true of the copy they are on:
+
+- A public copy shows the pooled development scores: the support statuses the agent, the two-pass LLM, and the one-pass LLM get right in each run, what those scores support, and their limits. The export keeps only counts over the whole development set, so the summary names no trial and no component. The results by trial and the components the agent gets wrong stay in the local demo and in a restricted copy. With `--no-results` a hosted copy has no Results tab.
+- Who signed off the reference answers is read from `data/source-manifest.json` and given as a count and a date, with no name.
+- The method page says where decisions go on that copy: appended to a file in the local demo, kept on the page until a reload on a live copy, and not taken at all on a read-only copy.
 
 To check a live copy on this computer before deploying it:
 
