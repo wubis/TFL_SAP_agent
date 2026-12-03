@@ -871,8 +871,12 @@ async function runRemaining() {
   show();
 }
 
-function conflictText(check) {
-  if (!check) return "Not run";
+// The second pass runs only after a first pass that found support. Without it, the first pass's own findings say why.
+function conflictText(check, checks) {
+  if (!check) {
+    const found = checks && [checks.claim_finding, checks.applies_to_finding].includes("conflicting");
+    return found ? "The first pass found a conflict, so no second call was made" : "Not run";
+  }
   if (check.usable_answer === false) return "Not checked";
   const clashes = (check.slots || []).filter(counts);
   if (clashes.length) return clashes.map(slot => `The label says '${slot.label_value}', SAP page ${slot.page} prescribes '${slot.sap_value}'`).join("; ");
@@ -901,7 +905,7 @@ function renderUploadResults(box) {
         h("td", {}, h("b", {}, row.component.label), h("div", { class: "of" }, words(row.component.kind))),
         h("td", {}, agent ? badge(assessment.status) : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
         h("td", {}, !agent ? "" : assessment.evidence.length ? plural(assessment.evidence.length, "quotation") + (pages.length ? ` · SAP page${pages.length === 1 ? "" : "s"} ${pages.join(", ")}` : "") : "None cited"),
-        h("td", {}, agent ? conflictText(agent.conflict_check) : ""),
+        h("td", {}, agent ? conflictText(agent.conflict_check, agent.checks) : ""),
         h("td", {}, agent ? DECISION[decisionOf(row)] : ""),
         h("td", {}, agent ? [plural(agent.model_calls || 0, "model call"), seconds(agent) ? `${seconds(agent).toFixed(1)} s` : null,
           costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(2)}` : null].filter(Boolean).join(" · ") : ""));
