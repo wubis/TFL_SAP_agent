@@ -1,5 +1,7 @@
 # Browser check of the reviewer workflow
 
+`node --test tests/browser/upload_results_unit.js` checks the uploaded-SAP Results renderer offline, without Playwright or a model. It covers corrected, accepted, pending, rejected, and unrun labels, including the original proposal totals and separate final evidence. The hosted browser workflow also checks a correction and rejection through the interface.
+
 `reviewer_workflow.js` drives the reviewer page in a real browser on the ANB020-004 development family. It needs Node, Playwright, the original ANB020-004 PDF, and a 64-component run file for that family. It is not part of `pytest`.
 
 ```sh
@@ -50,9 +52,11 @@ node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
 
 Result on December 1, 2026: all 28 checks passed on this computer and against `https://tfl-sap-traceability-demo.vercel.app`, with no failed request and no page error.
 
+Result on December 3, 2026, after the checks of the Results view, the method page, and the results of an uploaded SAP were added: all 44 checks passed on this computer and against the public address, with no failed request and no page error. Later that day, with the checks of a correction and a rejection on an uploaded SAP added, all 50 passed against the public address.
+
 ## Static export
 
-`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, and the Results view when the export has one. It fails if the page asks for anything other than files.
+`static_site.js` checks a folder written by `traceability.demo_export`, served by any static file server. For every exported trial it checks that the data loads, that the first and last SAP page images load, that a cited quotation is highlighted, and that both matrix links work. It also checks the read-only notice, the replay, search in the browser, the comparison, the method page, and the Results view: every table on a copy with the full results, the pooled scores on a public copy, and no Results tab on a copy with neither. It fails if the page asks for anything other than files.
 
 ```sh
 python3 -m traceability.demo_export --out site

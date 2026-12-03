@@ -79,11 +79,23 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => [...document.querySelectorAll('.passage .ref span')].some(node => node.textContent.startsWith('Search result')));
   check(true, 'search over the SAP passages works in the browser');
 
-  await page.locator('.views button', { hasText: 'Results' }).click();
-  const results = await page.locator('#results-body').textContent();
-  check(overview.results ? results.includes('The systems') : results.includes('not part of this hosted copy'),
-    overview.results ? 'the results view renders' : 'the results view says no results are part of this copy');
-  await page.screenshot({ path: out + '/static-2-results.png' });
+  // A copy with the full results shows every table, one with the pooled scores shows those, and one with neither offers no tab.
+  const resultsTab = page.locator('.views button', { hasText: 'Results' });
+  if (overview.results) {
+    await resultsTab.click();
+    const results = await page.locator('#results-body').textContent();
+    check(results.includes('These are development results') && await page.locator('#results-body table.story tbody tr').count() === 3,
+      'the results view gives the three systems and labels them development results');
+    check(overview.results.scope === 'summary' ? results.includes('only the pooled scores are shown') && !results.includes('The systems, every measure')
+      : results.includes('The systems, every measure'), overview.results.scope === 'summary' ? 'the copy shows the pooled scores only' : 'the copy shows every table');
+    await page.screenshot({ path: out + '/static-2-results.png' });
+    await page.locator('.views button', { hasText: 'Workbench' }).click();
+  } else {
+    check(!(await resultsTab.isVisible()), 'a copy with no results offers no Results tab');
+  }
+  await page.locator('.views button', { hasText: 'How it works' }).click();
+  const method = await page.locator('#method-body').textContent();
+  check(method.includes('This hosted copy is read-only') && !method.includes('never overwritten'), 'the method page says this copy saves no decision');
   await page.locator('.views button', { hasText: 'Workbench' }).click();
 
   check(!asked.some(line => line.startsWith('POST') || line.includes('/api/')), 'the page asked for files only, never an API or a POST');

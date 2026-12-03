@@ -533,3 +533,69 @@ def test_the_fictional_demonstration_trial_needs_nothing_outside_the_repository(
     other = demo_app.Workbench({"families": [{**family, "family_id": "OTHER"}]}, None, None, tmp_path / "other-state", ocr=False,
                                demonstration=True)
     assert list(other.trials) == ["DEMO-001"]
+
+
+def test_the_page_is_told_who_signed_off_the_references_from_the_manifest(tmp_path):
+    """The method page and the results say what the source manifest records, so they cannot fall behind it."""
+    signed = {"annotated_by": "AI annotator", "signed_off_by": "A Reviewer", "signed_off_on": "2026-12-01"}
+    unsigned = {"annotated_by": "AI annotator", "signed_off_by": None, "signed_off_on": None}
+    families = [{"partition": "development", "annotation_review": signed}, {"partition": "development", "annotation_review": signed},
+                {"partition": "held_out", "annotation_review": unsigned}, {"partition": "demonstration"}, {"partition": "development"}]
+    review = demo_app.reference_review({"families": families})
+    assert review == {"development": {"trials": 3, "signed_off": 2, "signed_off_on": "2026-12-01", "reviewers": 1},
+                      "test": {"trials": 1, "signed_off": 0, "signed_off_on": None, "reviewers": 0}}
+    assert "A Reviewer" not in json.dumps(review)  # a count, not a name: the page is also written for a public copy
+    assert demo_app.reference_review({}) == {}
+    # The project's own manifest, as the page is given it.
+    manifest = json.loads((demo_app.ROOT / "data/source-manifest.json").read_text())
+    bench = demo_app.Workbench(manifest, None, None, tmp_path / "state", ocr=False, results=False, demonstration=True)
+    own = bench.overview()["references"]["development"]
+    assert own["trials"] == 3 and 0 <= own["signed_off"] <= 3 and (own["signed_off_on"] is None) == (own["signed_off"] == 0)
+
+
+def test_a_copy_without_the_results_view_gets_the_pooled_scores_and_nothing_else(tmp_path, monkeypatch):
+    """A public copy shows how many statuses each system gets right. It names no trial and no component."""
+    from traceability import demo_export
+
+    cell = lambda runs, total=82: {"mean": round(sum(runs) / len(runs), 1), "total": total, "runs": runs}
+    recorded = {
+        "generated_on": "2026-12-01", "summary": "A sentence that names SECRETTRIAL.", "components": 82, "trials": 3,
+        "headline": [{"key": "keyword_search", "label": "Keyword search", "runs": 1, "status": None, "anchors": cell([82], 121)},
+                     {"key": "llm_baseline", "label": "General-purpose LLM", "runs": 3, "status": cell([74, 74, 73]), "status_range": [73, 74]},
+                     {"key": "agent", "label": "Traceability agent", "runs": 3, "status": cell([77, 77, 76]), "status_range": [76, 77],
+                      "private": "a field the summary does not know"}],
+        "comparisons": [{"first": "Traceability agent", "second": "General-purpose LLM", "run_pairs": 9, "difference_mean": 3.0,
+                         "sign_test_p": 0.375, "only_first_right": ["SECRETTRIAL-TABLE-1:row-1"], "by_trial": {"SECRETTRIAL": 3.0}}],
+        "by_reference_status": {"statuses": [{"key": "needs_review", "components": 9}],
+                                "systems": [{"label": "Traceability agent", "cells": {"needs_review": cell([7, 7, 7], 9)}}]},
+        "by_trial": {"trials": [{"key": "SECRETTRIAL", "label": "SECRETTRIAL", "components": 64}], "systems": []},
+        "failures": [{"label": "a SECRETTRIAL label", "trial": "SECRETTRIAL", "reference_status": "needs_review", "agent": ["supported"]}],
+        "notes": {"headline": "A note that names SECRETTRIAL."}, "history": [{"label": "SECRETTRIAL step"}], "ablations": [],
+    }
+    summary = demo_export.results_summary(recorded)
+    assert summary["scope"] == "summary" and (summary["components"], summary["trials"], summary["generated_on"]) == (82, 3, "2026-12-01")
+    assert [system["key"] for system in summary["headline"]] == ["keyword_search", "llm_baseline", "agent"]
+    assert summary["headline"][2]["status"]["runs"] == [77, 77, 76] and "private" not in summary["headline"][2]
+    assert summary["comparisons"] == [{"first": "Traceability agent", "second": "General-purpose LLM", "run_pairs": 9, "difference_min": None,
+                                       "difference_max": None, "difference_mean": 3.0, "run_pairs_where_first_leads": None, "sign_test_p": 0.375}]
+    assert set(summary) == {"scope", "generated_on", "components", "trials", "headline", "comparisons", "by_reference_status"}
+    assert "SECRETTRIAL" not in json.dumps(summary)
+    # With no scores to give there is no summary, and the page then offers no Results tab.
+    assert demo_export.results_summary(None) is None and demo_export.results_summary({"failures": []}) is None
+    assert demo_export.results_summary({"headline": [{"key": "keyword_search", "status": None}]}) is None
+
+    # In an export: the fictional trial alone, with the pooled scores of the results file.
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps(recorded))
+    monkeypatch.setattr(demo_app, "RESULTS", results)
+    manifest = json.loads((demo_app.ROOT / "data/source-manifest.json").read_text())
+    bench = demo_app.Workbench(manifest, None, None, tmp_path / "state", ocr=False, results=False, demonstration=True)
+    report = demo_export.export(bench, tmp_path / "site", approved=set(), page_images=False)
+    assert report["results_view"] is False and report["results_summary"] is True
+    overview = json.loads((tmp_path / "site/data/overview.json").read_text())
+    assert overview["results"] == summary and overview["references"]["development"]["trials"] == 3
+    everything = "".join(path.read_text(errors="ignore") for path in (tmp_path / "site").rglob("*") if path.is_file())
+    assert "SECRETTRIAL" not in everything
+    # Asked to leave results out, the export leaves the summary out too.
+    bare = demo_export.export(bench, tmp_path / "bare", approved=set(), page_images=False, summary=False)
+    assert bare["results_summary"] is False and json.loads((tmp_path / "bare/data/overview.json").read_text())["results"] is None

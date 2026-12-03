@@ -1,7 +1,10 @@
 // Checks a hosted copy of the demo that can run the agent (traceability.demo_export --live) in a real browser.
 // It starts one live run, which calls the model and costs a few cents on the fictional trial, then accepts that
 // result, corrects another proposal with a passage found by search, and exports the matrix. Last, it uploads the
-// fictional SAP as a file, writes three labels, runs the agent on one of them, and exports that matrix too.
+// fictional SAP as a file, writes three labels, runs the agent on one of them, and exports that matrix too. The
+// Results view of that upload is then its own live runs: the check runs the two labels left from there.
+// It also reads the Results view and the method page of the copy: one account of the development scores, and
+// statements about sign-off and saved decisions that are true of this copy.
 // Usage: node hosted_live.js <base url of the copy> <output folder for screenshots>
 const fs = require('fs');
 const path = require('path');
@@ -26,6 +29,35 @@ const { chromium } = require('playwright');
   check((await page.locator('#mode').textContent()).includes('live runs on'), 'the page says live runs are on');
   const family = await page.locator('#trial').inputValue();
   const detail = await page.evaluate(id => fetch(`data/${id}/trial.json`).then(response => response.json()), family);
+
+  // The project's results on this copy: the pooled scores with one account of them, or no Results tab at all.
+  const overview = await page.evaluate(() => fetch('data/overview.json').then(response => response.json()));
+  const resultsTab = page.locator('.views button', { hasText: 'Results' });
+  if (overview.results) {
+    await resultsTab.click();
+    const story = await page.locator('#results-body').textContent();
+    const named = { agent: 'Agent', llm_two_pass: 'Two-pass LLM', llm_baseline: 'One-pass LLM' };
+    const expected = Object.keys(named).map(key => [named[key], overview.results.headline.find(system => system.key === key).status.runs.join(', ')]);
+    const shown = await page.locator('#results-body table.story tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].slice(0, 2).map(cell => cell.textContent)));
+    check(JSON.stringify(shown) === JSON.stringify(expected), 'the results show the three systems and their runs: ' + shown.map(row => row.join(' ')).join(' | '));
+    check(story.includes('Development results') && story.includes('These are development results') && story.includes('held-out trials have not been run'),
+      'the results are labeled as development results, with the held-out test still to run');
+    check(/A second model call[^.]* helps/.test(story) && story.includes('The agent does not outperform the two-pass LLM on average'),
+      'the results say what the scores support: the second call helps, and the agent is not ahead of the two-pass LLM');
+    check(!story.includes('not part of this hosted copy') && !story.includes('SECRET'), 'the Results view is not an empty page');
+    await page.screenshot({ path: out + '/hosted-live-0-results.png' });
+  } else {
+    check(!(await resultsTab.isVisible()), 'a copy with no results offers no Results tab');
+  }
+  await page.locator('.views button', { hasText: 'How it works' }).click();
+  const method = await page.locator('#method-body').textContent();
+  const signed = (overview.references || {}).development || {};
+  check(signed.signed_off === signed.trials ? method.includes('signed them off on') && !method.includes('has not signed them off')
+    : method.includes('has not signed them off') || method.includes('has signed off the references of'),
+    `the method page gives the sign-off the records give (${signed.signed_off} of ${signed.trials} development trials)`);
+  check(method.includes('lost when it is reloaded') && method.includes('export the matrix'), 'the method page says decisions on this copy last until a reload');
+  await page.screenshot({ path: out + '/hosted-live-0-method.png', fullPage: true });
+  await page.locator('.views button', { hasText: 'Workbench' }).click();
   const row = detail.rows.find(item => item.component.kind === 'population_label' && item.systems.agent && item.systems.agent.steps);
   const id = row.component.component_id, saved = row.systems.agent;
   await page.locator(`#components li[data-id="${id}"]`).click();
@@ -159,6 +191,77 @@ const { chromium } = require('playwright');
   const own = fs.readFileSync(out + '/hosted-upload-matrix.csv', 'utf8');
   check(own.includes('UPLOADED-SAP') && own.includes(',accept,') && own.includes('Full Analysis Set') && !own.includes('LS mean (SE)'),
     'the matrix of the uploaded SAP holds the label that was run and the decision on it');
+
+  // The Results view of an uploaded SAP is what the agent did on it: no saved page, and it runs the labels that are left.
+  const ownResults = () => page.locator('#results-body').textContent();
+  await resultsTab.click();
+  check((await ownResults()).includes('Results for your SAP') && (await ownResults()).includes('the agent has run on 1 of 3 labels')
+    && !(await ownResults()).includes('These are development results'), 'the Results view of the upload shows its own runs: 1 of 3 labels');
+  const ranRow = page.locator('#results-body table.own tbody tr', { hasText: 'Full Analysis Set' });
+  check(await page.locator('#results-body table.own tbody tr').count() === 3 && await ranRow.locator('.proposal-status .badge').count() === 1
+    && /Accepted/.test(await ranRow.textContent()) && /model call/.test(await ranRow.textContent()),
+    'the label that was run shows its status, the decision, and its run: ' + (await ranRow.textContent()).replace(/\s+/g, ' ').slice(0, 120));
+  const callsBefore = asked.filter(line => line === 'POST /api/run').length;
+  await page.getByRole('button', { name: 'Run the agent on the 2 labels not yet run' }).click();
+  await page.waitForFunction(() => (document.getElementById('batch-line') || {}).textContent.startsWith('Label 1 of 2'), null, { timeout: 15000 });
+  check(true, 'the two labels left are run from the Results view, one at a time');
+  await page.screenshot({ path: out + '/hosted-live-7-upload-results-running.png' });
+  await page.waitForFunction(() => /the agent has run on 3 of 3 labels|The runs stopped/.test(document.getElementById('results-body').textContent), null, { timeout: 240000 });
+  const after = await ownResults();
+  check(after.includes('the agent has run on 3 of 3 labels') && !after.includes('The runs stopped') && await page.locator('#results-body table.own .proposal-status .badge').count() === 3,
+    'every label of the upload now has a live result');
+  check(!/\bnull\b|\bundefined\b/.test(after), 'no absent part of the page is written out as a word');
+  check(asked.filter(line => line === 'POST /api/run').length - callsBefore === 2 && await page.locator('#run-remaining').isDisabled(), 'two more runs called the function, and nothing is left to run');
+  check(/1 accepted · 0 corrected · 0 rejected · 2 pending/.test(after) && /cost about \$/.test(after), 'the totals count the decisions and the cost of the runs');
+  await page.screenshot({ path: out + '/hosted-live-8-upload-results.png', fullPage: true });
+  const [third] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export matrix: CSV' }).click()]);
+  await third.saveAs(out + '/hosted-upload-matrix-all.csv');
+  check(fs.readFileSync(out + '/hosted-upload-matrix-all.csv', 'utf8').includes('LS mean (SE)'), 'the matrix exported from the Results view holds the labels run there');
+
+  // A correction changes the final assessment, never the account of the agent's original run.
+  const proposalCells = async () => Promise.all(['.proposal-status', '.proposal-evidence', '.proposal-conflict']
+    .map(selector => ranRow.locator(selector).textContent()));
+  const originalProposal = await proposalCells();
+  const originalSummary = await page.locator('#results-body .lede').textContent();
+  check(await ranRow.locator('.final-assessment .badge').textContent() === originalProposal[0], 'accepting a proposal shows it as the final assessment');
+  const unreviewed = page.locator('#results-body table.own tbody tr', { hasText: 'LS mean (SE)' });
+  check((await unreviewed.locator('.final-assessment').textContent()) === 'Pending review', 'an unreviewed proposal has no final assessment');
+  await ranRow.click();
+  await page.locator('.pane.detail .tabs button', { hasText: 'Finding' }).click();
+  await page.getByRole('button', { name: 'Correct', exact: true }).click();
+  const correctionStatus = originalProposal[0] === 'Needs review' ? 'partially_supported' : 'needs_review';
+  await page.locator('#tab-finding select').selectOption(correctionStatus);
+  await page.locator('#tab-finding textarea').nth(1).fill('Does this population apply to this output?');
+  // Change the evidence as well, so mixing its provenance would also be caught.
+  while (await page.locator('#tab-finding .evidence li').count() > 1) {
+    await page.locator('#tab-finding .evidence li').first().getByRole('button', { name: 'Remove' }).click();
+  }
+  const finalEvidenceCount = await page.locator('#tab-finding .evidence li').count();
+  await page.getByRole('button', { name: 'Save correction' }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 corrected'));
+  await resultsTab.click();
+  check(JSON.stringify(await proposalCells()) === JSON.stringify(originalProposal), 'a correction preserves the original proposed status, evidence, and conflict check');
+  check(await page.locator('#results-body .lede').textContent() === originalSummary, 'the Proposed totals still count agent proposals after a correction');
+  check(await ranRow.locator('.final-assessment .badge').textContent() === (correctionStatus === 'needs_review' ? 'Needs review' : 'Partially supported')
+    && (await ranRow.locator('.final-evidence').textContent()).startsWith(`${finalEvidenceCount} quotation`), 'the final assessment shows the reviewer correction and its own evidence');
+  await page.screenshot({ path: out + '/hosted-live-9-upload-corrected.png', fullPage: true });
+  await ranRow.click();
+  await page.getByRole('button', { name: 'Reject', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('progress').textContent.includes('1 rejected'));
+  await resultsTab.click();
+  check((await ranRow.locator('.final-assessment').textContent()) === 'No final assessment'
+    && JSON.stringify(await proposalCells()) === JSON.stringify(originalProposal), 'rejecting a proposal leaves its original run visible and clears the final assessment');
+
+  await page.locator('#results-body table.own tbody tr', { hasText: 'LS mean (SE)' }).click();
+  check(await page.locator('#workbench').evaluate(node => node.classList.contains('on')) && (await page.locator('#components li.on').textContent()).includes('LS mean (SE)'),
+    'a row of the results opens its label in the Workbench');
+  // Back on a trial of the copy, the Results view is the project's development results again.
+  await page.locator('#trial').selectOption(family);
+  await page.waitForFunction(id => document.querySelector('#components li[data-id]') && document.querySelector('#components li[data-id]').dataset.id.startsWith(id), family);
+  if (overview.results) {
+    await resultsTab.click();
+    check((await ownResults()).includes('These are development results') && !(await ownResults()).includes('Results for your SAP'), 'a trial of the copy shows the development results again');
+  }
 
   check(failed.length === 0, 'no request failed: ' + JSON.stringify(failed.slice(0, 5)));
   check(errors.length === 0, 'no page errors: ' + JSON.stringify(errors.slice(0, 5)));
