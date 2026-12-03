@@ -83,5 +83,13 @@
   ],
   "trial_with_no_exposed_answer": "NCT03975894",
   "fresh_family": "Not built. data/source-manifest.json lists two reserve trials whose SAPs are public and for which no authentic shell has been verified: NCT02531035 and NCT05345691. Building one into a held-out family is work for people who do not tune the systems."
+ },
+ "access_after_the_freeze": {
+  "date": "2026-12-02",
+  "permitted_by": "The team, as reported to the AI session that develops the systems by Kareem Malhis, who said that Richa Singh and Justin Wang had agreed. The session could not confirm that with them directly.",
+  "what": "The rule that the session developing the systems stays out of benchmark/held_out/ was lifted so that the held-out evaluation could be run before the final presentation. From this date every held-out reference record was open to that session. It applied the held-out entries of the reviewer's file of December 1, 2026, wrote the one open question the schema requires for NCT03905330-LISTING-16.7.1:analysis-visit from the reviewer's own reason (benchmark/held_out/review-2026-12-01-supplement.jsonl), and ran the validation of each held-out family.",
+  "why_the_groups_stand": "The systems were frozen on December 1, 2026 and their fingerprint was unchanged when the references were opened. The evaluation refuses to start when a frozen file differs. So nothing read from this date can change a system, and the three groups of the held-out report still say what development saw while the systems could change.",
+  "what_it_gives_up": "The session that applied the reviewer's entries is the session that tuned the systems. The project's rule was that these be different, and that separation no longer holds. The one open question it wrote has not been read by the reviewer.",
+  "after_it": "That session changes no file that can change how a system behaves."
  }
 }
