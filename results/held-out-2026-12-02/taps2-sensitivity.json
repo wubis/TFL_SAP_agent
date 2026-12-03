@@ -1,0 +1,332 @@
+{
+ "scope": "post-hoc evidence sensitivity; not a replacement evaluation",
+ "family": "NCT03975894",
+ "anchors": [
+  "comparisons"
+ ],
+ "affected_components": [
+  "NCT03975894-TABLE-S4:birthweight-difference",
+  "NCT03975894-TABLE-S4:comparison"
+ ],
+ "anchor_occurrences": 2,
+ "components_unable_to_complete_under_exclusion": 2,
+ "systems": {
+  "agent": {
+   "all": {
+    "original": {
+     "anchors": [
+      102,
+      147
+     ],
+     "complete_evidence": [
+      45,
+      76
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      102,
+      145
+     ],
+     "complete_evidence": [
+      45,
+      74
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      102,
+      104
+     ],
+     "complete_components": [
+      45,
+      47
+     ]
+    }
+   },
+   "family": {
+    "original": {
+     "anchors": [
+      7,
+      11
+     ],
+     "complete_evidence": [
+      3,
+      7
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      7,
+      9
+     ],
+     "complete_evidence": [
+      3,
+      5
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      7,
+      9
+     ],
+     "complete_components": [
+      3,
+      5
+     ]
+    }
+   },
+   "status_correct_unchanged": 73
+  },
+  "llm_baseline": {
+   "all": {
+    "original": {
+     "anchors": [
+      96,
+      147
+     ],
+     "complete_evidence": [
+      39,
+      76
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      96,
+      145
+     ],
+     "complete_evidence": [
+      39,
+      74
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      96,
+      98
+     ],
+     "complete_components": [
+      39,
+      41
+     ]
+    }
+   },
+   "family": {
+    "original": {
+     "anchors": [
+      6,
+      11
+     ],
+     "complete_evidence": [
+      2,
+      7
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      6,
+      9
+     ],
+     "complete_evidence": [
+      2,
+      5
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      6,
+      8
+     ],
+     "complete_components": [
+      2,
+      4
+     ]
+    }
+   },
+   "status_correct_unchanged": 73
+  },
+  "llm_two_pass": {
+   "all": {
+    "original": {
+     "anchors": [
+      97,
+      147
+     ],
+     "complete_evidence": [
+      40,
+      76
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      97,
+      145
+     ],
+     "complete_evidence": [
+      40,
+      74
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      97,
+      99
+     ],
+     "complete_components": [
+      40,
+      42
+     ]
+    }
+   },
+   "family": {
+    "original": {
+     "anchors": [
+      7,
+      11
+     ],
+     "complete_evidence": [
+      3,
+      7
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      7,
+      9
+     ],
+     "complete_evidence": [
+      3,
+      5
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      7,
+      9
+     ],
+     "complete_components": [
+      3,
+      5
+     ]
+    }
+   },
+   "status_correct_unchanged": 74
+  }
+ },
+ "retrieval": {
+  "keyword_search": [
+   {
+    "k": 1,
+    "original": {
+     "anchors": [
+      9,
+      147
+     ],
+     "complete_evidence": [
+      4,
+      76
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      9,
+      145
+     ],
+     "complete_evidence": [
+      4,
+      74
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      9,
+      11
+     ],
+     "complete_components": [
+      4,
+      6
+     ]
+    }
+   },
+   {
+    "k": 5,
+    "original": {
+     "anchors": [
+      32,
+      147
+     ],
+     "complete_evidence": [
+      7,
+      76
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      32,
+      145
+     ],
+     "complete_evidence": [
+      7,
+      74
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      32,
+      34
+     ],
+     "complete_components": [
+      7,
+      9
+     ]
+    }
+   },
+   {
+    "k": 10,
+    "original": {
+     "anchors": [
+      46,
+      147
+     ],
+     "complete_evidence": [
+      12,
+      76
+     ]
+    },
+    "conditional_exclusion": {
+     "anchors": [
+      46,
+      145
+     ],
+     "complete_evidence": [
+      12,
+      74
+     ]
+    },
+    "anchor_only_repair_bounds": {
+     "anchors_found": [
+      46,
+      48
+     ],
+     "complete_components": [
+      12,
+      14
+     ]
+    }
+   }
+  ]
+ },
+ "assumptions": [
+  "Exclusion assumes each named anchor is unmatchable in the original run's extracted text and contributed no match.",
+  "Affected components with no alternative evidence group are excluded only from complete-evidence coverage denominators.",
+  "Repair bounds change only the named reference anchors, leaving saved proposals, source passages, statuses and quotation verification unchanged.",
+  "Bounds are possible changes, not achieved improvements. Exact corrected scores require the saved outputs and frozen extraction.",
+  "The official frozen report, reference records, model code and one-run evaluation record are unchanged."
+ ],
+ "inputs": {
+  "report": "results/held-out-2026-12-02/report.json",
+  "report_sha256": "69fcecaaf594fa5d36bfed21ae68c3b41c58dcb85f837e28492b1728245fd6d9",
+  "references": "benchmark/held_out/NCT03975894/reference-annotations.jsonl",
+  "references_sha256": "0c85ae5bb14ee58275be8924c00bb80ff201e556943526e383b90500cd58f4de"
+ }
+}

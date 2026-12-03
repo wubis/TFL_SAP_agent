@@ -335,7 +335,8 @@ class Workbench:
     def overview(self):
         results = json.loads(RESULTS.read_text(encoding="utf-8")) if self.show_results and RESULTS.is_file() else None
         return {"trials": [trial.overview() for trial in self.trials.values()], "live": self.live(), "results": results,
-                "reviewer": self.reviewer, "references": self.references, "final_test": final_test_summary()}
+                "reviewer": self.reviewer, "references": self.references,
+                "final_test": final_test_summary() if self.show_results else None}
 
     def run_live(self, family_id, component_id, on_event):
         """Trace one component now. Returns the run entry and the decision on the proposal it replaced, if any.

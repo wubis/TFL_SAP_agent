@@ -1175,7 +1175,9 @@ function finalTestStory(test, results) {
     h("p", {}, finding),
     h("p", { class: "footnote" }, (size("seen") ? `Development saw the answers to ${size("seen")} of these components before the systems were frozen. On those the systems have ${group("seen")} of ${size("seen")}, and on the other ${size("not_seen")} they have ${group("not_seen")}. ` : "")
       + (size("trial_with_none_seen") ? `On the one trial where no answer was seen they have ${group("trial_with_none_seen")} of ${size("trial_with_none_seen")}. ` : "")
-      + "The order in each list is agent, two-pass LLM, one-pass LLM. One run of each system gives no run-to-run range. The session that developed the systems also ran this test, on frozen code."),
+      + "The order in each list is agent, two-pass LLM, one-pass LLM. Most of the other 64 components share trials with exposed answers, so the 64 are not an independent test set. "
+      + "One run of each system gives no run-to-run range. The session that developed the systems also ran this test, on frozen code. "
+      + "Human reviewer-time measurement and citation adjudication are deferred. Verified quotations establish that the words exist on the cited page; contextual correctness has not been measured by adjudication."),
   ];
 }
 
@@ -1342,7 +1344,8 @@ function renderMethod() {
       h("li", {}, "Results come from three development trials, and one of them supplies 64 of the 82 components."),
       h("li", {}, "The agent was changed after reading its mistakes on these same components. " + (state.overview.final_test
         ? "The held-out test was run once for each system, and the development gain from the second call did not carry over in full: see Results."
-        : "The held-out trials have not been run, and they will show whether the gains carry over.")),
+        : state.overview.results ? "The held-out trials have not been run, and they will show whether the gains carry over."
+        : "Performance results are omitted from this session.")),
       h("li", {}, "The agent is no more accurate than calling the model twice. The second call, which looks for a conflict, is what adds the correct statuses.")));
 }
 

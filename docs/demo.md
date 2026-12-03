@@ -96,7 +96,7 @@ A visitor can also bring a SAP of their own with "Use your own SAP". They choose
 
 The Results view and "How it works" say what is true of the copy they are on:
 
-- A public copy shows the pooled development scores: the support statuses the agent, the two-pass LLM, and the one-pass LLM get right in each run, what those scores support, and their limits. The export keeps only counts over the whole development set, so the summary names no trial and no component. The results by trial and the components the agent gets wrong stay in the local demo and in a restricted copy. With `--no-results` a hosted copy has no Results tab.
+- A public copy shows pooled development and completed held-out scores, what those scores support, and their limits. The export keeps counts only, without trial names, component labels, or reference quotations. The results by trial and the components the agent gets wrong stay in the local demo and in a restricted copy. `--no-results` excludes both development and held-out result data and hides the Results tab. Reviewer mode likewise excludes both from the overview and exports. The default public fictional-only export still includes the permitted pooled summaries.
 - Who signed off the reference answers is read from `data/source-manifest.json` and given as a count and a date, with no name.
 - The method page says where decisions go on that copy: appended to a file in the local demo, kept on the page until a reload on a live copy, and not taken at all on a read-only copy.
 
