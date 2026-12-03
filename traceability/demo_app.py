@@ -40,9 +40,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from traceability import budget, demo_family
-from traceability.agent import SapIndex, trace_component
+from traceability.agent import SapIndex
 from traceability.claude_assessor import DEFAULT_MODEL
-from traceability.mapping import assessment_for
+from traceability.demo_live import live_entry, system_view
 from traceability.pages import page_characters, page_png, png_size, quote_boxes
 from traceability.retrieval import ROOT, extract_pages, read_components, tokens, trial_name
 from traceability.review import ReviewStore, load_conventions, load_run, load_schema, matrix_csv, matrix_json, summary
@@ -155,15 +155,7 @@ class Trial:
                 entry = self.runs.get(system, {}).get(component_id)
                 if entry is None:
                     continue
-                trace = entry.get(system if system == "agent" else "baseline") or {}
-                row["systems"][system] = {
-                    "mapping_id": entry["mapping"]["mapping_id"], "assessment": entry["mapping"]["assessment"],
-                    "candidates": entry["retrieval"]["candidates"], "checks": trace.get("checks"),
-                    "steps": trace.get("steps"), "lookups": trace.get("lookups"), "model_calls": trace.get("model_calls"),
-                    "conflict_check": trace.get("conflict_check"), "handed_off": trace.get("handed_off"),
-                    "usage": trace.get("usage"), "context": trace.get("context"),
-                    "settings": {key: (entry.get("run_settings") or {}).get(key) for key in ("model", "effort", "code_commit")},
-                }
+                row["systems"][system] = system_view(entry, system)
             agent = self.runs.get("agent", {}).get(component_id)
             if agent is not None:
                 review = store.decision(agent["mapping"]["mapping_id"])
@@ -194,6 +186,10 @@ class Trial:
             raise ValueError("No such SAP page")
         return self.image(self.index.sap.pdf_page[page])
 
+    def page_size(self, pdf_page):
+        """Width and height of a PDF page in points, the unit of its character boxes."""
+        return tuple(value * 72 / 110 for value in png_size(self.image(pdf_page)))
+
     def locate(self, page, quote):
         """Where a quotation sits on a SAP page, as fractions of the page width and height."""
         sap = self.index.sap
@@ -202,7 +198,7 @@ class Trial:
         pdf_page = sap.pdf_page[page]
         if pdf_page not in self._characters:
             self._characters[pdf_page] = page_characters(self.pdf, pdf_page, sap.method[page])
-        width, height = (value * 72 / 110 for value in png_size(self.image(pdf_page)))
+        width, height = self.page_size(pdf_page)
         boxes = quote_boxes(self._characters[pdf_page], quote)
         return {"page": page, "boxes": [[x0 / width, top / height, x1 / width, bottom / height] for x0, top, x1, bottom in boxes]}
 
@@ -313,22 +309,8 @@ class Workbench:
             self.running.release()
 
     def _run(self, trial, component, on_event):
-        component_id, shell = component["component_id"], trial.shells[component["shell_id"]]
-        index, constructed = trial.index, shell["authenticity"] == "constructed"
-        context = index.context_for("auto")
-        decision, shown, trace = trace_component(
-            component, index, constructed, self.rules, self.client, self.model, self.effort, output_type=shell.get("type"),
-            context=context, conflict_check=context == "full", on_event=on_event, on_usage=self.budget.add,
-            before_call=self.budget.check)
-        retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
-                     "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
-        run_id = "live-" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-        entry = {"component": component, "retrieval": retrieval, "agent": trace,
-                 "mapping": {"record_type": "mapping", "mapping_id": f"{run_id}:{component_id}", "component_id": component_id,
-                             "sap_id": index.sap_id, "sap_version": index.version,
-                             "assessment": assessment_for(retrieval, decision, self.rules)},
-                 "run_settings": {"system": "agent", "model": self.model, "effort": self.effort, "context": context,
-                                  "source": "demo live run"}}
+        entry = live_entry(component, trial.shells[component["shell_id"]], trial.index, self.rules, self.client, self.model,
+                           self.effort, on_event=on_event, on_usage=self.budget.add, before_call=self.budget.check)
         return entry, trial.replace_agent_entry(entry)
 
 

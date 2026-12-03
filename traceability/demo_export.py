@@ -4,8 +4,14 @@
 
 The exported page shows what the local demo shows from saved runs: components, findings, the agent's
 steps in replay, SAP page images with the cited words marked, the three systems side by side, search
-over the SAP passages, and the Results view. It cannot run the agent and it records no review
-decisions, because a static host has no server behind it and must never hold an API key.
+over the SAP passages, and the Results view. A plain export cannot run the agent and it records no
+review decisions, because a static host has no server behind it.
+
+With --live a public copy can also run the agent. The export then adds one server function,
+api/run.py, with the agent's code and the SAP text of the exported trials beside it, for a host that
+runs Python functions (Vercel does). The function is traceability.demo_live, which says what it
+refuses and what limits it keeps. The API key is never part of the export: set ANTHROPIC_API_KEY in
+the host's environment. Anyone who can open the page can then start a run and spend from that key.
 
 Everything in the folder is published once it is hosted: the full SAP text, every SAP page image,
 the shell labels, and each system's answers. So the export has two kinds of copy and no way to turn
@@ -31,6 +37,7 @@ left out, and never with --no-results.
 """
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -38,6 +45,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from traceability import demo_live
 from traceability.demo_app import STATIC, Workbench
 from traceability.retrieval import ROOT
 from traceability.review import matrix_csv, matrix_json
@@ -46,7 +54,24 @@ HEADERS = [{"key": "X-Robots-Tag", "value": "noindex, nofollow"}, {"key": "X-Fra
            {"key": "X-Content-Type-Options", "value": "nosniff"}, {"key": "Referrer-Policy", "value": "no-referrer"}]
 MARKER = ".traceability-export"
 # Everything an export writes at the top of its folder. A re-export replaces these and touches nothing else.
-OWN = ("index.html", "app.css", "app.js", "robots.txt", "vercel.json", "middleware.js", "package.json", "data", "pages", MARKER)
+OWN = ("index.html", "app.css", "app.js", "robots.txt", "vercel.json", "middleware.js", "package.json", "data", "pages",
+       "api", "_function", "requirements.txt", MARKER)
+# The folder of a live copy that holds what its function reads. The host is told to serve nothing from it.
+LIVE = "_function"
+FUNCTION = """\"\"\"Written by traceability.demo_export --live. Do not edit: a new export replaces it.
+
+One live agent run for the hosted demo page. See traceability/demo_live.py beside it for what it does.
+\"\"\"
+import os
+import sys
+
+LIBRARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_function")
+sys.path.insert(0, LIBRARY)
+
+from traceability.demo_live import make_app  # noqa: E402
+
+app = make_app(LIBRARY)
+"""
 APPROVALS = ROOT / "data" / "public-hosting-approvals.json"
 ACCESS = ("public", "restricted")
 # Vercel runs this file before every request to a restricted copy. It imports nothing: the response that lets
@@ -128,6 +153,54 @@ def publishable(trial, approved):
     return all(open_terms(record) and record.get("document_id") in approved for record in documents(trial))
 
 
+def modules_of(entry_point):
+    """Every module of the traceability package that `entry_point` imports, directly or through another module."""
+    package, found, waiting = ROOT / "traceability", set(), [entry_point]
+    while waiting:
+        name = waiting.pop()
+        if name in found:
+            continue
+        found.add(name)
+        for node in ast.walk(ast.parse((package / f"{name}.py").read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "traceability":
+                names = [node.module.split(".")[1]] if "." in node.module else [alias.name for alias in node.names]
+            elif isinstance(node, ast.Import):
+                names = [alias.name.split(".")[1] for alias in node.names if alias.name.startswith("traceability.")]
+            else:
+                continue
+            waiting += [module for module in names if (package / f"{module}.py").is_file()]
+    return sorted(found)
+
+
+def pinned(*packages):
+    """The repository's pinned versions of the packages the function needs."""
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    wanted = [line.strip() for line in lines if line.split("==")[0].strip() in packages]
+    if len(wanted) != len(packages):
+        raise ValueError("requirements.txt no longer pins every package the live function needs")
+    hosted = [line.strip() for line in (ROOT / "requirements-hosted.txt").read_text(encoding="utf-8").splitlines()
+              if line.strip() and not line.startswith("#")]
+    return "\n".join([*wanted, *hosted]) + "\n"
+
+
+def write_live(out, kept):
+    """The server function of a live copy, the code it imports, and the text it reads. No key and no PDF."""
+    (out / "api").mkdir(parents=True, exist_ok=True)
+    (out / "api" / "run.py").write_text(FUNCTION, encoding="utf-8")
+    library = out / LIVE
+    (library / "traceability").mkdir(parents=True, exist_ok=True)
+    modules = modules_of("demo_live")
+    for name in modules:
+        shutil.copyfile(ROOT / "traceability" / f"{name}.py", library / "traceability" / f"{name}.py")
+    for name in ("benchmark/display-conventions.json", "schemas/traceability.schema.json"):
+        (library / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, library / name)
+    for family_id, trial in kept.items():
+        write_json(library / demo_live.BUNDLES / f"{safe(family_id)}.json", demo_live.bundle_for(trial))
+    (out / "requirements.txt").write_text(pinned("anthropic", "jsonschema"), encoding="utf-8")
+    return modules
+
+
 def remove(path):
     if path.is_symlink() or path.is_file():
         path.unlink()
@@ -135,7 +208,7 @@ def remove(path):
         shutil.rmtree(path)
 
 
-def export(bench, out, *, access="public", page_images=True, approved=None):
+def export(bench, out, *, access="public", page_images=True, approved=None, live=False):
     """Write the site and return what was written. `bench` should hold no review state: none is exported either way.
 
     `access` is "public" or "restricted". A public copy holds only trials whose every document has open
@@ -154,6 +227,9 @@ def export(bench, out, *, access="public", page_images=True, approved=None):
         raise ValueError(f"{out} is not empty and is not an earlier export. Choose another folder")
     if access not in ACCESS:
         raise ValueError(f"access must be one of {', '.join(ACCESS)}")
+    if live and access != "public":
+        raise ValueError("Live runs are for a public copy. A restricted copy holds documents that must not be "
+                         "sent anywhere on a visitor's request")
     approved = load_approvals() if approved is None else set(approved)
     kept = {family_id: trial for family_id, trial in bench.trials.items()
             if access == "restricted" or publishable(trial, approved)}
@@ -165,7 +241,7 @@ def export(bench, out, *, access="public", page_images=True, approved=None):
     out.parent.mkdir(parents=True, exist_ok=True)
     build = Path(tempfile.mkdtemp(prefix=".export-", dir=out.parent))
     try:
-        report = write_site(bench, build, kept, left_out, page_images, access)
+        report = write_site(bench, build, kept, left_out, page_images, access, live)
         out.mkdir(exist_ok=True)
         for name in OWN:
             remove(out / name)
@@ -177,7 +253,7 @@ def export(bench, out, *, access="public", page_images=True, approved=None):
     return report
 
 
-def write_site(bench, out, kept, left_out, page_images, access="public"):
+def write_site(bench, out, kept, left_out, page_images, access="public", live=False):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/app.css"', 'href="app.css"')
     page = page.replace('<script src="/static/app.js"></script>',
@@ -189,7 +265,12 @@ def write_site(bench, out, kept, left_out, page_images, access="public"):
     for name in ("app.css", "app.js"):
         shutil.copyfile(STATIC / name, out / name)
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
-    write_json(out / "vercel.json", {"cleanUrls": False, "headers": [{"source": "/(.*)", "headers": HEADERS}]})
+    host = {"cleanUrls": False, "headers": [{"source": "/(.*)", "headers": HEADERS}]}
+    if live:
+        # The host stops the function after the time a run is planned around. Nothing under the folder it reads is served.
+        host["functions"] = {"api/run.py": {"maxDuration": demo_live.FUNCTION_SECONDS}}
+        host["redirects"] = [{"source": f"/{LIVE}/(.*)", "destination": "/", "permanent": False}]
+    write_json(out / "vercel.json", host)
     if access == "restricted":
         (out / "middleware.js").write_text(MIDDLEWARE, encoding="utf-8")
         write_json(out / "package.json", {"private": True, "type": "module"})
@@ -199,8 +280,10 @@ def write_site(bench, out, kept, left_out, page_images, access="public"):
     if left_out:
         overview["results"] = None  # the results cover every trial, including the ones left out
     overview["access"] = access
-    overview["live"] = {"enabled": False, "static": True, "model": bench.model, "effort": bench.effort,
-                        "prices": bench.budget.rates, "estimated_usd": None, "max_usd": None, "exhausted": True}
+    overview["live"] = {"enabled": bool(live), "static": True, "model": bench.model, "effort": bench.effort,
+                        "prices": bench.budget.rates, "estimated_usd": None,
+                        "max_usd": demo_live.MAX_USD_PER_RUN if live else None, "exhausted": not live,
+                        "uploads": bool(live), "upload_bytes": demo_live.MAX_UPLOAD if live else None}
 
     counts = {"trials": len(kept), "components": 0, "page_images": 0, "quotations_located": 0, "quotations_not_located": 0}
     for family_id, trial in kept.items():
@@ -247,11 +330,13 @@ def write_site(bench, out, kept, left_out, page_images, access="public"):
                     (images / f"shell-{safe(shell_id)}.png").write_bytes(trial.image(shell_page))
                     counts["page_images"] += 1
     write_json(out / "data" / "overview.json", overview)
+    modules = write_live(out, kept) if live else []
     megabytes = round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)
     (out / MARKER).write_text("Written by traceability.demo_export. A re-export replaces the export's own files in this folder.\n",
                               encoding="utf-8")
     return {**counts, "access": access, "results_view": overview["results"] is not None,
-            "left_out_as_unverified": left_out, "megabytes": megabytes}
+            "left_out_as_unverified": left_out, "megabytes": megabytes, "live_runs": bool(live),
+            "function_modules": modules}
 
 
 def main():
@@ -263,6 +348,10 @@ def main():
     parser.add_argument("--access", choices=ACCESS, default="public",
                         help="public: only trials whose every document has open terms and a recorded hosting approval. "
                              "restricted: every development trial, with a middleware.js that makes Vercel ask for a password")
+    parser.add_argument("--live", action="store_true",
+                        help="Add a server function that runs the agent on request, for a public copy on a host that "
+                             "runs Python functions. Set ANTHROPIC_API_KEY on the host. Anyone who can open the page can "
+                             "then start a run")
     parser.add_argument("--no-page-images", action="store_true",
                         help="Leave out the SAP and shell page images. Some pages carry signatures or a confidential mark")
     parser.add_argument("--no-results", action="store_true",
@@ -274,13 +363,17 @@ def main():
         with tempfile.TemporaryDirectory() as state:  # no review decisions or live results are exported
             bench = Workbench(manifest, args.sources, args.runs, state, ocr=not args.no_ocr,
                               results=not args.no_results and args.sources is not None, demonstration=True)
-            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images)
+            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images, live=args.live)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, indent=1))
     if report["left_out_as_unverified"]:
         print("Left out because a document has no open redistribution terms or no recorded hosting approval: "
               + ", ".join(report["left_out_as_unverified"]) + ". The Results view was left out with them.")
+    if report["live_runs"]:
+        print("This copy can run the agent. Set ANTHROPIC_API_KEY in the host's environment before deploying. Anyone who "
+              "can open the page can start a run and spend from that key, so set a spending limit on the key. "
+              "LIVE_RUNS=off in the host's environment turns live runs off.")
     if report["access"] == "restricted":
         print("This is a restricted copy. Before sharing its address: set SITE_USER and SITE_PASSWORD in the Vercel project, "
               "deploy, open the site in a private window, and confirm it asks for the password. On any host other than "

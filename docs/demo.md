@@ -36,9 +36,11 @@ For a reviewer in a study, start the page with `--reviewer NAME`. Decisions and 
 
 Take the backup screenshots before presenting: `node tests/browser/demo_workflow.js http://127.0.0.1:8770 runs/screenshots` walks the steps below and saves one image per step.
 
-## Host a read-only copy
+## Host a copy
 
-`traceability.demo_export` writes the demo as a folder of static files that a static host can serve, Vercel included. The hosted copy shows saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, and the systems side by side. It cannot run the agent and it saves no review decisions. A static host has no server behind it, and an API key must never sit on a public page.
+`traceability.demo_export` writes the demo as a folder of static files that a static host can serve, Vercel included. The hosted copy shows saved runs: components, findings, the replay of the agent's steps, SAP page images with the cited words marked, search over the SAP passages, and the systems side by side. A plain copy is read-only: it cannot run the agent and has no review. A public copy exported with `--live` can run the agent and take review decisions, through one server function, and the section on it below says what that costs and who can use it. Nothing a visitor does is saved on the host. An API key is never part of an export.
+
+A saved run is always labeled as a saved run. Its replay shows the steps at the speed they were recorded and calls no model. Until December 1, 2026 the replay ran about four times faster than the recorded times, which made it look like a live run.
 
 Everything in the folder is published once it is hosted: the full text of each exported SAP, an image of every page, the shell labels, and each system's answers. So there are two kinds of copy, and no option turns one into the other.
 
@@ -50,9 +52,57 @@ python3 -m traceability.demo_export --out site
 
 This needs nothing outside the repository. It holds the fictional trial DEMO-001 and nothing else: 19 components, 7 page images, 0.6 MB. It can be put on a public address today.
 
-It is hosted at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app), deployed on December 1, 2026 to the Vercel project `tfl-sap-traceability-demo`. Every file there was compared with the export and is identical, and `tests/browser/static_site.js` passes against the live address.
+It was first hosted at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app) on December 1, 2026, in the Vercel project `tfl-sap-traceability-demo`. Later that day the copy there was replaced by the one that runs the agent, described next.
 
 One Vercel setting matters for a public copy. A project created through Vercel's API starts with Vercel Authentication on for its `vercel.app` addresses, so visitors get a Vercel sign-in page. For this project it was turned off (Project Settings, Deployment Protection, Vercel Authentication). Leave it on for any project that holds a restricted copy.
+
+### A public copy that runs the agent
+
+```sh
+python3 -m traceability.demo_export --out site --live
+```
+
+This writes the public copy and adds what a host needs to run the agent on request:
+
+- `api/run.py`, one server function. On Vercel it answers at `/api/run`.
+- `_function/`, which holds the agent's code copied unchanged from this repository, the text of each exported SAP as it was extracted, the display conventions, and the schema. The host is told to serve nothing from this folder.
+- `requirements.txt`, with the packages the function needs at the versions this repository pins: the two the systems use, and `pypdf` from `requirements-hosted.txt` for reading an uploaded SAP.
+
+Set `ANTHROPIC_API_KEY` in the host's environment before deploying. On Vercel, add it to the project as a sensitive environment variable for Production. The page then reads "Hosted copy · live runs on", and the Trace tab has a "Run the agent now" button. Each press calls the model through the same `trace_component` that every run file comes from. The steps appear as the function reports them, and the result replaces the saved proposal on that page until it is reloaded.
+
+Accept, Correct, and Reject work on a live copy as well. The function checks each decision with the same code as the local demo and keeps nothing, so a correction the local demo refuses is refused here with the same message. The function takes a passage only when it is the SAP's own text. The page holds the decisions until it is reloaded, and "Export matrix" writes the CSV or JSON from what the page holds, live results and decisions included. For decisions that have to last, such as a reviewer study, use the local demo, which appends every decision to a file.
+
+Anyone who can open the page can start a run, and each run spends from that key. On the fictional trial a run cost 2 to 7 cents in the checks of December 1, 2026. The function keeps three soft limits: $0.75 for one run, $6 for one running instance, and 40 runs an hour for one instance. They live in the memory of one instance. A serverless host runs several instances and replaces them often, so they bound a burst and are not a spending protection. Three things do protect the key, and the host has to set them:
+
+- A spending limit on the key at the provider. It is the only firm bound on spend. Check that it is set before a live copy is public. In the Claude Console it is the "Monthly spend limit" of the organization on the Spend limits page (`platform.claude.com/settings/spend-limits`), and it covers every key of the organization. When it is reached, a live run ends with "Live runs are paused: the spending limit on this copy's API key has been reached", and the saved runs, review, and export keep working.
+- `LIVE_PASSCODE` in the host's environment. Every request that calls the model or reads an upload then needs that passcode, and the page asks for it once for each browser tab.
+- `LIVE_RUNS=off` in the host's environment, or removing the key. Either turns live runs off without a new export. Redeploy after changing an environment variable.
+
+A request also has to say that it comes from the copy's own page (`Sec-Fetch-Site: same-origin`), which keeps another site's page from using a visitor's browser. A program that writes its own headers passes that check.
+
+A run has 50 seconds, inside the 60 the host gives the function, and each model call is given what is left. The client does not retry on its own. So a slow or busy model ends the run with a message, and the host never cuts a stream in the middle. Both numbers come from `FUNCTION_SECONDS` in `traceability/demo_live.py`.
+
+Of the trials in this repository, the function runs only the ones in the public copy, which today means DEMO-001. A restricted copy cannot be exported with `--live`. `traceability/demo_live.py` lists what the function refuses.
+
+A visitor can also bring a SAP of their own with "Use your own SAP". They choose a PDF with a text layer or a plain text file of up to 4.4 MB, give the first and last SAP page when the file holds more than the SAP, and write the output's type, its title, the population, and the labels to check. The server reads the file and cuts it into passages, and the page shows it as one more trial. "Run the agent now" then traces a label against that SAP with the same agent, and review and export work as on DEMO-001. What to know about it:
+
+- Nothing is stored. The page holds the SAP text and sends it with every request, and it is gone when the page is reloaded.
+- The text is sent to the model on the host's key. One run on a long SAP costs far more than one on the fictional trial, so one run on an upload has its own soft limit of $1.50. `LIVE_UPLOADS=off` in the host's environment turns uploads off and leaves the other live runs on.
+- The labels are the ones the visitor writes. No shell file is read: the shell readers of this project cover the layouts they were written for, and none of them is run on an upload.
+- A page with no text layer is reported and left out, because the function has no text recognition. The SAP has at most 300 pages and 450,000 characters. Both limits are applied while the file is read, so a file made to be slow to read is turned away at once.
+- An uploaded SAP has no page images. Its quotations are shown marked in the passage text.
+- The page tells the visitor not to upload a confidential document. Nothing enforces that.
+
+To check a live copy on this computer before deploying it:
+
+```sh
+ANTHROPIC_API_KEY=... python3 -I tests/browser/hosted_copy_server.py site --port 8790 &
+node tests/browser/hosted_live.js http://127.0.0.1:8790 runs/screenshots
+```
+
+Result on December 1, 2026: the live copy is deployed at [tfl-sap-traceability-demo.vercel.app](https://tfl-sap-traceability-demo.vercel.app). `tests/browser/hosted_live.js` passed all 28 checks against that address. Its live run made 2 model calls in about 9 seconds, and the replay of a saved run took 9.1 seconds for a run recorded at 8.9 seconds. The live result was accepted, another proposal was corrected with a passage found by search, and the exported matrix held both decisions and the live result. A decision on a forged passage and a run for a trial outside the copy were refused. The fictional SAP was then uploaded as a file with three written labels, the agent ran on one of them, and the matrix of that upload held the accepted result.
+
+On December 3, 2026 the copy was deployed again after a review of the function: the parser of an uploaded text file, the time budget of a run, the check of where a request comes from, and the cells of the CSV matrix. The same 28 checks passed against the public address. A text file of 4.3 MB of line breaks, and one of 4.3 MB of form feeds, were each refused in under a second, and a request with no `Sec-Fetch-Site` header was refused. Later that day the copy was deployed once more with the message for a spending limit reached at the provider, and the 28 checks passed again. That message has only been tested with stand-in refusals, because the limit has not been reached on the real key.
 
 A development trial enters a public copy only when two things are on record for its SAP and for every one of its shells. The source manifest gives redistribution terms the script recognises as open: a Creative Commons licence, the public domain, or a project-authored document. And [`data/public-hosting-approvals.json`](../data/public-hosting-approvals.json) names the document with the person who approved hosting it and the date. No option overrides either condition, and the list is empty today. Before approving a document, check its pages as well as its terms: the APRIL SAP's cover page carries handwritten signatures, the ANB020-004 pages are headed CONFIDENTIAL and print an internal file path, and the TARVA article prints an author's email address. `--no-page-images` leaves out the page images and keeps the SAP text.
 
@@ -90,7 +140,7 @@ node tests/browser/static_site.js http://127.0.0.1:8773 runs/screenshots
 5. A component with no SAP support. Filter by "Not found" and open one. No passage is cited, and the status records an absence. It makes no claim that the shell is wrong.
 6. The systems. Open "Compare systems" to see keyword search's top passages, the general-purpose LLM's answer, the two-pass LLM's answer where a run of it is loaded, and the agent's answer for the same component.
 7. A review action. Press Accept on one proposal. On another press Correct, search the SAP in the Passages tab, select the exact words in a passage, press "Cite selection", set the status, and save. A correction to partially supported or needs review is refused until an open question is written.
-8. Export. Use "Export matrix: CSV" at the bottom of the list. The file has one row per quotation with its section and page, the proposed status, the decision, and the status that stands after review.
+8. Export. Use "Export matrix: CSV" at the bottom of the list. The file has one row per quotation with its section and page, the proposed status, the decision, and the status that stands after review. A cell that begins with =, +, -, or @ is written with a leading apostrophe, so a spreadsheet shows it as text and never runs it as a formula. The JSON export carries the values unchanged.
 9. Results. Open the Results view for the measured numbers and their cautions, and "How it works" for the flow diagram.
 
 Keys: `j` and `k` move through the list, `a` accepts, `x` rejects.

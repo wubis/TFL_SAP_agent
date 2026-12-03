@@ -268,11 +268,24 @@ def matrix_rows(entries, reviews):
             yield row
 
 
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def csv_cell(value):
+    """A cell that a spreadsheet shows as text and never runs.
+
+    Labels, SAP text, and reviewer notes come from documents and people. A spreadsheet program takes a cell
+    that begins with =, +, -, or @ for a formula, so such a cell gets a leading apostrophe, which those
+    programs read as "this is text". The JSON export is untouched: it carries the values as they are.
+    """
+    return "'" + value if isinstance(value, str) and value.startswith(FORMULA_STARTS) else value
+
+
 def matrix_csv(entries, reviews):
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=MATRIX_COLUMNS, lineterminator="\n")
     writer.writeheader()
-    writer.writerows(matrix_rows(entries, reviews))
+    writer.writerows({name: csv_cell(value) for name, value in row.items()} for row in matrix_rows(entries, reviews))
     return output.getvalue()
 
 

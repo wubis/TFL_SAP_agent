@@ -25,7 +25,7 @@ The source documents are not stored here. Download each from the link in the [so
 | Agent | `python3 -m traceability.agent` | [Step 3](docs/build/03-traceability-agent.md#run-the-agent) |
 | General-purpose LLM baseline, and the two-pass LLM with `--conflict-check` | `python3 -m traceability.llm_baseline` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-baselines-on-development-data) |
 | Demo page. With no options it shows a fictional trial that ships with the repository | `python3 -m traceability.demo_app` | [Demo walkthrough](docs/demo.md) |
-| Read-only copy of the demo for a static host | `python3 -m traceability.demo_export` | [Demo walkthrough](docs/demo.md#host-a-read-only-copy) |
+| Hosted copy of the demo, read-only or with live agent runs | `python3 -m traceability.demo_export` | [Demo walkthrough](docs/demo.md#host-a-copy) |
 | Reviewer interface | `python3 -m traceability.reviewer_app` | [Step 4](docs/build/04-reviewer-interface.md#run-the-reviewer-interface) |
 | Export the matrix | `python3 -m traceability.review export` | [Step 4](docs/build/04-reviewer-interface.md#run-the-reviewer-interface) |
 | Score and report | `python3 benchmark/evaluate.py` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-evaluation) |

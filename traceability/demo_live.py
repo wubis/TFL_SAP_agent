@@ -1,0 +1,708 @@
+"""Live agent runs for a hosted copy of the demo.
+
+A hosted copy is a folder of static files. `traceability.demo_export --live` adds one server function
+to it, and this module is that function: it traces one shell component with the real agent, the same
+`trace_component` every run file comes from, and streams each step to the page as it happens.
+
+    GET /api/run?family=<trial>&component=<component ID>
+
+The reply is a stream of server-sent events: a `step` for each step of the run, then `done` with the
+finished proposal, or `failed` with the reason. Nothing is replayed and nothing is cached. Each
+request calls the model.
+
+What the function is given, and what it refuses:
+
+- It reads the SAP as text the export extracted, so it needs no PDF tools on the host.
+- It runs only the components the export put in its bundle. A public copy holds only trials whose
+  documents may be published, so no other document can be sent to the model through it.
+- The API key comes from the host's environment variable ANTHROPIC_API_KEY and is never sent to the
+  page. Without it every request is answered with a plain message that live runs are off.
+- Anyone who can reach the function can start a run, and each run spends money. Three soft limits
+  apply: the estimated cost of one run, the estimated spend of one running server instance, and the
+  number of runs an instance starts in an hour. They are kept in the memory of one instance. A
+  serverless host runs several instances and replaces them often, so these limits bound a burst and
+  nothing more. They are not a spending protection.
+- The protections that hold are outside this code or switched on by the host. A spending limit set
+  on the API key at the provider is the only firm bound on spend. LIVE_PASSCODE in the host's
+  environment makes every request that calls the model or reads an upload ask for that passcode.
+  LIVE_RUNS=off turns live runs off without a new export.
+- A request must say it comes from this copy's own page (Sec-Fetch-Site: same-origin). That keeps
+  another site's page from using a visitor's browser. A program that writes its own headers passes
+  it, so it protects no spending.
+- One run at a time for each instance.
+- A run has a time budget shorter than the time the host gives the function, and each model call is
+  given what is left of it. So a slow answer ends the run with a message. The host never cuts the
+  stream in the middle.
+
+The same function checks review decisions and writes the traceability matrix, and keeps neither:
+
+    POST /api/run?do=review    one decision on one proposal, checked as the local demo checks it
+    POST /api/run?do=export    the matrix, as CSV or JSON, for the proposals and decisions the page holds
+
+The page sends the proposal with the decision, because the function holds no state. So the function
+rebuilds every proposal from what it can verify. The component is its own copy. A passage is taken only
+when it is this SAP's own text. Each quotation must be whole words of its passage, as in a run file.
+A decision is then built by the same code that builds one in the local demo, so a correction that the
+local demo refuses is refused here with the same message.
+
+A visitor can also bring a SAP of their own:
+
+    POST /api/run?do=read      the file itself, a PDF with a text layer or plain text. The reply is its
+                               pages as text and the passages they are cut into
+    POST /api/run?do=trace     those pages and one shell label the visitor wrote. The reply is the same
+                               stream of steps as a run on an exported trial
+
+The function keeps no file and no text. The page holds the pages and sends them with every request,
+so a review or an export on an uploaded SAP carries them too. A PDF is read with pypdf, which has no
+recognition for scanned pages: a page with no text layer is reported and left out. An uploaded
+document has no page images, so its quotations are shown in the passage text.
+
+An upload is text of the visitor's choosing sent to the model on the host's key, and one run on a long
+SAP costs far more than one on the fictional trial. The limits above apply, with a higher limit for one
+run. LIVE_UPLOADS=off in the host's environment turns uploads off and leaves the other live runs on.
+
+The page keeps live results and decisions only until it is reloaded. Nothing a visitor does is saved
+on the host.
+"""
+
+import asyncio
+import hashlib
+import hmac
+import io
+import json
+import logging
+import os
+import re
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import parse_qs
+
+from jsonschema import Draft202012Validator
+
+from traceability import budget
+from traceability.agent import SapIndex, trace_component
+from traceability.claude_assessor import DEFAULT_MODEL
+from traceability.mapping import assessment_for
+from traceability.pages import quote_boxes
+from traceability.retrieval import extract_pages
+from traceability.review import ReviewStore, load_conventions, load_schema, matrix_csv, matrix_json
+
+MAX_USD_PER_RUN = 0.75
+MAX_USD_PER_INSTANCE = 6.0
+RUNS_PER_HOUR = 40
+BUNDLES = "data/live"
+MAX_USD_PER_UPLOAD_RUN = 1.50
+# The host stops the function after FUNCTION_SECONDS: the export writes that number into the host's settings.
+# A run plans to end before then, so its stream always closes with a result or a reason.
+FUNCTION_SECONDS = 60
+RUN_SECONDS = FUNCTION_SECONDS - 10
+MIN_CALL_SECONDS = 5
+PAGE_CHARACTERS = 3000
+BUSY = ("RateLimitError", "InternalServerError", "OverloadedError", "APIStatusError", "ServiceUnavailableError")
+SLOW = ("APITimeoutError", "APIConnectionError")
+# What the provider's refusal says when no more may be spent on the key: the spending limit its owner set on the
+# organization or the workspace is reached, the monthly cap of its usage tier is, or its prepaid credit has run out.
+SPENT = ("API usage limits", "enforced_spend_limit_reached", "credit balance is too low")
+MAX_BODY = 1_500_000
+MAX_ITEMS = 300
+# An uploaded SAP: the file, its pages, and its text. A serverless host takes a request of 4.5 MB at most.
+MAX_UPLOAD = 4_400_000
+MAX_SAP_PAGES = 300
+MAX_SAP_CHARACTERS = 450_000
+OUTPUT_TYPES = ("table", "figure", "listing")
+UPLOADED_SAP = {"document_id": "UPLOADED-SAP", "version": "as uploaded"}
+MAPPING_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\-]{0,199}")
+SHOWN = ("model", "effort", "code_commit", "source", "ran_at")
+
+
+def system_view(entry, system):
+    """What the page shows for one system's answer on one component."""
+    trace = entry.get(system if system == "agent" else "baseline") or {}
+    return {"mapping_id": entry["mapping"]["mapping_id"], "assessment": entry["mapping"]["assessment"],
+            "candidates": entry["retrieval"]["candidates"], "checks": trace.get("checks"),
+            "steps": trace.get("steps"), "lookups": trace.get("lookups"), "model_calls": trace.get("model_calls"),
+            "conflict_check": trace.get("conflict_check"), "handed_off": trace.get("handed_off"),
+            "usage": trace.get("usage"), "context": trace.get("context"),
+            "settings": {key: (entry.get("run_settings") or {}).get(key) for key in SHOWN}}
+
+
+def live_entry(component, shell, index, rules, client, model, effort, *, on_event=None, on_usage=None, before_call=None):
+    """Trace one component now and return the run entry, in the shape of a line of a run file."""
+    component_id, constructed = component["component_id"], shell["authenticity"] == "constructed"
+    context = index.context_for("auto")
+    decision, shown, trace = trace_component(
+        component, index, constructed, rules, client, model, effort, output_type=shell.get("type"), context=context,
+        conflict_check=context == "full", on_event=on_event, on_usage=on_usage, before_call=before_call)
+    retrieval = {"component_id": component_id, "sap_id": index.sap_id, "sap_version": index.version,
+                 "shell_id": component["shell_id"], "constructed_shell": constructed, "candidates": shown}
+    run_id = "live-" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]
+    return {"component": component, "retrieval": retrieval, "agent": trace,
+            "mapping": {"record_type": "mapping", "mapping_id": f"{run_id}:{component_id}", "component_id": component_id,
+                        "sap_id": index.sap_id, "sap_version": index.version,
+                        "assessment": assessment_for(retrieval, decision, rules)},
+            "run_settings": {"system": "agent", "model": model, "effort": effort, "context": context,
+                             "source": "demo live run", "ran_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}}
+
+
+def bundle_for(trial):
+    """Everything the function needs to trace this trial's components: no PDF, only what was read from it.
+
+    The pages are kept as they were extracted, line breaks included, because the passages are cut along
+    those lines. So the function's passages are the ones the local demo and the saved runs have.
+    """
+    sap = trial.index.sap
+    pages = [list(page) for page in extract_pages(trial.sap, trial.pdf, ocr=trial.ocr)]
+    characters, sizes = {}, {}
+    for page, pdf_page, _, method in sap.pages:
+        try:
+            trial.locate(page, "")  # fills the trial's cache of character boxes for this page
+            width, height = trial.page_size(pdf_page)
+            characters[str(page)], sizes[str(page)] = trial._characters[pdf_page], [width, height]
+        except (ValueError, KeyError, OSError):
+            continue  # the page is still read by the agent. Its quotations are shown without a mark.
+    return {"family": trial.family, "components": trial.components, "pages": pages, "characters": characters, "sizes": sizes}
+
+
+class Refused(Exception):
+    """A live run that was not started, with the reason to show on the page."""
+
+
+class OutOfTime(Exception):
+    """The run's time budget does not leave room for another model call."""
+
+
+def spent(problem):
+    """Whether the provider refused a call because no more may be spent on the key."""
+    said = f"{problem} {getattr(problem, 'body', '')}"
+    return any(mark in said for mark in SPENT)
+
+
+class Timed:
+    """A model client for one run. Each call gets what is left of the run's time, and none starts with too little left.
+
+    There is one more try after an answer that says the model is busy, when enough time is left for it,
+    and none after one that says the key's spending limit is reached.
+    The client itself never retries, so the time a run can take is the run's budget and no more.
+    """
+
+    def __init__(self, client, seconds, clock=time.monotonic):
+        self.client, self.clock, self.ends = client, clock, clock() + seconds
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+
+    def left(self):
+        return self.ends - self.clock()
+
+    def create(self, **arguments):
+        for attempt in (1, 2):
+            if self.left() < MIN_CALL_SECONDS:
+                raise OutOfTime()
+            try:
+                return self.client.beta.messages.create(**arguments, timeout=self.left())
+            except Exception as problem:
+                if attempt == 2 or spent(problem) or type(problem).__name__ not in BUSY or self.left() < 3 * MIN_CALL_SECONDS:
+                    raise
+        raise OutOfTime()
+
+
+def text_pages(text, first=None, last=None):
+    """A plain text file as numbered pages: cut at form feeds, or else at the first line break after about 3,000 characters.
+
+    The text is walked once. Only the pages in the range asked for are kept, and the walk stops when there
+    are more of them than a SAP may have or more text than one may hold. So a file of a million short lines,
+    or of a million form feeds, costs no more than its length.
+    """
+    kept, total, number, start, size = {}, 0, 0, 0, len(text)
+    feeds = "\f" in text
+    while True:
+        end = text.find("\f", start) if feeds else text.find("\n", start + PAGE_CHARACTERS - 1)
+        number += 1
+        if last is not None and number > last:
+            break
+        if number >= (first or 1):
+            if len(kept) >= MAX_SAP_PAGES:
+                raise Refused(f"More than {MAX_SAP_PAGES} pages. Give the first and last page of the SAP")
+            kept[number] = text[start:size if end == -1 else end]
+            total += len(kept[number])
+            if total > MAX_SAP_CHARACTERS:
+                raise Refused(f"The SAP text is longer than {MAX_SAP_CHARACTERS:,} characters. Give the first and last page of the SAP")
+        if end == -1:
+            break
+        start = end + 1
+    return kept
+
+
+def read_upload(data, first=None, last=None):
+    """An uploaded SAP as pages of text. Returns the pages and the numbers of the pages that had no text.
+
+    A PDF keeps its page numbers, so `first` and `last` pick a range of the file and the citations name
+    the pages the reader sees. Plain text is cut at form feeds, or else into pages of about 3,000 characters.
+    """
+    if not data:
+        raise Refused("The file is empty")
+    if data[:5] == b"%PDF-":
+        try:
+            import pypdf
+        except ImportError:
+            raise Refused("This copy cannot read a PDF. Upload the SAP as a plain text file") from None
+        logging.getLogger("pypdf").setLevel(logging.ERROR)
+        try:
+            reader = pypdf.PdfReader(io.BytesIO(data))
+            if reader.is_encrypted:
+                raise Refused("The PDF is protected by a password")
+            count = len(reader.pages)
+        except Refused:
+            raise
+        except Exception:
+            raise Refused("The file could not be read as a PDF") from None
+        texts, total = {}, 0
+        for number in range(max(1, first or 1), min(last or count, count) + 1):
+            if len(texts) >= MAX_SAP_PAGES:
+                raise Refused(f"More than {MAX_SAP_PAGES} pages. Give the first and last page of the SAP")
+            try:
+                texts[number] = reader.pages[number - 1].extract_text() or ""
+            except Exception:
+                texts[number] = ""
+            total += len(texts[number])
+            if total > MAX_SAP_CHARACTERS:  # stop reading as soon as the SAP is too long to take
+                raise Refused(f"The SAP text is longer than {MAX_SAP_CHARACTERS:,} characters. Give the first and last page of the SAP")
+    else:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Refused("Upload a PDF or a plain text file") from None
+        texts = text_pages(text, first, last)
+    pages = [[number, number, text, "pdf_text"] for number, text in texts.items() if text.strip()]
+    if not pages:
+        raise Refused("No text could be read from these pages. A scanned SAP has to be recognized first")
+    return pages, [number for number, text in texts.items() if not text.strip()]
+
+
+class Hosted:
+    """The trials of one hosted copy, ready to be traced, and the limits on doing so."""
+
+    def __init__(self, root, client=None, *, model=None, effort="medium", max_usd_per_run=MAX_USD_PER_RUN,
+                 max_usd_per_instance=MAX_USD_PER_INSTANCE, runs_per_hour=RUNS_PER_HOUR,
+                 max_usd_per_upload_run=MAX_USD_PER_UPLOAD_RUN, run_seconds=RUN_SECONDS, environ=None):
+        self.root, self.environ = Path(root), os.environ if environ is None else environ
+        self.model = model or self.environ.get("TRACEABILITY_MODEL") or DEFAULT_MODEL
+        self.effort, self.max_usd_per_run, self.runs_per_hour = effort, max_usd_per_run, runs_per_hour
+        self.max_usd_per_upload_run, self._component, self.run_seconds = max_usd_per_upload_run, None, run_seconds
+        self.spend = budget.Budget(self.model, max_usd_per_instance)
+        self._client, self._trials, self._rules = client, {}, None
+        self.running, self.lock, self.started = threading.Lock(), threading.Lock(), deque()
+
+    def client(self):
+        if self._client is None:
+            if not self.environ.get("ANTHROPIC_API_KEY"):
+                raise Refused("Live runs are not set up on this copy: the host has no API key")
+            import anthropic
+            # No retries by the client, and no call longer than a run: the run's own budget decides (see Timed).
+            self._client = anthropic.Anthropic(max_retries=0, timeout=float(self.run_seconds))
+        return self._client
+
+    def admitted(self, given):
+        """Whether a request may call the model or read an upload: always, unless the host set a passcode."""
+        wanted = str(self.environ.get("LIVE_PASSCODE", "")).strip()
+        return not wanted or hmac.compare_digest(str(given or "").encode("utf-8"), wanted.encode("utf-8"))
+
+    def trial(self, family_id):
+        """The bundle of one trial with its SAP index, built once for each instance."""
+        with self.lock:
+            if family_id not in self._trials:
+                name = "".join(character if character.isalnum() or character in "._-" else "_" for character in family_id)
+                path = self.root / BUNDLES / f"{name}.json"
+                if not name or not path.is_file():
+                    raise Refused("This trial has no live runs on this copy")
+                bundle = json.loads(path.read_text(encoding="utf-8"))
+                if bundle["family"]["family_id"] != family_id:
+                    raise Refused("This trial has no live runs on this copy")
+                bundle["index"] = SapIndex(bundle["family"]["sap"], [tuple(page) for page in bundle["pages"]])
+                bundle["by_id"] = {component["component_id"]: component for component in bundle["components"]}
+                bundle["shells"] = {shell["document_id"]: shell for shell in bundle["family"]["shells"]}
+                bundle["passages"] = {passage["passage_id"]: passage for passage in bundle["index"].passages}
+                self._trials[family_id] = bundle
+            self.rules()
+            return self._trials[family_id]
+
+    def rules(self):
+        if self._rules is None:
+            self._rules = load_conventions()
+        return self._rules
+
+    def uploads_on(self):
+        if str(self.environ.get("LIVE_UPLOADS", "")).strip().lower() == "off":
+            raise Refused("Uploads are switched off on this copy")
+
+    def read(self, data, first=None, last=None):
+        """Read an uploaded SAP. The reply is what the page keeps and sends back with every later request."""
+        self.uploads_on()
+        pages, unread = read_upload(data, first, last)
+        bundle = self.uploaded({"pages": pages})
+        index = bundle["index"]
+        return {"sap": {"pages": pages}, "unread_pages": unread, "characters": sum(len(page[2]) for page in pages),
+                "context": index.context_for("auto"), "conventions": self.rules(),
+                "passages": [{key: passage[key] for key in ("passage_id", "page", "section", "text", "extraction")}
+                             for passage in index.passages]}
+
+    def uploaded(self, sap):
+        """A SAP the page holds, as a trial of this request only: its text, indexed, and nothing kept afterwards."""
+        self.uploads_on()
+        pages = sap.get("pages") if isinstance(sap, dict) else None
+        if not isinstance(pages, list) or not 0 < len(pages) <= MAX_SAP_PAGES:
+            raise Refused("The uploaded SAP is missing or has too many pages")
+        for page in pages:
+            if not (isinstance(page, list) and len(page) == 4 and all(isinstance(page[at], int) and not isinstance(page[at], bool)
+                                                                    and page[at] > 0 for at in (0, 1))
+                    and isinstance(page[2], str) and page[3] == "pdf_text"):
+                raise Refused("The uploaded SAP is not in the form this copy gave it")
+        if len({page[0] for page in pages}) != len(pages) or sum(len(page[2]) for page in pages) > MAX_SAP_CHARACTERS:
+            raise Refused("The uploaded SAP is too long or repeats a page")
+        try:
+            index = SapIndex(UPLOADED_SAP, [tuple(page) for page in pages])
+        except ValueError as problem:
+            raise Refused(str(problem)) from None
+        self.rules()
+        return {"uploaded": True, "family": {"family_id": "UPLOAD", "sap": UPLOADED_SAP, "shells": []}, "index": index,
+                "by_id": {}, "shells": {}, "characters": {}, "sizes": {},
+                "passages": {passage["passage_id"]: passage for passage in index.passages}}
+
+    def component(self, given):
+        """A shell component a visitor wrote, taken only in the form the schema gives a component."""
+        if self._component is None:
+            schema = load_schema()
+            self._component = Draft202012Validator({"$ref": "#/$defs/component", "$defs": schema["$defs"]})
+        error = next(self._component.iter_errors(given), None)
+        if error is not None:
+            raise Refused(f"A shell label is not in the form of a component: {error.message[:200]}")
+        if len(given["label"]) > 600 or len(json.dumps(given)) > 6000:
+            raise Refused("A shell label is too long")
+        return given
+
+    def source(self, body):
+        """The trial a request is about: the SAP it carries, or else a trial of this copy by its ID."""
+        if "sap" in body:
+            return self.uploaded(body["sap"])
+        if not isinstance(body.get("family"), str):
+            raise Refused("Unknown request")
+        return self.trial(body["family"])
+
+    def passage(self, bundle, given):
+        """A passage the page sent, taken only when it is this SAP's own text.
+
+        A passage of the index is taken by its ID, and the function's copy of it is used. A span that code cut
+        from a page around a quotation must be a stretch of that page's text. Anything else is refused.
+        """
+        if not isinstance(given, dict) or not isinstance(given.get("passage_id"), str) or not isinstance(given.get("text"), str):
+            raise Refused("A passage is not in the form a run file gives it")
+        text, sap = " ".join(given["text"].split()), bundle["index"].sap
+        own = bundle["passages"].get(given["passage_id"])
+        if own is not None:
+            if " ".join(own["text"].split()) != text:
+                raise Refused("A passage does not match the SAP text of this copy")
+            return own
+        page = given.get("page")
+        if not isinstance(page, int) or isinstance(page, bool) or page not in sap.text or not text or text not in sap.text[page] \
+                or not MAPPING_ID.fullmatch(given["passage_id"]):
+            raise Refused("A passage is not part of the SAP of this copy")
+        return {"passage_id": given["passage_id"], "page": page, "pdf_page": sap.pdf_page[page], "section": None, "text": text,
+                "extraction": sap.method[page], "score": 0.0}
+
+    def proposal(self, bundle, given):
+        """A run entry rebuilt from the proposal the page sent, keeping only what can be verified here."""
+        if not isinstance(given, dict):
+            raise Refused("A proposal is missing")
+        component = self.component(given.get("component")) if bundle.get("uploaded") else bundle["by_id"].get(given.get("component_id"))
+        mapping_id, assessment, candidates = given.get("mapping_id"), given.get("assessment"), given.get("candidates")
+        if component is None or not isinstance(mapping_id, str) or not MAPPING_ID.fullmatch(mapping_id) \
+                or not isinstance(assessment, dict) or not isinstance(candidates, list) or len(candidates) > 200:
+            raise Refused("A proposal is not for a component of this copy")
+        index, shell = bundle["index"], bundle["shells"].get(component["shell_id"], {"authenticity": "authentic"})
+        retrieval = {"component_id": component["component_id"], "sap_id": index.sap_id, "sap_version": index.version,
+                     "shell_id": component["shell_id"], "constructed_shell": shell["authenticity"] == "constructed",
+                     "candidates": [self.passage(bundle, passage) for passage in candidates]}
+        try:
+            checked = assessment_for(retrieval, self.decision(assessment), self._rules)
+        except (ValueError, KeyError, TypeError) as problem:
+            raise Refused(f"A proposal does not hold: {problem}") from None
+        return {"component": component, "retrieval": retrieval,
+                "mapping": {"record_type": "mapping", "mapping_id": mapping_id, "component_id": component["component_id"],
+                            "sap_id": index.sap_id, "sap_version": index.version, "assessment": checked}}
+
+    @staticmethod
+    def decision(assessment):
+        """An assessment as a decision: the passage and the words of each quotation, and nothing derived from them."""
+        if not isinstance(assessment, dict) or not isinstance(assessment.get("evidence", []), list):
+            raise ValueError("Expected an assessment")
+        evidence = [{"passage_id": item.get("passage_id"), "quote": item.get("quote")} if isinstance(item, dict) else item
+                    for item in assessment.get("evidence", [])]
+        return {"status": assessment.get("status"), "rationale": assessment.get("rationale"), "evidence": evidence,
+                "open_questions": assessment.get("open_questions", []), "convention_ids": assessment.get("convention_ids", [])}
+
+    def store(self, bundle, entries, passages=()):
+        """The local demo's review rules over these proposals. It reads no file and nothing is written through it."""
+        index = bundle["index"]
+        store = ReviewStore(Path(os.devnull) / "reviews.jsonl", entries, conventions=self._rules,
+                            saps=[(index.sap_id, index.version)])
+        store.add_passages(self.passage(bundle, passage) for passage in passages)
+        return store
+
+    def review(self, body):
+        """Check one decision on one proposal and return the review record. Nothing is kept."""
+        bundle = self.source(body)
+        entry = self.proposal(bundle, body.get("proposal"))
+        extra = body.get("passages") or []
+        if not isinstance(extra, list) or len(extra) > 50:
+            raise Refused("Too many passages")
+        note = body.get("note")
+        if not (note is None or isinstance(note, str)) or not isinstance(body.get("action"), str):
+            raise Refused("action and note must be text")
+        try:
+            record = self.store(bundle, [entry], extra).build(entry["mapping"]["mapping_id"], body["action"],
+                                                             body.get("correction"), note)
+        except (ValueError, KeyError, TypeError) as problem:
+            raise Refused(str(problem) or "Invalid review") from None
+        return {"review": record}
+
+    def export(self, body):
+        """The traceability matrix for the proposals and decisions the page holds. Returns (text, kind)."""
+        bundle = self.source(body)
+        items, kind = body.get("items"), body.get("kind", "csv")
+        if not isinstance(items, list) or not 0 < len(items) <= MAX_ITEMS or kind not in ("csv", "json"):
+            raise Refused("Send the proposals to export, and csv or json")
+        entries, reviews = [], {}
+        for item in items:
+            if not isinstance(item, dict):
+                raise Refused("A proposal is missing")
+            entry = self.proposal(bundle, item.get("proposal"))
+            mapping_id = entry["mapping"]["mapping_id"]
+            if any(mapping_id == other["mapping"]["mapping_id"] for other in entries):
+                raise Refused("A proposal appears twice")
+            entries.append(entry)
+            review = item.get("review")
+            if review is None:
+                continue
+            if not isinstance(review, dict):
+                raise Refused("A decision is not in the form the review gives it")
+            correction = self.decision(review["corrected_assessment"]) if review.get("action") == "correct" else None
+            try:
+                reviews[mapping_id] = self.store(bundle, [entry], item.get("passages") or []).build(
+                    mapping_id, review.get("action"), correction, review.get("note"))
+            except (ValueError, KeyError, TypeError) as problem:
+                raise Refused(f"A decision does not hold: {problem}") from None
+        return (matrix_csv if kind == "csv" else matrix_json)(entries, reviews), kind
+
+    def locate(self, bundle, assessment):
+        """Where each quotation of the answer sits on its SAP page, keyed as the page keys them."""
+        located = {}
+        for item in assessment["evidence"]:
+            page, key = str(item["page"]), f"{item['page']}|{item['quote']}"
+            if key in located or page not in bundle["characters"]:
+                continue
+            width, height = bundle["sizes"][page]
+            located[key] = [[x0 / width, top / height, x1 / width, bottom / height]
+                            for x0, top, x1, bottom in quote_boxes(bundle["characters"][page], item["quote"])]
+        return located
+
+    def run(self, family_id, component_id, on_event=None):
+        """Trace one component now. Returns what the page needs to show the result. Raises Refused when it may not start."""
+        if str(self.environ.get("LIVE_RUNS", "")).strip().lower() == "off":
+            raise Refused("Live runs are switched off on this copy")
+        bundle = self.trial(family_id)
+        component = bundle["by_id"].get(component_id)
+        if component is None:
+            raise Refused("Unknown component")
+        return self.guarded(bundle, component, bundle["shells"][component["shell_id"]], on_event, self.max_usd_per_run)
+
+    def trace(self, body, on_event=None):
+        """Trace one shell label a visitor wrote against the SAP they uploaded. The same run, on a SAP of this request."""
+        if str(self.environ.get("LIVE_RUNS", "")).strip().lower() == "off":
+            raise Refused("Live runs are switched off on this copy")
+        bundle = self.uploaded(body.get("sap"))
+        component = self.component(body.get("component"))
+        if body.get("output_type") not in OUTPUT_TYPES:
+            raise Refused("The output is a table, a figure, or a listing")
+        shell = {"authenticity": "authentic", "type": body["output_type"]}
+        return self.guarded(bundle, component, shell, on_event, self.max_usd_per_upload_run)
+
+    def guarded(self, bundle, component, shell, on_event, max_usd):
+        """One run under the limits of this instance: one at a time, a number an hour, and estimated spend."""
+        client = self.client()
+        if not self.running.acquire(blocking=False):
+            raise Refused("Another live run is in progress on this copy. Try again in a few seconds")
+        try:
+            now = time.monotonic()
+            while self.started and now - self.started[0] > 3600:
+                self.started.popleft()
+            if len(self.started) >= self.runs_per_hour:
+                raise Refused("This copy has reached its limit of live runs for the hour")
+            if self.spend.exhausted():
+                raise Refused("This copy has reached its spending limit for live runs")
+            self.started.append(now)
+            one = budget.Budget(self.model, max_usd)
+
+            def count(usage, served_model=None):
+                one.add(usage, served_model)
+                self.spend.add(usage, served_model)
+
+            def check():
+                one.check()
+                self.spend.check()
+
+            began = time.monotonic()
+            try:
+                entry = live_entry(component, shell, bundle["index"], self._rules, Timed(client, self.run_seconds),
+                                   self.model, self.effort, on_event=on_event, on_usage=count, before_call=check)
+            except budget.CapReached:
+                raise Refused("The spending limit for one live run was reached, so the run was stopped before its "
+                              "next model call") from None
+            except OutOfTime:
+                raise Refused(f"The run did not finish in the {self.run_seconds} seconds it is given, so it was stopped "
+                              "before its next model call. Nothing was recorded. Try again, or try a shorter SAP") from None
+            except Exception as problem:
+                if spent(problem):
+                    raise Refused("Live runs are paused: the spending limit on this copy's API key has been reached. "
+                                  "Nothing was recorded") from None
+                if type(problem).__name__ in SLOW:
+                    raise Refused("The model did not answer in time. Nothing was recorded. Try again") from None
+                if type(problem).__name__ in BUSY:
+                    raise Refused("The model is busy right now. Nothing was recorded. Try again in a moment") from None
+                raise
+            return {"agent": system_view(entry, "agent"), "located": self.locate(bundle, entry["mapping"]["assessment"]),
+                    "run": {"seconds": round(time.monotonic() - began, 2), "estimated_usd": one.report()["estimated_usd"],
+                            "ran_at": entry["run_settings"]["ran_at"], "model": self.model, "effort": self.effort}}
+        finally:
+            self.running.release()
+
+
+def event(kind, payload):
+    return f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+
+
+def make_app(root, client=None, **settings):
+    """The function as an ASGI application. `root` is the folder holding data/live, benchmark, and schemas."""
+    hosted = Hosted(root, client, **settings)
+
+    async def reply(send, status, payload):
+        body = json.dumps(payload).encode("utf-8")
+        await send({"type": "http.response.start", "status": status, "headers": [
+            (b"content-type", b"application/json; charset=utf-8"), (b"cache-control", b"no-store"),
+            (b"content-length", str(len(body)).encode("ascii"))]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def body_of(receive, limit):
+        """The whole request body, or None when it is larger than the limit."""
+        data = b""
+        while True:
+            message = await receive()
+            data += message.get("body", b"")
+            if len(data) > limit:
+                return None
+            if not message.get("more_body"):
+                return data
+
+    async def stream(send, work):
+        """Server-sent events for one run: each step as it happens, then the result or the reason there is none."""
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", b"text/event-stream; charset=utf-8"), (b"cache-control", b"no-store, no-transform"),
+            (b"x-accel-buffering", b"no"), (b"x-robots-tag", b"noindex, nofollow")]})
+        loop, queue = asyncio.get_running_loop(), asyncio.Queue()
+
+        def put(kind, payload=None):
+            loop.call_soon_threadsafe(queue.put_nowait, (kind, payload))
+
+        def run():
+            try:
+                put("done", work(put))
+            except Refused as refusal:
+                put("failed", {"error": str(refusal)})
+            except Exception as exc:  # the stream is open, so the error travels in it. No detail of the host is sent.
+                put("failed", {"error": f"The run failed: {type(exc).__name__}"})
+            put(None)
+
+        threading.Thread(target=run, daemon=True).start()
+        while True:
+            try:
+                kind, payload = await asyncio.wait_for(queue.get(), timeout=4.0)
+            except asyncio.TimeoutError:
+                # A comment line while the model is working, so the connection is not taken for idle.
+                await send({"type": "http.response.body", "body": b": working\n\n", "more_body": True})
+                continue
+            if kind is None:
+                break
+            await send({"type": "http.response.body", "body": event(kind, payload), "more_body": True})
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+    async def read(receive, send, query):
+        """An uploaded SAP to read. The body is the file itself."""
+        data = await body_of(receive, MAX_UPLOAD)
+        if data is None:
+            return await reply(send, 413, {"error": f"The file is larger than {MAX_UPLOAD / 1e6:.1f} MB. Upload the SAP pages alone, or as text"})
+        try:
+            pages = [int(query[name]) if query.get(name, "").isdigit() and int(query[name]) > 0 else None for name in ("first", "last")]
+            return await reply(send, 200, await asyncio.to_thread(hosted.read, data, *pages))
+        except Refused as refusal:
+            return await reply(send, 400, {"error": str(refusal)[:500]})
+
+    async def decide(scope, receive, send, headers, action):
+        """A review decision to check, a matrix to write, or a label to trace on an uploaded SAP. All are JSON in."""
+        if headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return await reply(send, 400, {"error": "Send JSON"})
+        data = await body_of(receive, MAX_BODY)
+        if data is None:
+            return await reply(send, 413, {"error": "The request is too large"})
+        try:
+            body = json.loads(data)
+            if not isinstance(body, dict):
+                raise ValueError("Unknown request")
+            if action == "trace":
+                return await stream(send, lambda put: hosted.trace(body, lambda step: put("step", step)))
+            if action == "run":
+                family_id, component_id = str(body.get("family", "")), str(body.get("component", ""))
+                return await stream(send, lambda put: hosted.run(family_id, component_id, lambda step: put("step", step)))
+            if action == "review":
+                return await reply(send, 200, hosted.review(body))
+            text, kind = hosted.export(body)
+        except Refused as refusal:
+            return await reply(send, 400, {"error": str(refusal)[:500]})
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as problem:
+            return await reply(send, 400, {"error": (str(problem) or "Invalid request")[:500]})
+        payload = text.encode("utf-8")
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", b"text/csv; charset=utf-8" if kind == "csv" else b"application/json; charset=utf-8"),
+            (b"cache-control", b"no-store"), (b"content-length", str(len(payload)).encode("ascii"))]})
+        await send({"type": "http.response.body", "body": payload})
+
+    async def app(scope, receive, send):
+        if scope["type"] == "lifespan":
+            while True:
+                message = await receive()
+                if message["type"] == "lifespan.startup":
+                    await send({"type": "lifespan.startup.complete"})
+                elif message["type"] == "lifespan.shutdown":
+                    await send({"type": "lifespan.shutdown.complete"})
+                    return
+        if scope["type"] != "http":
+            return
+        headers = {name.decode("latin-1").lower(): value.decode("latin-1") for name, value in scope.get("headers", [])}
+        query = {key: values[0] for key, values in parse_qs(scope.get("query_string", b"").decode("utf-8", "replace")).items()}
+        # A browser says where a request comes from, and only this copy's own page may use the function. This keeps
+        # another site's page from using a visitor's browser. A program that writes its own headers passes it.
+        if headers.get("sec-fetch-site") != "same-origin":
+            return await reply(send, 403, {"error": "A live run must be started from the demo page"})
+        method, action = scope.get("method"), query.get("do")
+        spends = method == "GET" or action in ("read", "trace", "run")
+        if spends and not hosted.admitted(headers.get("x-live-passcode") or query.get("passcode")):
+            return await reply(send, 401, {"error": "This copy asks for a passcode before a live run or an upload", "passcode": True})
+        if method == "POST" and action == "read":
+            return await read(receive, send, query)
+        if method == "POST" and action in ("review", "export", "trace", "run"):
+            return await decide(scope, receive, send, headers, action)
+        if method != "GET":
+            return await reply(send, 405, {"error": "Use GET"})
+        family_id, component_id = query.get("family", ""), query.get("component", "")
+        return await stream(send, lambda put: hosted.run(family_id, component_id, lambda step: put("step", step)))
+
+    return app

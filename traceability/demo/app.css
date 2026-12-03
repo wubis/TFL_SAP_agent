@@ -260,3 +260,15 @@ select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px s
 @media (max-width: 1180px) {
   #workbench.on { grid-template-columns: 280px minmax(360px, 1fr) minmax(360px, 40%); }
 }
+
+/* Bring a SAP of your own, on a hosted copy that has the function. */
+#upload-open { margin-right: 10px; white-space: nowrap; }
+dialog.upload { width: min(680px, 92vw); border: 1px solid var(--line); border-radius: 8px; padding: 22px 24px; color: var(--ink); }
+dialog.upload::backdrop { background: rgba(16, 28, 45, 0.45); }
+dialog.upload h2 { margin: 0 0 6px; font-size: 18px; color: var(--navy); }
+dialog.upload .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+dialog.upload input[type="text"], dialog.upload input[type="number"], dialog.upload select {
+  width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; }
+dialog.upload .label-row { display: grid; grid-template-columns: 170px 1fr auto; gap: 8px; margin-bottom: 6px; }
+dialog.upload .actions { display: flex; gap: 8px; margin-top: 16px; }
+.upload-error { color: var(--review); font-size: 13px; margin: 10px 0 0; }

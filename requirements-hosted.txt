@@ -1,0 +1,3 @@
+# For a hosted copy of the demo that reads an uploaded SAP (python3 -m traceability.demo_export --live).
+# Not needed to run the systems. The tests of the upload are skipped without it.
+pypdf==6.17.0
