@@ -102,29 +102,33 @@
 
 <dialog id="upload" class="upload" aria-labelledby="upload-heading">
   <form id="upload-form">
-    <h2 id="upload-heading">Check your own SAP</h2>
-    <p class="hint">Choose a statistical analysis plan and write the shell labels to check against it. The file is sent to this site's server to be read, and its text is sent to the model each time you run a label. Nothing is stored, and everything is gone when the page is reloaded. Do not upload a confidential document.</p>
-    <div class="form-row"><label for="upload-file">SAP file: a PDF with a text layer, or plain text</label>
-      <input id="upload-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required></div>
-    <div class="form-row pair">
-      <div><label for="upload-first">First SAP page in the file (optional)</label><input id="upload-first" type="number" min="1"></div>
-      <div><label for="upload-last">Last SAP page in the file (optional)</label><input id="upload-last" type="number" min="1"></div>
+    <h2 id="upload-heading">Check your own SAP and shell</h2>
+    <div id="upload-files">
+      <p class="hint">Choose a statistical analysis plan and the table, figure, and listing shells to check against it. Both files are sent to this site's server to be read, the shell's text is sent to the model once to list its labels, and the SAP's text is sent to the model each time you run a label. Nothing is stored, and everything is gone when the page is reloaded. Do not upload a confidential document.</p>
+      <div class="form-row"><label for="upload-file">SAP file: a PDF with a text layer, or plain text</label>
+        <input id="upload-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required></div>
+      <div class="form-row pair">
+        <div><label for="upload-first">First SAP page in the file (optional)</label><input id="upload-first" type="number" min="1"></div>
+        <div><label for="upload-last">Last SAP page in the file (optional)</label><input id="upload-last" type="number" min="1"></div>
+      </div>
+      <div class="form-row"><label for="upload-shell-file">Shell file: a PDF with a text layer, or plain text. Leave it empty when the shells are in the SAP file</label>
+        <input id="upload-shell-file" type="file" accept=".pdf,.txt,application/pdf,text/plain"></div>
+      <div class="form-row pair">
+        <div><label for="upload-shell-first">First shell page in that file</label><input id="upload-shell-first" type="number" min="1"></div>
+        <div><label for="upload-shell-last">Last shell page in that file</label><input id="upload-shell-last" type="number" min="1"></div>
+      </div>
+      <p class="hint">Up to 40 pages of shells are read at once. The labels are listed by the model and kept only when their words are in the file. You check and edit them before anything is run.</p>
     </div>
-    <div class="form-row pair">
-      <div><label for="upload-type">The output is a</label>
-        <select id="upload-type"><option value="table">Table</option><option value="figure">Figure</option><option value="listing">Listing</option></select></div>
-      <div><label for="upload-shell-title">Its title</label><input id="upload-shell-title" type="text" placeholder="Change from Baseline in Pain Score at Week 12"></div>
+    <div id="upload-check" hidden>
+      <p class="hint" id="upload-read"></p>
+      <div id="upload-outputs"></div>
+      <button type="button" id="upload-add-output" class="btn">Add an output</button>
     </div>
-    <div class="form-row pair">
-      <div><label for="upload-population">Population shown on it (optional)</label><input id="upload-population" type="text" placeholder="Full Analysis Set"></div>
-      <div><label for="upload-visit">Visit (optional)</label><input id="upload-visit" type="text" placeholder="Week 12"></div>
-    </div>
-    <div class="form-row"><label>Other labels on the shell to check: rows, columns, axes, footnotes</label>
-      <div id="upload-labels"></div>
-      <button type="button" id="upload-add" class="btn">Add a label</button></div>
     <p id="upload-error" class="upload-error" hidden></p>
     <div class="actions">
-      <button type="submit" id="upload-go" class="btn primary">Read the SAP</button>
+      <button type="submit" id="upload-go" class="btn primary">Read the files</button>
+      <button type="button" id="upload-typed" class="btn">Type the labels instead</button>
+      <button type="button" id="upload-back" class="btn" hidden>Back</button>
       <button type="button" id="upload-cancel" class="btn">Cancel</button>
     </div>
   </form>
