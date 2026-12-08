@@ -1,0 +1,170 @@
+{
+ "audit_as_flag": {
+  "development agent run 1, audit": {
+   "supported_answers": 37,
+   "of_them_wrong": 2,
+   "flagged": 3,
+   "flagged_and_wrong": 2
+  },
+  "development agent run 2, audit": {
+   "supported_answers": 38,
+   "of_them_wrong": 3,
+   "flagged": 2,
+   "flagged_and_wrong": 2
+  },
+  "development agent run 3, audit": {
+   "supported_answers": 36,
+   "of_them_wrong": 2,
+   "flagged": 2,
+   "flagged_and_wrong": 2
+  },
+  "development two run 1, audit": {
+   "supported_answers": 36,
+   "of_them_wrong": 1,
+   "flagged": 3,
+   "flagged_and_wrong": 1
+  },
+  "development two run 2, audit": {
+   "supported_answers": 37,
+   "of_them_wrong": 2,
+   "flagged": 2,
+   "flagged_and_wrong": 0
+  },
+  "development two run 3, audit": {
+   "supported_answers": 38,
+   "of_them_wrong": 3,
+   "flagged": 1,
+   "flagged_and_wrong": 1
+  },
+  "development, six runs together, audit": {
+   "supported_answers": 222,
+   "of_them_wrong": 13,
+   "flagged": 13,
+   "flagged_and_wrong": 8
+  },
+  "held-out agent, audit": {
+   "supported_answers": 65,
+   "of_them_wrong": 6,
+   "flagged": 6,
+   "flagged_and_wrong": 2
+  },
+  "held-out two, audit": {
+   "supported_answers": 63,
+   "of_them_wrong": 4,
+   "flagged": 6,
+   "flagged_and_wrong": 2
+  },
+  "held-out base, audit": {
+   "supported_answers": 64,
+   "of_them_wrong": 5,
+   "flagged": 10,
+   "flagged_and_wrong": 2
+  },
+  "development agent run 1, audit with second look": {
+   "supported_answers": 37,
+   "of_them_wrong": 2,
+   "flagged": 2,
+   "flagged_and_wrong": 1
+  },
+  "development agent run 2, audit with second look": {
+   "supported_answers": 38,
+   "of_them_wrong": 3,
+   "flagged": 1,
+   "flagged_and_wrong": 1
+  },
+  "development agent run 3, audit with second look": {
+   "supported_answers": 36,
+   "of_them_wrong": 2,
+   "flagged": 1,
+   "flagged_and_wrong": 1
+  },
+  "development two run 1, audit with second look": {
+   "supported_answers": 36,
+   "of_them_wrong": 1,
+   "flagged": 2,
+   "flagged_and_wrong": 0
+  },
+  "development two run 2, audit with second look": {
+   "supported_answers": 37,
+   "of_them_wrong": 2,
+   "flagged": 2,
+   "flagged_and_wrong": 0
+  },
+  "development two run 3, audit with second look": {
+   "supported_answers": 38,
+   "of_them_wrong": 3,
+   "flagged": 1,
+   "flagged_and_wrong": 1
+  },
+  "development, six runs together, audit with second look": {
+   "supported_answers": 222,
+   "of_them_wrong": 13,
+   "flagged": 9,
+   "flagged_and_wrong": 4
+  },
+  "held-out agent, audit with second look": {
+   "supported_answers": 65,
+   "of_them_wrong": 6,
+   "flagged": 4,
+   "flagged_and_wrong": 2
+  },
+  "held-out two, audit with second look": {
+   "supported_answers": 63,
+   "of_them_wrong": 4,
+   "flagged": 5,
+   "flagged_and_wrong": 2
+  },
+  "held-out base, audit with second look": {
+   "supported_answers": 64,
+   "of_them_wrong": 5,
+   "flagged": 6,
+   "flagged_and_wrong": 2
+  }
+ },
+ "agreement_of_the_three_systems": {
+  "development, first run of each": {
+   "labels": 82,
+   "three_agree": 77,
+   "agent_right_when_they_agree": 73,
+   "they_differ": 5,
+   "agent_right_when_they_differ": 4
+  },
+  "held-out": {
+   "labels": 82,
+   "three_agree": 76,
+   "agent_right_when_they_agree": 71,
+   "they_differ": 6,
+   "agent_right_when_they_differ": 2
+  }
+ },
+ "agent_on_retrieved_passages": {
+  "development, BM25": {
+   "anchors": 121,
+   "anchors_in_first_candidates": 78,
+   "lookups": 176,
+   "model_calls": 227,
+   "statuses_correct": 71
+  },
+  "development, reranker": {
+   "anchors": 121,
+   "anchors_in_first_candidates": 81,
+   "lookups": 182,
+   "model_calls": 239,
+   "statuses_correct": 66
+  },
+  "held-out, BM25": {
+   "anchors": 147,
+   "anchors_in_first_candidates": 43,
+   "lookups": 208,
+   "model_calls": 255,
+   "statuses_correct": 71
+  },
+  "held-out, reranker": {
+   "anchors": 147,
+   "anchors_in_first_candidates": 82,
+   "lookups": 157,
+   "model_calls": 211,
+   "statuses_correct": 73
+  }
+ }
+}
