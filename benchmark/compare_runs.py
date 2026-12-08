@@ -170,7 +170,10 @@ def ratio(top, bottom):
 
 
 def markdown(results):
-    lines = ["# Run comparison: development partition", "",
+    partition = results.get("partition", "development")
+    lines = [f"# Run comparison: {partition.replace('_', '-')} partition", "",
+             *(["An exploratory comparison made after the single evaluation of December 2, 2026. These trials were open "
+                "when the systems compared here were built, so it is not a second evaluation.", ""] if partition != "development" else []),
              "| System | Components | Status correct | 95% interval, one run | Anchors found | Complete evidence | Citations matched "
              "| Unverified | Citations where the reference has none | Handed to reviewer |",
              "| --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: |"]
@@ -215,15 +218,15 @@ def markdown(results):
     return "\n".join(lines) + "\n"
 
 
-def compare(manifest, runs, pdfs=None):
+def compare(manifest, runs, pdfs=None, partition="development"):
     """runs: [(label, family_id, path)]. Returns per-system totals, per-component scores, and paired comparisons."""
-    families = {family["family_id"]: family for family in manifest["families"] if family["partition"] == "development"}
+    families = {family["family_id"]: family for family in manifest["families"] if family["partition"] == partition}
     saps, references, per_system = {}, {}, defaultdict(dict)
     for label, family_id, path in runs:
         if family_id not in families:
-            raise ValueError(f"{family_id} is not a development family")
+            raise ValueError(f"{family_id} is not a {partition.replace('_', '-')} family")
         if family_id not in references:
-            path_to_references = ROOT / "benchmark" / "development" / family_id / "reference-annotations.jsonl"
+            path_to_references = ROOT / "benchmark" / partition / family_id / "reference-annotations.jsonl"
             references[family_id] = {record["component_id"]: record for record in read_jsonl(path_to_references)}
             if pdfs and family_id in pdfs:
                 saps[family_id] = sap_sources(families[family_id], pdfs[family_id])
@@ -233,7 +236,7 @@ def compare(manifest, runs, pdfs=None):
             same_extractor(entries, str(path))
         per_system[label].update(component_scores(entries, references[family_id], saps.get(family_id)))
     labels = list(per_system)
-    return {"systems": {label: totals(per_system[label]) for label in labels},
+    return {"partition": partition, "systems": {label: totals(per_system[label]) for label in labels},
             "comparisons": {label: paired(per_system[labels[0]], per_system[label]) for label in labels[1:]},
             "components": {label: per_system[label] for label in labels}}
 
@@ -254,7 +257,13 @@ def main():
     parser.add_argument("--pdf", action="append", help="FAMILY_ID:PATH to the original SAP PDF, to verify quotations")
     parser.add_argument("--out-json", type=Path)
     parser.add_argument("--out-md", type=Path)
+    parser.add_argument("--partition", default="development", choices=("development", "held_out"))
+    parser.add_argument("--after-the-evaluation", action="store_true",
+                        help="Required with the held-out partition. The report then says it is an exploratory comparison "
+                             "made after the single evaluation, on trials that were open by then")
     args = parser.parse_args()
+    if args.partition != "development" and not args.after_the_evaluation:
+        parser.error("The held-out evaluation ran once. A comparison on those trials is exploratory: pass --after-the-evaluation")
     try:
         manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
         pdfs = {}
@@ -263,7 +272,7 @@ def main():
             if not family_id or not path:
                 raise ValueError(f"--pdf takes FAMILY_ID:PATH, got {value!r}")
             pdfs[family_id] = Path(path)
-        results = compare(manifest, triples(args.run, "--run"), pdfs)
+        results = compare(manifest, triples(args.run, "--run"), pdfs, args.partition)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{exc}\n")
     report = markdown(results)

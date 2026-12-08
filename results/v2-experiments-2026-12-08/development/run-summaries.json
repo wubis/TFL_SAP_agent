@@ -1,0 +1,736 @@
+{
+ "ret_bm25_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "model_calls": 36,
+    "lookups": {
+     "search_sap": 21,
+     "read_page": 5,
+     "read_section": 4
+    },
+    "statuses": {
+     "supported": 8,
+     "partially_supported": 2,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 1.1487
+   },
+   "NCT02128555": {
+    "components": 7,
+    "model_calls": 29,
+    "lookups": {
+     "search_sap": 19,
+     "read_page": 3
+    },
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.8117
+   },
+   "NCT03469934": {
+    "components": 64,
+    "model_calls": 162,
+    "lookups": {
+     "search_sap": 111,
+     "read_section": 1,
+     "read_page": 12
+    },
+    "statuses": {
+     "supported": 27,
+     "partially_supported": 20,
+     "needs_review": 2,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 5.8672
+   }
+  },
+  "estimated_usd": 7.83
+ },
+ "ret_rerank_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "model_calls": 54,
+    "lookups": {
+     "search_sap": 33,
+     "read_section": 5,
+     "read_page": 6
+    },
+    "statuses": {
+     "supported": 7,
+     "partially_supported": 3,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 1.3695,
+    "reranker": {
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "pool": 50,
+     "names": 12,
+     "calls": 11,
+     "not_answered": 0,
+     "failed": 0,
+     "candidates_moved_in": 54,
+     "estimated_usd": 0.01
+    }
+   },
+   "NCT02128555": {
+    "components": 7,
+    "model_calls": 28,
+    "lookups": {
+     "search_sap": 20,
+     "read_page": 1
+    },
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.7651,
+    "reranker": {
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "pool": 50,
+     "names": 12,
+     "calls": 7,
+     "not_answered": 0,
+     "failed": 0,
+     "candidates_moved_in": 27,
+     "estimated_usd": 0.0063
+    }
+   },
+   "NCT03469934": {
+    "components": 64,
+    "model_calls": 157,
+    "lookups": {
+     "search_sap": 110,
+     "read_page": 7
+    },
+    "statuses": {
+     "supported": 27,
+     "needs_review": 2,
+     "not_found_in_supplied_sap": 17,
+     "partially_supported": 18
+    },
+    "estimated_usd": 5.6868,
+    "reranker": {
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "pool": 50,
+     "names": 12,
+     "calls": 64,
+     "not_answered": 0,
+     "failed": 0,
+     "candidates_moved_in": 246,
+     "estimated_usd": 0.0613
+    }
+   }
+  },
+  "estimated_usd": 7.9
+ },
+ "ledger_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "model_calls": 21,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.3804,
+    "ledger": {
+     "mode": "veto",
+     "findings_lowered": {}
+    }
+   },
+   "NCT02128555": {
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "partially_supported": 2
+    },
+    "estimated_usd": 0.5451,
+    "ledger": {
+     "mode": "veto",
+     "findings_lowered": {}
+    }
+   },
+   "NCT03469934": {
+    "components": 64,
+    "model_calls": 110,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 16,
+     "needs_review": 7,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 3.5246,
+    "ledger": {
+     "mode": "veto",
+     "findings_lowered": {}
+    }
+   }
+  },
+  "estimated_usd": 4.45
+ },
+ "ledger_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "model_calls": 21,
+    "statuses": {
+     "supported": 8,
+     "partially_supported": 2,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.5517,
+    "ledger": {
+     "mode": "veto",
+     "findings_lowered": {}
+    }
+   },
+   "NCT02128555": {
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "partially_supported": 2
+    },
+    "estimated_usd": 0.4431,
+    "ledger": {
+     "mode": "veto",
+     "findings_lowered": {}
+    }
+   },
+   "NCT03469934": {
+    "components": 64,
+    "model_calls": 108,
+    "statuses": {
+     "supported": 22,
+     "partially_supported": 18,
+     "needs_review": 12,
+     "not_found_in_supplied_sap": 12
+    },
+    "estimated_usd": 3.4277,
+    "ledger": {
+     "mode": "veto",
+     "findings_lowered": {
+      "applies_to_finding": 1
+     }
+    }
+   }
+  },
+  "estimated_usd": 4.42
+ },
+ "audit_two_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.1634,
+    "audited": 6,
+    "lowered_to_partially_supported": 1
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0884,
+    "audited": 4,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 24,
+     "partially_supported": 19,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6488,
+    "audited": 26,
+    "lowered_to_partially_supported": 2
+   }
+  },
+  "estimated_usd": 0.9
+ },
+ "audit_two_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 6,
+     "partially_supported": 4,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.2009,
+    "audited": 7,
+    "lowered_to_partially_supported": 1
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0911,
+    "audited": 4,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6558,
+    "audited": 26,
+    "lowered_to_partially_supported": 1
+   }
+  },
+  "estimated_usd": 0.95
+ },
+ "audit_two_3": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 8,
+     "partially_supported": 2,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.2434,
+    "audited": 8,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0919,
+    "audited": 4,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 17,
+     "needs_review": 7,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6441,
+    "audited": 26,
+    "lowered_to_partially_supported": 1
+   }
+  },
+  "estimated_usd": 0.98
+ },
+ "audit_agent_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.2161,
+    "audited": 7,
+    "lowered_to_partially_supported": 2
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0988,
+    "audited": 4,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6613,
+    "audited": 26,
+    "lowered_to_partially_supported": 1
+   }
+  },
+  "estimated_usd": 0.98
+ },
+ "audit_agent_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 7,
+     "partially_supported": 3,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.2484,
+    "audited": 8,
+    "lowered_to_partially_supported": 1
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0952,
+    "audited": 4,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6654,
+    "audited": 26,
+    "lowered_to_partially_supported": 1
+   }
+  },
+  "estimated_usd": 1.01
+ },
+ "audit_agent_3": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.1837,
+    "audited": 6,
+    "lowered_to_partially_supported": 1
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0987,
+    "audited": 4,
+    "lowered_to_partially_supported": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6691,
+    "audited": 26,
+    "lowered_to_partially_supported": 1
+   }
+  },
+  "estimated_usd": 0.95
+ },
+ "look_two_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0999,
+    "audited": 6,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0,
+    "audited": 4,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.6922,
+    "audited": 26,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 2,
+    "kept_supported_after_a_second_look": 1
+   }
+  },
+  "estimated_usd": 0.79
+ },
+ "look_two_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 6,
+     "partially_supported": 4,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0104,
+    "audited": 7,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0,
+    "audited": 4,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.0577,
+    "audited": 26,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 0.07
+ },
+ "look_two_3": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 8,
+     "partially_supported": 2,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0,
+    "audited": 8,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0,
+    "audited": 4,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 17,
+     "needs_review": 7,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.058,
+    "audited": 26,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 0.06
+ },
+ "look_agent_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0599,
+    "audited": 7,
+    "lowered_to_partially_supported": 2,
+    "second_looks": 2,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0,
+    "audited": 4,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 17,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.0471,
+    "audited": 26,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 1
+   }
+  },
+  "estimated_usd": 0.11
+ },
+ "look_agent_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 7,
+     "partially_supported": 3,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0102,
+    "audited": 8,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0,
+    "audited": 4,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 17,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.0512,
+    "audited": 26,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 1
+   }
+  },
+  "estimated_usd": 0.06
+ },
+ "look_agent_3": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0105,
+    "audited": 6,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT02128555": {
+    "components": 7,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0,
+    "audited": 4,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03469934": {
+    "components": 64,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 17,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 0.0474,
+    "audited": 26,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 1,
+    "kept_supported_after_a_second_look": 1
+   }
+  },
+  "estimated_usd": 0.06
+ }
+}
