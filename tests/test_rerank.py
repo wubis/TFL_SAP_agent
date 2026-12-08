@@ -5,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import anthropic
-import httpx
 
 from traceability.agent import SapIndex, run_agent
 from traceability.rerank import FORMAT, RerankedIndex, component_text, named
@@ -71,7 +70,7 @@ def test_an_answer_that_names_nothing_or_a_failed_call_leaves_the_keyword_order(
         index = RerankedIndex(SAP, PAGES, Client(reply))
         assert [passage["passage_id"] for passage in index.first_candidates(COMPONENT, 8)] == keyword
         assert index.rerank_summary()["not_answered"] == 1 and index.rerank_summary()["failed"] == 0
-    failure = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+    failure = anthropic.APIConnectionError(request=None)  # the request it failed on plays no part here
     index = RerankedIndex(SAP, PAGES, Client(failure))
     assert [passage["passage_id"] for passage in index.first_candidates(COMPONENT, 8)] == keyword
     assert index.rerank_summary()["failed"] == 1 and index.rerank_summary()["calls"] == 0
