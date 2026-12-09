@@ -1,0 +1,449 @@
+{
+ "ho_audit_agent": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "statuses": {
+     "supported": 27,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.8491,
+    "audited": 29,
+    "lowered_to_partially_supported": 2,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03905330": {
+    "components": 41,
+    "statuses": {
+     "supported": 31,
+     "partially_supported": 6,
+     "not_found_in_supplied_sap": 3,
+     "needs_review": 1
+    },
+    "estimated_usd": 1.0793,
+    "audited": 35,
+    "lowered_to_partially_supported": 4,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03975894": {
+    "components": 8,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0215,
+    "audited": 1,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 1.95
+ },
+ "ho_audit_two": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 6,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.8353,
+    "audited": 29,
+    "lowered_to_partially_supported": 3,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03905330": {
+    "components": 41,
+    "statuses": {
+     "supported": 30,
+     "partially_supported": 4,
+     "not_found_in_supplied_sap": 6,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.983,
+    "audited": 33,
+    "lowered_to_partially_supported": 3,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03975894": {
+    "components": 8,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0207,
+    "audited": 1,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 1.84
+ },
+ "ho_audit_base": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 8
+    },
+    "estimated_usd": 0.8355,
+    "audited": 29,
+    "lowered_to_partially_supported": 4,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03905330": {
+    "components": 41,
+    "statuses": {
+     "supported": 28,
+     "partially_supported": 7,
+     "not_found_in_supplied_sap": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 1.0445,
+    "audited": 34,
+    "lowered_to_partially_supported": 6,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03975894": {
+    "components": 8,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0214,
+    "audited": 1,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 1.9
+ },
+ "ho_look_agent": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "statuses": {
+     "supported": 28,
+     "partially_supported": 4,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.438,
+    "audited": 29,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 2,
+    "kept_supported_after_a_second_look": 1
+   },
+   "NCT03905330": {
+    "components": 41,
+    "statuses": {
+     "supported": 32,
+     "not_found_in_supplied_sap": 3,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 2.7303,
+    "audited": 35,
+    "lowered_to_partially_supported": 3,
+    "second_looks": 4,
+    "kept_supported_after_a_second_look": 1
+   },
+   "NCT03975894": {
+    "components": 8,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0,
+    "audited": 1,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 3.17
+ },
+ "ho_look_two": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "statuses": {
+     "supported": 27,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0773,
+    "audited": 29,
+    "lowered_to_partially_supported": 2,
+    "second_looks": 3,
+    "kept_supported_after_a_second_look": 1
+   },
+   "NCT03905330": {
+    "components": 41,
+    "statuses": {
+     "supported": 30,
+     "partially_supported": 4,
+     "not_found_in_supplied_sap": 6,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.083,
+    "audited": 33,
+    "lowered_to_partially_supported": 3,
+    "second_looks": 3,
+    "kept_supported_after_a_second_look": 0
+   },
+   "NCT03975894": {
+    "components": 8,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0,
+    "audited": 1,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 0.16
+ },
+ "ho_look_base": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "statuses": {
+     "supported": 28,
+     "partially_supported": 5
+    },
+    "estimated_usd": 0.1374,
+    "audited": 29,
+    "lowered_to_partially_supported": 1,
+    "second_looks": 4,
+    "kept_supported_after_a_second_look": 3
+   },
+   "NCT03905330": {
+    "components": 41,
+    "statuses": {
+     "supported": 29,
+     "not_found_in_supplied_sap": 5,
+     "partially_supported": 6,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.1924,
+    "audited": 34,
+    "lowered_to_partially_supported": 5,
+    "second_looks": 6,
+    "kept_supported_after_a_second_look": 1
+   },
+   "NCT03975894": {
+    "components": 8,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0,
+    "audited": 1,
+    "lowered_to_partially_supported": 0,
+    "second_looks": 0,
+    "kept_supported_after_a_second_look": 0
+   }
+  },
+  "estimated_usd": 0.33
+ },
+ "ho_ret_bm25": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "model_calls": 88,
+    "lookups": {
+     "search_sap": 57,
+     "read_page": 5,
+     "read_section": 1
+    },
+    "statuses": {
+     "supported": 29,
+     "partially_supported": 4
+    },
+    "estimated_usd": 3.0144
+   },
+   "NCT03905330": {
+    "components": 41,
+    "model_calls": 134,
+    "lookups": {
+     "search_sap": 82,
+     "read_section": 12,
+     "read_page": 21
+    },
+    "statuses": {
+     "supported": 34,
+     "not_found_in_supplied_sap": 3,
+     "partially_supported": 3,
+     "needs_review": 1
+    },
+    "estimated_usd": 4.5003
+   },
+   "NCT03975894": {
+    "components": 8,
+    "model_calls": 33,
+    "lookups": {
+     "search_sap": 23,
+     "read_page": 7
+    },
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.9829
+   }
+  },
+  "estimated_usd": 8.5
+ },
+ "ho_ret_rerank": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "model_calls": 70,
+    "lookups": {
+     "search_sap": 41,
+     "read_section": 1,
+     "read_page": 1
+    },
+    "statuses": {
+     "supported": 29,
+     "partially_supported": 4
+    },
+    "estimated_usd": 2.7199,
+    "reranker": {
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "pool": 50,
+     "names": 12,
+     "calls": 33,
+     "not_answered": 0,
+     "failed": 0,
+     "candidates_moved_in": 198,
+     "estimated_usd": 0.0321
+    }
+   },
+   "NCT03905330": {
+    "components": 41,
+    "model_calls": 106,
+    "lookups": {
+     "search_sap": 62,
+     "read_section": 9,
+     "read_page": 14
+    },
+    "statuses": {
+     "supported": 35,
+     "not_found_in_supplied_sap": 4,
+     "partially_supported": 1,
+     "needs_review": 1
+    },
+    "estimated_usd": 3.9886,
+    "reranker": {
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "pool": 50,
+     "names": 12,
+     "calls": 41,
+     "not_answered": 0,
+     "failed": 0,
+     "candidates_moved_in": 223,
+     "estimated_usd": 0.0448
+    }
+   },
+   "NCT03975894": {
+    "components": 8,
+    "model_calls": 35,
+    "lookups": {
+     "search_sap": 24,
+     "read_page": 5
+    },
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.9574,
+    "reranker": {
+     "model": "claude-haiku-5-5",
+     "effort": "low",
+     "pool": 50,
+     "names": 12,
+     "calls": 8,
+     "not_answered": 0,
+     "failed": 0,
+     "candidates_moved_in": 28,
+     "estimated_usd": 0.0034
+    }
+   }
+  },
+  "estimated_usd": 7.75
+ },
+ "ho_exemplars": {
+  "families": {
+   "ISRCTN11079129": {
+    "components": 33,
+    "model_calls": 65,
+    "statuses": {
+     "supported": 29,
+     "partially_supported": 3,
+     "needs_review": 1
+    },
+    "estimated_usd": 1.6884,
+    "examples": {
+     "shown": 6,
+     "available": 82
+    }
+   },
+   "NCT03905330": {
+    "components": 41,
+    "model_calls": 78,
+    "statuses": {
+     "supported": 34,
+     "partially_supported": 3,
+     "not_found_in_supplied_sap": 3,
+     "needs_review": 1
+    },
+    "estimated_usd": 4.1154,
+    "examples": {
+     "shown": 6,
+     "available": 82
+    }
+   },
+   "NCT03975894": {
+    "components": 8,
+    "model_calls": 15,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.5115,
+    "examples": {
+     "shown": 6,
+     "available": 82
+    }
+   }
+  },
+  "estimated_usd": 6.32
+ }
+}
