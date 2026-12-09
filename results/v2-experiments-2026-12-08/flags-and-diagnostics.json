@@ -166,5 +166,49 @@
    "model_calls": 211,
    "statuses_correct": 73
   }
+ },
+ "held_out_mistakes_shared_by_six_designs": {
+  "designs": {
+   "one-pass LLM": {
+    "wrong": 9
+   },
+   "two-pass LLM": {
+    "wrong": 8
+   },
+   "agent, whole SAP": {
+    "wrong": 9
+   },
+   "agent with the audit and second look": {
+    "wrong": 9
+   },
+   "agent on retrieved passages with the reranker": {
+    "wrong": 9
+   },
+   "two-pass LLM with reviewed examples": {
+    "wrong": 8
+   }
+  },
+  "labels_wrong_in_k_of_6_designs": {
+   "1": 2,
+   "2": 3,
+   "5": 4,
+   "6": 4
+  },
+  "wrong_in_all_six": {
+   "labels": 4,
+   "by_reference_status": {
+    "supported": 1,
+    "partially_supported": 3
+   }
+  },
+  "wrong_in_five_or_six": {
+   "labels": 8,
+   "by_reference_status": {
+    "supported": 1,
+    "partially_supported": 6,
+    "not_found_in_supplied_sap": 1
+   }
+  },
+  "right_in_all_six": 69
  }
 }

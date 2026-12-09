@@ -30,7 +30,7 @@ The source documents are not stored here. Download each from the link in the [so
 | Export the matrix | `python3 -m traceability.review export` | [Step 4](docs/build/04-reviewer-interface.md#run-the-reviewer-interface) |
 | Score and report | `python3 benchmark/evaluate.py` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-evaluation) |
 | Compare runs, build the development report | `python3 benchmark/compare_runs.py`, `python3 benchmark/development_report.py` | [Evaluation report](docs/evaluation-report.md#9-reproducing-these-results) |
-| Agent with the reranker, ledger variant, audit of supported answers (experimental) | `python3 -m traceability.rerank`, `python3 -m traceability.ledger`, `python3 -m traceability.audit` | [Experiments after the evaluation](docs/v2-experiments.md) |
+| Agent with the reranker, ledger variant, audit of supported answers, reviewed examples (experimental) | `python3 -m traceability.rerank`, `python3 -m traceability.ledger`, `python3 -m traceability.audit`, `python3 -m traceability.exemplars` | [Experiments after the evaluation](docs/v2-experiments.md) |
 | Retrieval experiments: chunking, hybrid fusion, rerankers | `python3 benchmark/retrieval_experiments.py` | [Retrieval experiments](docs/retrieval-experiments.md) |
 | Probe the conflict check on a fictional SAP | `python3 benchmark/conflict_probe.py` | [Evaluation report](docs/evaluation-report.md#58-after-the-review-of-the-pull-request) |
 | Blind check of unmatched links | `python3 benchmark/adjudication.py` | [Step 5](docs/build/05-evaluation-and-release.md#adjudicate-unmatched-links) |

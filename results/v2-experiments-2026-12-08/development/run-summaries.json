@@ -732,5 +732,55 @@
    }
   },
   "estimated_usd": 0.06
+ },
+ "exemplars_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "components": 11,
+    "model_calls": 20,
+    "statuses": {
+     "supported": 4,
+     "partially_supported": 5,
+     "needs_review": 1,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.6111,
+    "examples": {
+     "shown": 6,
+     "available": 71
+    }
+   },
+   "NCT02128555": {
+    "components": 7,
+    "model_calls": 12,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "partially_supported": 1,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.5178,
+    "examples": {
+     "shown": 6,
+     "available": 75
+    }
+   },
+   "NCT03469934": {
+    "components": 64,
+    "model_calls": 112,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 18,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 14
+    },
+    "estimated_usd": 3.4831,
+    "examples": {
+     "shown": 6,
+     "available": 18
+    }
+   }
+  },
+  "estimated_usd": 4.61
  }
 }

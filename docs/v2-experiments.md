@@ -1,10 +1,10 @@
-# Experiments after the evaluation: reranker in the agent, ledger, audit
+# Experiments after the evaluation: reranker in the agent, ledger, audit, reviewed examples
 
-December 8, 2026. Three changes were built beside the evaluated systems and tested: the language model reranker in front of the agent's first candidates, an element ledger in the first call, and an audit of supported answers. No file of the evaluated systems was changed, and the evaluation of December 2 stands as recorded.
+December 8 and 9, 2026. Four changes were built beside the evaluated systems and tested: the language model reranker in front of the agent's first candidates, an element ledger in the first call, an audit of supported answers, and reviewed examples from other trials shown with each label. No file of the evaluated systems was changed, and the evaluation of December 2 stands as recorded.
 
-None of the three raised the number of statuses correct on the held-out trials above the evaluated systems. Two results are worth keeping. The reranker lets the agent work from retrieved passages with fewer lookups and reach the whole-SAP agent's 73 of 82 on held-out, in one run. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong.
+None of the four raised the number of statuses correct on the held-out trials above the evaluated systems. Three results are worth keeping. The reranker lets the agent work from retrieved passages with fewer lookups and reach the whole-SAP agent's 73 of 82 on held-out, in one run. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
 
-## Why these three
+## Why these changes
 
 The evaluated systems are level on held-out at 73 to 74 of 82, and each calls a partially supported label supported more often than it makes any other mistake: 8 of 14 partially supported labels right for every system. Published work on language models as judges describes the same pattern and suggests remedies. The abstracts of the papers below were read for this page. No number from inside a paper is quoted.
 
@@ -17,7 +17,7 @@ The evaluated systems are level on held-out at 73 to 74 of 82, and each calls a 
 - Jacob et al. find that rerankers improve at first as they score more documents and that their effectiveness then declines ([Drowning in Documents, 2024](https://arxiv.org/abs/2411.11767)). The retrieval experiments saw this on held-out, where the language model reranker found 99 reference passages from the top 50 and 92 from the top 100.
 - Miller, and Bowyer, Aitchison, and Ivanova, write about uncertainty in evaluations of this size ([Adding Error Bars to Evals, 2024](https://arxiv.org/abs/2411.00640); [Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints, 2025](https://arxiv.org/abs/2503.01747)).
 
-The ledger follows the work on splitting a claim. The audit follows the work on judges that accept too much, and its second look follows the finding that correction needs feedback that can be checked.
+The ledger follows the work on splitting a claim. The audit follows the work on judges that accept too much, and its second look follows the finding that correction needs feedback that can be checked. The reviewed examples follow from what the remaining mistakes are: close calls about how the rule is read, which a reviewer settles the same way from trial to trial.
 
 ## What was built
 
@@ -26,10 +26,11 @@ The ledger follows the work on splitting a claim. The audit follows the work on 
 | `traceability/rerank.py` | Gives the agent an index whose first candidates `claude-haiku-5-5` names from the BM25 top 50, and runs the agent's own loop. | One small call more |
 | `traceability/ledger.py` | The two-pass LLM with a ledger: the first call lists each detail the label states with its own quotation, and code lowers a finding the entries do not bear out. | The same two |
 | `traceability/audit.py` | Reads a run file. A second reader sees only the label and the passages a supported answer cited, and the status is lowered to partially supported when a detail has no passage. With `--family` and `--pdf`, an objection first gets a second look: a reader with the whole SAP may add a passage, code locates its quotation, and the audit is repeated. | One more on each supported answer, and two more on each objection |
+| `traceability/exemplars.py` | The two-pass LLM, shown six reviewed labels of other trials beside each component: the label, its context, and the reviewer's status and reason, with no SAP text. `benchmark/make_examples.py` writes the examples from the development references. An example of the trial being assessed is never shown. | The same two |
 
 ## How it was tested
 
-Each change was tried on the 82 development labels first. What would be run on the held-out trials, and what was expected, was written to `results/v2-experiments-2026-12-08/held-out-plan.md` and committed before any of it was run. Each held-out check was then run once. No held-out answer and no label a system got wrong there was read to design a change.
+Each change was tried on the 82 development labels first. What would be run on the held-out trials, and what was expected, was written to `results/v2-experiments-2026-12-08/held-out-plan.md`, and for the examples to `held-out-plan-examples.md`, and committed before any of it was run. Each held-out check was then run once. No held-out answer and no label a system got wrong there was read to design a change.
 
 The audit was applied to runs that already existed, so the first answers are the same with and without it and the only difference is the audit.
 
@@ -83,9 +84,36 @@ Between 6% and 9% of the supported answers are wrong on held-out. Of the support
 
 Disagreement between the three systems is a second flag, and it costs nothing more when all three have run. On held-out the three give the same status to 76 labels and the agent is right on 71 of them. They differ on 6, and the agent is right on 2.
 
+## Reviewed examples
+
+One run on each set of trials. On development each trial's labels saw examples from the other two development trials. On held-out every label could draw on all 82 development examples.
+
+| | Two-pass LLM | Two-pass LLM with reviewed examples |
+| --- | --- | --- |
+| Development, of 82 | 78, 77, 75 | 75 |
+| Held-out, of 82 | 74 | 74 |
+| Held-out, partially supported labels right, of 14 | 8 | 9 |
+| Held-out, not found labels right, of 6 | 5 | 4 |
+
+On held-out the examples fixed one label and broke one. On development, against the first two-pass run, they fixed one label and broke four: two supported labels and one not-found label moved to partially supported, and one partially supported label moved to needs review. Eighty-two examples from three trials, most of them from one, are too few to carry a reviewer's reading to a new trial.
+
+## The same labels every time
+
+Six designs have now been run on the held-out trials: the one-pass LLM, the two-pass LLM, the agent, the agent with the audit and second look, the agent on retrieved passages with the reranker, and the two-pass LLM with reviewed examples. Each makes 8 or 9 mistakes.
+
+| Held-out labels | Count |
+| --- | --- |
+| Right in all six designs | 69 |
+| Wrong in one or two of the six | 5 |
+| Wrong in five or six of the six | 8 |
+
+Six of those eight are partially supported in the reference, one is supported, and one is not found. They account for nearly every mistake of every design, and no change tested here moved them. A system that took the right answer whenever any of the six designs had it would have 78 of 82.
+
+The way past them is the one taken on the development trials in November, when the team's rulings on open questions were written into the shared rule text: a reviewer says what rule decides those labels, and the rule goes into the rubric. On held-out that would turn the test trials into development trials, so it needs a new trial to be tested on.
+
 ## What the numbers support
 
-- No change tested here beats the evaluated systems on status accuracy on held-out. The best rows are level with them.
+- No change tested here beats the evaluated systems on status accuracy on held-out. The best rows are level with them, and six designs land on 73 or 74 of 82.
 - On 82 labels, a system has to fix six labels and break none before an exact sign test puts the difference beyond chance at the 5% level. The systems make eight or nine mistakes on held-out, so a real improvement of two or three labels cannot be shown on these trials. More labelled trials would do more for the next comparison than another change to a system.
 - The remaining mistakes on development are close calls about how the reference reads a label, such as whether a combined column needs its own rule. A general method does not settle those. A second annotator would show how many of them two people would label the same way.
 
@@ -98,7 +126,7 @@ The reading turned up more than was tested: a tournament over the BM25 top 100 f
 - The reranker comparison is one run for each arm on each set of trials. A run differs from the next by two or three labels.
 - The held-out trials have been open since December 2 and were used on December 3 for retrieval. These checks are exploratory. `benchmark/exposure-record.json` records them.
 - The audit and the second look use `claude-opus-5-5` at medium effort, the model of the systems. A cheaper model was not tried.
-- Estimated cost of all the model calls: $57, of which $26 on held-out.
+- Estimated cost of all the model calls: $68, of which $32 on held-out.
 
 ## Reproducing
 
@@ -108,6 +136,9 @@ python3 -m traceability.rerank --family FAMILY_ID --pdf sap.pdf --ocr --context 
 python3 -m traceability.ledger --family FAMILY_ID --pdf sap.pdf --ocr \
   --components benchmark/development/FAMILY_ID/components.jsonl > ledger-run.jsonl
 python3 -m traceability.audit --run agent-run.jsonl --family FAMILY_ID --pdf sap.pdf --ocr > agent-audited-run.jsonl
+python3 benchmark/make_examples.py --out reviewed-examples.jsonl
+python3 -m traceability.exemplars --family FAMILY_ID --pdf sap.pdf --ocr --examples reviewed-examples.jsonl \
+  --components benchmark/development/FAMILY_ID/components.jsonl > exemplars-run.jsonl
 python3 benchmark/compare_runs.py --run before:FAMILY_ID:agent-run.jsonl --run after:FAMILY_ID:agent-audited-run.jsonl
 ```
 
