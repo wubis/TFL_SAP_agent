@@ -782,5 +782,545 @@
    }
   },
   "estimated_usd": 4.61
+ },
+ "wb_smoke": {
+  "families": {
+   "ISRCTN12368131 (3 labels)": {
+    "model": "claude-opus-5-5",
+    "components": 3,
+    "model_calls": 6,
+    "statuses": {
+     "supported": 2,
+     "partially_supported": 1
+    },
+    "estimated_usd": 0.9736,
+    "whiteboard": {
+     "notes": 76,
+     "notes_by": {
+      "survey:populations": 31,
+      "survey:endpoints": 30,
+      "survey:methods": 10,
+      "survey:output_rules": 3,
+      "component agents": 2
+     },
+     "rejected": {
+      "already on the board": 84
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.97
+ },
+ "wb_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-opus-5-5",
+    "components": 11,
+    "model_calls": 21,
+    "statuses": {
+     "supported": 8,
+     "partially_supported": 2,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.5921,
+    "whiteboard": {
+     "notes": 74,
+     "notes_by": {
+      "survey:populations": 31,
+      "survey:endpoints": 30,
+      "survey:methods": 10,
+      "survey:output_rules": 3
+     },
+     "rejected": {
+      "already on the board": 30,
+      "quotation too short": 1
+     }
+    }
+   },
+   "NCT02128555": {
+    "model": "claude-opus-5-5",
+    "components": 7,
+    "model_calls": 11,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 1.3812,
+    "whiteboard": {
+     "notes": 99,
+     "notes_by": {
+      "survey:populations": 34,
+      "survey:endpoints": 30,
+      "survey:methods": 25,
+      "survey:output_rules": 10
+     },
+     "rejected": {
+      "already on the board": 74,
+      "quotation too short": 1
+     }
+    }
+   },
+   "NCT03469934": {
+    "model": "claude-opus-5-5",
+    "components": 64,
+    "model_calls": 111,
+    "statuses": {
+     "supported": 26,
+     "partially_supported": 17,
+     "needs_review": 6,
+     "not_found_in_supplied_sap": 15
+    },
+    "estimated_usd": 5.4179,
+    "whiteboard": {
+     "notes": 144,
+     "notes_by": {
+      "survey:populations": 40,
+      "survey:endpoints": 39,
+      "survey:methods": 36,
+      "survey:output_rules": 20,
+      "component agents": 9
+     },
+     "rejected": {
+      "already on the board": 206
+     }
+    }
+   }
+  },
+  "estimated_usd": 7.39
+ },
+ "hk_two_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 21,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0164
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "partially_supported": 2,
+     "supported": 4,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0184
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 112,
+    "statuses": {
+     "supported": 35,
+     "partially_supported": 11,
+     "needs_review": 4,
+     "not_found_in_supplied_sap": 14
+    },
+    "estimated_usd": 0.1477
+   }
+  },
+  "estimated_usd": 0.18
+ },
+ "hk_two_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 19,
+    "statuses": {
+     "supported": 6,
+     "partially_supported": 2,
+     "needs_review": 1,
+     "not_found_in_supplied_sap": 2
+    },
+    "estimated_usd": 0.0149
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 1
+    },
+    "estimated_usd": 0.0113
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 112,
+    "statuses": {
+     "supported": 36,
+     "partially_supported": 12,
+     "needs_review": 4,
+     "not_found_in_supplied_sap": 12
+    },
+    "estimated_usd": 0.1335
+   }
+  },
+  "estimated_usd": 0.16
+ },
+ "hk_two_3": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 21,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 5,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0165
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 14,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 4,
+     "partially_supported": 2
+    },
+    "estimated_usd": 0.0114
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 114,
+    "statuses": {
+     "supported": 37,
+     "partially_supported": 12,
+     "needs_review": 4,
+     "not_found_in_supplied_sap": 11
+    },
+    "estimated_usd": 0.1341
+   }
+  },
+  "estimated_usd": 0.16
+ },
+ "hk_wb_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 20,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 4,
+     "needs_review": 1,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.031,
+    "whiteboard": {
+     "notes": 58,
+     "notes_by": {
+      "survey:populations": 20,
+      "survey:endpoints": 21,
+      "survey:methods": 9,
+      "survey:output_rules": 7,
+      "component agents": 1
+     },
+     "rejected": {
+      "already on the board": 37,
+      "quotation too short": 1
+     }
+    }
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 14,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 3,
+     "partially_supported": 3
+    },
+    "estimated_usd": 0.0296,
+    "whiteboard": {
+     "notes": 66,
+     "notes_by": {
+      "survey:populations": 16,
+      "survey:endpoints": 24,
+      "survey:methods": 18,
+      "survey:output_rules": 7,
+      "component agents": 1
+     },
+     "rejected": {
+      "quotation not on its page": 15,
+      "already on the board": 15
+     }
+    }
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 111,
+    "statuses": {
+     "supported": 36,
+     "partially_supported": 10,
+     "needs_review": 5,
+     "not_found_in_supplied_sap": 13
+    },
+    "estimated_usd": 0.195,
+    "whiteboard": {
+     "notes": 51,
+     "notes_by": {
+      "survey:populations": 27,
+      "component agents": 24
+     },
+     "rejected": {
+      "quotation not on its page": 6,
+      "already on the board": 12,
+      "quotation too short": 2
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.26
+ },
+ "hk_wb_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 18,
+    "statuses": {
+     "partially_supported": 6,
+     "supported": 1,
+     "needs_review": 1,
+     "not_found_in_supplied_sap": 3
+    },
+    "estimated_usd": 0.0268,
+    "whiteboard": {
+     "notes": 52,
+     "notes_by": {
+      "survey:populations": 19,
+      "survey:endpoints": 18,
+      "survey:methods": 4,
+      "survey:output_rules": 9,
+      "component agents": 2
+     },
+     "rejected": {
+      "already on the board": 33
+     }
+    }
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "needs_review": 1,
+     "partially_supported": 2,
+     "supported": 3,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0378,
+    "whiteboard": {
+     "notes": 69,
+     "notes_by": {
+      "survey:populations": 20,
+      "survey:endpoints": 17,
+      "survey:methods": 25,
+      "survey:output_rules": 7
+     },
+     "rejected": {
+      "quotation not on its page": 19,
+      "already on the board": 25
+     }
+    }
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 112,
+    "statuses": {
+     "supported": 35,
+     "partially_supported": 11,
+     "needs_review": 5,
+     "not_found_in_supplied_sap": 13
+    },
+    "estimated_usd": 0.1907,
+    "whiteboard": {
+     "notes": 80,
+     "notes_by": {
+      "survey:populations": 27,
+      "survey:output_rules": 32,
+      "component agents": 21
+     },
+     "rejected": {
+      "quotation not on its page": 14,
+      "already on the board": 25,
+      "quotation too short": 2
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.26
+ },
+ "hk_wbo_1": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 22,
+    "statuses": {
+     "supported": 5,
+     "partially_supported": 6
+    },
+    "estimated_usd": 0.0198,
+    "whiteboard": {
+     "notes": 75,
+     "notes_by": {
+      "survey:populations": 31,
+      "survey:endpoints": 30,
+      "survey:methods": 10,
+      "survey:output_rules": 3,
+      "component agents": 1
+     },
+     "rejected": {
+      "already on the board": 8
+     }
+    }
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 14,
+    "statuses": {
+     "needs_review": 1,
+     "supported": 5,
+     "partially_supported": 1
+    },
+    "estimated_usd": 0.0197,
+    "whiteboard": {
+     "notes": 99,
+     "notes_by": {
+      "survey:populations": 34,
+      "survey:endpoints": 30,
+      "survey:methods": 25,
+      "survey:output_rules": 10
+     },
+     "rejected": {
+      "already on the board": 6
+     }
+    }
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 111,
+    "statuses": {
+     "supported": 34,
+     "partially_supported": 12,
+     "needs_review": 7,
+     "not_found_in_supplied_sap": 11
+    },
+    "estimated_usd": 0.1671,
+    "whiteboard": {
+     "notes": 141,
+     "notes_by": {
+      "survey:populations": 40,
+      "survey:endpoints": 39,
+      "survey:methods": 36,
+      "survey:output_rules": 20,
+      "component agents": 6
+     },
+     "rejected": {
+      "already on the board": 26,
+      "quotation not on its page": 7
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.21
+ },
+ "hk_wbo_2": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 21,
+    "statuses": {
+     "supported": 7,
+     "partially_supported": 3,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.02,
+    "whiteboard": {
+     "notes": 74,
+     "notes_by": {
+      "survey:populations": 31,
+      "survey:endpoints": 30,
+      "survey:methods": 10,
+      "survey:output_rules": 3
+     },
+     "rejected": {
+      "already on the board": 6
+     }
+    }
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "supported": 4,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 2
+    },
+    "estimated_usd": 0.0128,
+    "whiteboard": {
+     "notes": 101,
+     "notes_by": {
+      "survey:populations": 34,
+      "survey:endpoints": 30,
+      "survey:methods": 25,
+      "survey:output_rules": 10,
+      "component agents": 2
+     },
+     "rejected": {
+      "already on the board": 7
+     }
+    }
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 111,
+    "statuses": {
+     "supported": 35,
+     "partially_supported": 11,
+     "needs_review": 5,
+     "not_found_in_supplied_sap": 13
+    },
+    "estimated_usd": 0.1607,
+    "whiteboard": {
+     "notes": 145,
+     "notes_by": {
+      "survey:populations": 40,
+      "survey:endpoints": 39,
+      "survey:methods": 36,
+      "survey:output_rules": 20,
+      "component agents": 10
+     },
+     "rejected": {
+      "already on the board": 27,
+      "quotation not on its page": 5
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.19
  }
 }
