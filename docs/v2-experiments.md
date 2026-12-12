@@ -1,8 +1,8 @@
-# Experiments after the evaluation: reranker in the agent, ledger, audit, reviewed examples
+# Experiments after the evaluation: reranker in the agent, ledger, audit, reviewed examples, shared whiteboard
 
-December 8 and 9, 2026. Four changes were built beside the evaluated systems and tested: the language model reranker in front of the agent's first candidates, an element ledger in the first call, an audit of supported answers, and reviewed examples from other trials shown with each label. No file of the evaluated systems was changed, and the evaluation of December 2 stands as recorded.
+December 8, 9, and 12, 2026. Five changes were built beside the evaluated systems and tested: the language model reranker in front of the agent's first candidates, an element ledger in the first call, an audit of supported answers, reviewed examples from other trials shown with each label, and a whiteboard shared by the agents of one trial. No file of the evaluated systems was changed, and the evaluation of December 2 stands as recorded.
 
-None of the four raised the number of statuses correct on the held-out trials above the evaluated systems. Three results are worth keeping. The reranker lets the agent work from retrieved passages with fewer lookups and reach the whole-SAP agent's 73 of 82 on held-out, in one run. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
+None of the five raised the number of statuses correct on the held-out trials above the evaluated systems. Three results are worth keeping. The reranker lets the agent work from retrieved passages with fewer lookups and reach the whole-SAP agent's 73 of 82 on held-out, in one run. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
 
 ## Why these changes
 
@@ -27,10 +27,11 @@ The ledger follows the work on splitting a claim. The audit follows the work on 
 | `traceability/ledger.py` | The two-pass LLM with a ledger: the first call lists each detail the label states with its own quotation, and code lowers a finding the entries do not bear out. | The same two |
 | `traceability/audit.py` | Reads a run file. A second reader sees only the label and the passages a supported answer cited, and the status is lowered to partially supported when a detail has no passage. With `--family` and `--pdf`, an objection first gets a second look: a reader with the whole SAP may add a passage, code locates its quotation, and the audit is repeated. | One more on each supported answer, and two more on each objection |
 | `traceability/exemplars.py` | The two-pass LLM, shown six reviewed labels of other trials beside each component: the label, its context, and the reviewer's status and reason, with no SAP text. `benchmark/make_examples.py` writes the examples from the development references. An example of the trial being assessed is never shown. | The same two |
+| `traceability/whiteboard.py` | The two-pass LLM with a whiteboard for each trial. Four survey agents with different roles read the SAP and post notes, code keeps a note only when its quotation is on the page it names, and each label's agent reads the 24 notes most like its label and can post three more. | Four for a SAP, then the same two |
 
 ## How it was tested
 
-Each change was tried on the 82 development labels first. What would be run on the held-out trials, and what was expected, was written to `results/v2-experiments-2026-12-08/held-out-plan.md`, and for the examples to `held-out-plan-examples.md`, and committed before any of it was run. Each held-out check was then run once. No held-out answer and no label a system got wrong there was read to design a change.
+Each change was tried on the 82 development labels first. What would be run on the held-out trials, and what was expected, was written to `results/v2-experiments-2026-12-08/held-out-plan.md`, for the examples to `held-out-plan-examples.md`, and for the whiteboard to `held-out-plan-whiteboard.md`, and committed before any of it was run. Each held-out check was then run once. No held-out answer and no label a system got wrong there was read to design a change.
 
 The audit was applied to runs that already existed, so the first answers are the same with and without it and the only difference is the audit.
 
@@ -97,6 +98,31 @@ One run on each set of trials. On development each trial's labels saw examples f
 
 On held-out the examples fixed one label and broke one. On development, against the first two-pass run, they fixed one label and broke four: two supported labels and one not-found label moved to partially supported, and one partially supported label moved to needs review. Eighty-two examples from three trials, most of them from one, are too few to carry a reviewer's reading to a new trial.
 
+## Shared whiteboard
+
+This follows the swarm section of Buehler, [By Their Own Making](https://www.alphaxiv.org/abs/2611.shared-representations-scientific-discovery) (MIT, preprint of December 10, 2026), of which sections 2.5.5, 2.6.1, and 2.6.2 and the code repository's description were read. There, 64 to 256 copies of a small model take four roles and coordinate with no central controller, by posting to a shared whiteboard. A proposal is kept when it improves the fit to the results of a physics simulator, and the agents' weights are updated as the rounds go on. The paper reports that the swarm without the whiteboard accepted no law term at all, and that every swarm result is from a single seed.
+
+Three parts carry over to this task and were built: the shared board, the different roles, and a check outside the model on what stays on the board, which here is the check that a quotation is on its page. Two parts do not carry over: nothing here retrains a model, and no simulator can referee a status.
+
+Statuses correct of 82, and the evidence measures. The small model is `claude-haiku-5-5` as every agent.
+
+| | Statuses correct | Reference passages found | Labels with complete evidence | Quotations not on the cited page |
+| --- | --- | --- | --- | --- |
+| Development: large model, two-pass | 78, 77, 75 | 107, 108, 107 of 121 | 54, 55, 54 of 66 | 0, 0, 0 |
+| Development: large model with the whiteboard | 76 | 107 | 54 | 0 |
+| Development: small model, two-pass | 58, 57, 62 | 81, 86, 82 | 39, 42, 37 | 24, 24, 35 |
+| Development: small model with its own whiteboard | 57, 53 | 94, 90 | 46, 42 | 5, 7 |
+| Development: small model with the large model's whiteboard | 52, 57 | 88, 97 | 45, 48 | 5, 8 |
+| Held-out: small model, two-pass | 67, 66 | 85, 79 of 147 | 33, 30 of 76 | 6, 13 |
+| Held-out: small model with its own whiteboard | 61, 63 | 77, 78 | 28, 29 | 9, 14 |
+| Held-out: large model, two-pass, as recorded | 74 | 97 | 40 | 0 |
+
+For the large model the whiteboard changed no measure on development. Its label agents offered 242 notes and 9 of them were new, because the survey had already posted the rest and the model reads the whole SAP anyway. It was not run on held-out.
+
+For the small model the whiteboard raised the evidence measures on development and did not raise statuses. On held-out it raised neither: statuses fell by about four labels, and the evidence gain did not appear. In the second held-out run two of the four survey agents posted nothing for one trial.
+
+The whiteboard pays off in the paper where agents hold different information and a simulator settles what is right. Here every agent can already read the whole SAP, so the board carries nothing new, and the only thing code can referee is whether a quotation exists, which is not what the systems get wrong.
+
 ## The same labels every time
 
 Six designs have now been run on the held-out trials: the one-pass LLM, the two-pass LLM, the agent, the agent with the audit and second look, the agent on retrieved passages with the reranker, and the two-pass LLM with reviewed examples. Each makes 8 or 9 mistakes.
@@ -126,7 +152,7 @@ The reading turned up more than was tested: a tournament over the BM25 top 100 f
 - The reranker comparison is one run for each arm on each set of trials. A run differs from the next by two or three labels.
 - The held-out trials have been open since December 2 and were used on December 3 for retrieval. These checks are exploratory. `benchmark/exposure-record.json` records them.
 - The audit and the second look use `claude-opus-5-5` at medium effort, the model of the systems. A cheaper model was not tried.
-- Estimated cost of all the model calls: $68, of which $32 on held-out.
+- Estimated cost of all the model calls: $79, of which $33 on held-out.
 
 ## Reproducing
 
@@ -136,6 +162,8 @@ python3 -m traceability.rerank --family FAMILY_ID --pdf sap.pdf --ocr --context 
 python3 -m traceability.ledger --family FAMILY_ID --pdf sap.pdf --ocr \
   --components benchmark/development/FAMILY_ID/components.jsonl > ledger-run.jsonl
 python3 -m traceability.audit --run agent-run.jsonl --family FAMILY_ID --pdf sap.pdf --ocr > agent-audited-run.jsonl
+python3 -m traceability.whiteboard --family FAMILY_ID --pdf sap.pdf --ocr --board board.json \
+  --components benchmark/development/FAMILY_ID/components.jsonl > whiteboard-run.jsonl
 python3 benchmark/make_examples.py --out reviewed-examples.jsonl
 python3 -m traceability.exemplars --family FAMILY_ID --pdf sap.pdf --ocr --examples reviewed-examples.jsonl \
   --components benchmark/development/FAMILY_ID/components.jsonl > exemplars-run.jsonl

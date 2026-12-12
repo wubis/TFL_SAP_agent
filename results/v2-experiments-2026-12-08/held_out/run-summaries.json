@@ -445,5 +445,251 @@
    }
   },
   "estimated_usd": 6.32
+ },
+ "ho_hk_two_1": {
+  "families": {
+   "ISRCTN11079129": {
+    "model": "claude-haiku-5-5",
+    "components": 33,
+    "model_calls": 63,
+    "statuses": {
+     "supported": 27,
+     "needs_review": 2,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 3
+    },
+    "estimated_usd": 0.0651
+   },
+   "NCT03905330": {
+    "model": "claude-haiku-5-5",
+    "components": 41,
+    "model_calls": 74,
+    "statuses": {
+     "supported": 32,
+     "partially_supported": 1,
+     "needs_review": 3,
+     "not_found_in_supplied_sap": 5
+    },
+    "estimated_usd": 0.1457
+   },
+   "NCT03975894": {
+    "model": "claude-haiku-5-5",
+    "components": 8,
+    "model_calls": 15,
+    "statuses": {
+     "supported": 2,
+     "partially_supported": 4,
+     "needs_review": 2
+    },
+    "estimated_usd": 0.0193
+   }
+  },
+  "estimated_usd": 0.23
+ },
+ "ho_hk_two_2": {
+  "families": {
+   "ISRCTN11079129": {
+    "model": "claude-haiku-5-5",
+    "components": 33,
+    "model_calls": 63,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 4,
+     "not_found_in_supplied_sap": 1,
+     "needs_review": 3
+    },
+    "estimated_usd": 0.0568
+   },
+   "NCT03905330": {
+    "model": "claude-haiku-5-5",
+    "components": 41,
+    "model_calls": 75,
+    "statuses": {
+     "supported": 31,
+     "partially_supported": 3,
+     "needs_review": 3,
+     "not_found_in_supplied_sap": 4
+    },
+    "estimated_usd": 0.1125
+   },
+   "NCT03975894": {
+    "model": "claude-haiku-5-5",
+    "components": 8,
+    "model_calls": 14,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 1,
+     "partially_supported": 5,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0135
+   }
+  },
+  "estimated_usd": 0.18
+ },
+ "ho_hk_wb_1": {
+  "families": {
+   "ISRCTN11079129": {
+    "model": "claude-haiku-5-5",
+    "components": 33,
+    "model_calls": 63,
+    "statuses": {
+     "supported": 25,
+     "partially_supported": 5,
+     "not_found_in_supplied_sap": 2,
+     "needs_review": 1
+    },
+    "estimated_usd": 0.0929,
+    "whiteboard": {
+     "notes": 75,
+     "notes_by": {
+      "survey:populations": 11,
+      "survey:endpoints": 23,
+      "survey:methods": 27,
+      "survey:output_rules": 11,
+      "component agents": 3
+     },
+     "rejected": {
+      "quotation not on its page": 4,
+      "already on the board": 27,
+      "quotation too short": 2
+     }
+    }
+   },
+   "NCT03905330": {
+    "model": "claude-haiku-5-5",
+    "components": 41,
+    "model_calls": 76,
+    "statuses": {
+     "supported": 29,
+     "needs_review": 4,
+     "partially_supported": 5,
+     "not_found_in_supplied_sap": 3
+    },
+    "estimated_usd": 0.1923,
+    "whiteboard": {
+     "notes": 145,
+     "notes_by": {
+      "survey:populations": 40,
+      "survey:endpoints": 34,
+      "survey:methods": 26,
+      "survey:output_rules": 35,
+      "component agents": 10
+     },
+     "rejected": {
+      "quotation not on its page": 4,
+      "already on the board": 37,
+      "quotation too short": 1
+     }
+    }
+   },
+   "NCT03975894": {
+    "model": "claude-haiku-5-5",
+    "components": 8,
+    "model_calls": 14,
+    "statuses": {
+     "supported": 1,
+     "not_found_in_supplied_sap": 2,
+     "partially_supported": 5
+    },
+    "estimated_usd": 0.0323,
+    "whiteboard": {
+     "notes": 42,
+     "notes_by": {
+      "survey:populations": 8,
+      "survey:endpoints": 13,
+      "survey:methods": 9,
+      "survey:output_rules": 11,
+      "component agents": 1
+     },
+     "rejected": {
+      "quotation not on its page": 24,
+      "already on the board": 21
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.32
+ },
+ "ho_hk_wb_2": {
+  "families": {
+   "ISRCTN11079129": {
+    "model": "claude-haiku-5-5",
+    "components": 33,
+    "model_calls": 63,
+    "statuses": {
+     "supported": 26,
+     "needs_review": 3,
+     "not_found_in_supplied_sap": 2,
+     "partially_supported": 2
+    },
+    "estimated_usd": 0.0905,
+    "whiteboard": {
+     "notes": 81,
+     "notes_by": {
+      "survey:populations": 14,
+      "survey:endpoints": 25,
+      "survey:methods": 22,
+      "survey:output_rules": 14,
+      "component agents": 6
+     },
+     "rejected": {
+      "quotation not on its page": 3,
+      "already on the board": 39,
+      "quotation too short": 2
+     }
+    }
+   },
+   "NCT03905330": {
+    "model": "claude-haiku-5-5",
+    "components": 41,
+    "model_calls": 76,
+    "statuses": {
+     "supported": 34,
+     "not_found_in_supplied_sap": 3,
+     "needs_review": 3,
+     "partially_supported": 1
+    },
+    "estimated_usd": 0.1678,
+    "whiteboard": {
+     "notes": 105,
+     "notes_by": {
+      "survey:populations": 40,
+      "survey:output_rules": 37,
+      "component agents": 28
+     },
+     "rejected": {
+      "already on the board": 7,
+      "quotation not on its page": 1
+     }
+    }
+   },
+   "NCT03975894": {
+    "model": "claude-haiku-5-5",
+    "components": 8,
+    "model_calls": 15,
+    "statuses": {
+     "partially_supported": 7,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0263,
+    "whiteboard": {
+     "notes": 46,
+     "notes_by": {
+      "survey:populations": 9,
+      "survey:endpoints": 21,
+      "survey:methods": 8,
+      "survey:output_rules": 7,
+      "component agents": 1
+     },
+     "rejected": {
+      "quotation too short": 2,
+      "quotation not on its page": 16,
+      "already on the board": 27
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.28
  }
 }

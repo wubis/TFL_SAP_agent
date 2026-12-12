@@ -124,6 +124,7 @@
   "why_the_groups_stand": "No system file changed. The fingerprint is as frozen on December 1, 2026. The evaluation of December 2 was not rerun and benchmark/final-evaluation-record.json is unchanged.",
   "what_it_gives_up": "These are more looks at the held-out trials after the single evaluation. Every result from them is exploratory, and a system built with them in view cannot be given a clean score on the same three trials.",
   "details": "docs/v2-experiments.md",
-  "continued_on_2026_12_09": "One more check, planned in results/v2-experiments-2026-12-08/held-out-plan-examples.md and committed before it was run: one run of traceability/exemplars.py on the three held-out families, with examples made from the development references only. Its totals, and the count of held-out labels each of six designs gets wrong, were read. The held-out references were not a source of examples."
+  "continued_on_2026_12_09": "One more check, planned in results/v2-experiments-2026-12-08/held-out-plan-examples.md and committed before it was run: one run of traceability/exemplars.py on the three held-out families, with examples made from the development references only. Its totals, and the count of held-out labels each of six designs gets wrong, were read. The held-out references were not a source of examples.",
+  "continued_on_2026_12_12": "One more check, planned in results/v2-experiments-2026-12-08/held-out-plan-whiteboard.md and committed before it was run: two runs each of the two-pass baseline and of traceability/whiteboard.py on the three held-out families, all with claude-haiku-5-5. Held-out labels and SAP text were sent to that model. No reference was sent. Totals and totals by reference status were read."
  }
 }
