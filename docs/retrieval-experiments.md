@@ -62,7 +62,7 @@ By trial on held-out, anchors in 900 words: BM25 finds 26 of 76 on MARCH-PFIC, 2
 
 Counted by label, BM25 returns at least one reference passage for 43 of the 76 held-out labels, `claude-haiku-5-5` on the top 50 for 68, and `claude-opus-5-5` for 69. On development the counts are 54, 57, and 63 of 66.
 
-A call on the top 50 reads about 9,500 tokens and writes about 40. For the 76 held-out labels the estimated cost is $0.07 with `claude-haiku-5-5` and $2.99 with `claude-opus-5-5`. The 380 held-out calls took 82 seconds, six at a time. All the model calls of these experiments are estimated at $6.25.
+A call on the top 50 reads about 9,500 tokens and writes about 40. For the 76 held-out labels that have reference evidence the estimated cost is $0.07 with `claude-haiku-5-5` and $2.99 with `claude-opus-5-5`. The script reranks only those, because a label with no reference evidence is not scored. In use every label would be reranked: scaled to all 82 held-out labels the cost is $0.08 and $3.22. The reports give both figures. The 380 held-out calls took 82 seconds, six at a time. All the model calls of these experiments are estimated at $6.25.
 
 ## What this does not show
 
@@ -84,7 +84,7 @@ python3 benchmark/retrieval_experiments.py --partition development \
   --out results/retrieval-experiments-2026-12-03/development
 ```
 
-A named list on another partition, with no choosing. A list that holds a language model configuration needs `ANTHROPIC_API_KEY`:
+A named list on another partition, with no choosing. The script refuses the held-out partition without `--configs`, so the grid cannot be run there by mistake. A list that holds a language model configuration needs `ANTHROPIC_API_KEY`:
 
 ```
 python3 benchmark/retrieval_experiments.py --partition held_out \
@@ -93,4 +93,4 @@ python3 benchmark/retrieval_experiments.py --partition held_out \
   --out results/retrieval-experiments-2026-12-03/held_out-llm
 ```
 
-The script needs `numpy` and `fastembed` (versions 2.5.3 and 0.9.1 here), which the systems do not need and `requirements.txt` does not install. Its tests are skipped where `numpy` is missing. The embedding and cross-encoder models run on the computer through `fastembed`. Vectors, scores, and model answers are cached under `runs/retrieval-experiments/`, which is not committed.
+The script needs `numpy` and `fastembed` (versions 2.5.3 and 0.9.1 here), which the systems do not need and `requirements.txt` does not install. `requirements-experiments.txt` lists `numpy`, and the checks on GitHub install it, so the tests of this script run there. The tests put stand-ins in place of the models and do not need `fastembed`. The text of each SAP is kept under a name that carries the file's checksum, the text recognition setting, and the extractor's version, so a changed file or setting is read again. The embedding and cross-encoder models run on the computer through `fastembed`. Vectors, scores, and model answers are cached under `runs/retrieval-experiments/`, which is not committed.

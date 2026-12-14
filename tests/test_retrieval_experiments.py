@@ -4,11 +4,10 @@ import importlib.util
 import json
 from pathlib import Path
 
+import numpy as np  # from requirements-experiments.txt: the experiments need it and the systems do not
 import pytest
 
 from traceability.retrieval import segment_pages
-
-np = pytest.importorskip("numpy")  # the experiments need numpy and the systems do not, so it is not in requirements.txt
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("retrieval_experiments", ROOT / "benchmark" / "retrieval_experiments.py")
@@ -177,3 +176,54 @@ def test_a_language_model_answer_is_stored_counted_and_checked(tmp_path, monkeyp
     row = experiments.evaluate([SimpleNamespace(models=models, record={"family_id": "T"}, score=lambda config: {"anchors": 1})],
                                {"chunker": "para-90-60", "method": "bm25"})
     assert "llm" not in row  # only a configuration that called the model carries a cost
+
+
+def test_the_grid_is_refused_on_the_other_partition_and_a_named_list_is_not(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr("sys.argv", ["retrieval_experiments.py", "--partition", "held_out", "--out", str(tmp_path / "out")])
+    with pytest.raises(SystemExit) as stopped:
+        experiments.main()
+    assert stopped.value.code == 2 and "runs on the development trials only" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+    # With a named list the same partition gets past that check, and stops at the next thing it needs: the SAP files.
+    named = tmp_path / "named.json"
+    named.write_text(json.dumps([{"chunker": "para-90-60", "method": "bm25"}]), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["retrieval_experiments.py", "--partition", "held_out", "--configs", str(named),
+                                     "--out", str(tmp_path / "out"), "--cache", str(tmp_path / "cache")])
+    with pytest.raises(ValueError, match="Give the SAP PDF"):
+        experiments.main()
+
+
+def test_kept_pages_are_named_for_the_file_the_recognition_setting_and_the_extractor(tmp_path, monkeypatch):
+    cache = experiments.Cache(tmp_path / "cache")
+    one, other = tmp_path / "one.pdf", tmp_path / "other.pdf"
+    one.write_bytes(b"%PDF-1.4 first document")
+    other.write_bytes(b"%PDF-1.4 a later version of the document")
+    first = experiments.pages_path(cache, "T", one, True)
+    assert first == experiments.pages_path(cache, "T", one, True) and first.name.startswith("pages-T-") and first.parent == cache.folder
+    assert len({first, experiments.pages_path(cache, "T", other, True), experiments.pages_path(cache, "T", one, False),
+                experiments.pages_path(cache, "U", one, True)}) == 4
+    monkeypatch.setattr(experiments, "EXTRACTOR", "another-extractor/9")
+    assert experiments.pages_path(cache, "T", one, True) != first
+
+
+def test_the_cost_of_the_reranker_is_also_given_for_every_label(tmp_path):
+    from types import SimpleNamespace
+
+    def create(**request):
+        usage = SimpleNamespace(model_dump=lambda: {"input_tokens": 1_000_000, "output_tokens": 0})
+        return SimpleNamespace(model=request["model"], stop_reason="end_turn", usage=usage,
+                               content=[SimpleNamespace(type="text", text=json.dumps({"ranked": [1]}))])
+
+    models = experiments.Models(experiments.Cache(tmp_path))
+    models.client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+    scored, unscored = family(reference(("ancova", 1, "analyzed in the Full Analysis Set with an ANCOVA model"))), family(reference())
+    scored.models = unscored.models = models
+    config = {"chunker": "para-90-60", "method": "llm", "pool": {"chunker": "para-90-60", "method": "bm25"}, "pool_size": 50,
+              "model": "claude-haiku-5-5", "effort": "low", "keep": 3}
+    row = experiments.evaluate([scored, unscored], config)
+    # One label has reference evidence and is reranked. The other is not scored, so it is not reranked, and the cost is scaled to both.
+    assert (row["llm"]["calls"], row["llm"]["labels_in_the_trials"]) == (1, 2)
+    assert row["llm"]["estimated_usd"] == 0.1 and row["llm"]["estimated_usd_for_every_label"] == 0.2
+    text = experiments.report([{"stage": "baseline", **experiments.evaluate([scored, unscored], {"chunker": "para-90-60", "method": "bm25"})},
+                               {"stage": "named", **row}], [scored, unscored], "development", [{"stage": "named", **row}])
+    assert "Estimated cost for every label" in text and "less than the cost of reranking every label" in text

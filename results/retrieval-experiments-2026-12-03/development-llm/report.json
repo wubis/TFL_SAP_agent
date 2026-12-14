@@ -153,7 +153,9 @@
     "unanswered": 0,
     "input_tokens": 613111,
     "output_tokens": 2326,
-    "estimated_usd": 0.0625
+    "estimated_usd": 0.0625,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 0.0777
    }
   },
   {
@@ -234,7 +236,9 @@
     "unanswered": 0,
     "input_tokens": 613111,
     "output_tokens": 7251,
-    "estimated_usd": 0.0649
+    "estimated_usd": 0.0649,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 0.0806
    }
   },
   {
@@ -315,7 +319,9 @@
     "unanswered": 0,
     "input_tokens": 393902,
     "output_tokens": 2436,
-    "estimated_usd": 0.0406
+    "estimated_usd": 0.0406,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 0.0504
    }
   },
   {
@@ -396,7 +402,9 @@
     "unanswered": 0,
     "input_tokens": 1076354,
     "output_tokens": 2376,
-    "estimated_usd": 0.1088
+    "estimated_usd": 0.1088,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 0.1352
    }
   },
   {
@@ -477,7 +485,9 @@
     "unanswered": 0,
     "input_tokens": 780350,
     "output_tokens": 3968,
-    "estimated_usd": 0.08
+    "estimated_usd": 0.08,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 0.0994
    }
   },
   {
@@ -561,7 +571,9 @@
     "unanswered": 0,
     "input_tokens": 579681,
     "output_tokens": 2414,
-    "estimated_usd": 0.0592
+    "estimated_usd": 0.0592,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 0.0736
    }
   },
   {
@@ -642,7 +654,9 @@
     "unanswered": 0,
     "input_tokens": 613111,
     "output_tokens": 2248,
-    "estimated_usd": 2.4974
+    "estimated_usd": 2.4974,
+    "labels_in_the_trials": 82,
+    "estimated_usd_for_every_label": 3.1028
    }
   }
  ]

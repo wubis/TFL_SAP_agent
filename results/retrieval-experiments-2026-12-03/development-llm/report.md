@@ -38,14 +38,14 @@ By trial, anchors found in 900 words:
 | para-90-60 | claude-opus-5-5 at low effort names 12 of the top 50 of [BM25] | 79/96 | 9/11 | 13/14 |
 
 
-Language model calls, one for each component with reference evidence. The cost is an estimate from the token counts.
+Language model calls, one for each component with reference evidence. A component with none is not scored, so no call is made for it here, and the cost of these calls is less than the cost of reranking every label. The last column scales it to all the labels of these trials. Costs are estimates from the token counts.
 
-| Ranking | Calls | Not answered | Tokens in | Tokens out | Estimated cost, US dollars |
-| --- | --- | --- | --- | --- | --- |
-| claude-haiku-5-5 at low effort names 12 of the top 50 of [BM25] | 66 | 0 | 613111 | 2326 | 0.0625 |
-| claude-haiku-5-5 at medium effort names 12 of the top 50 of [BM25] | 66 | 0 | 613111 | 7251 | 0.0649 |
-| claude-haiku-5-5 at low effort names 12 of the top 30 of [BM25] | 66 | 0 | 393902 | 2436 | 0.0406 |
-| claude-haiku-5-5 at low effort names 12 of the top 100 of [BM25] | 66 | 0 | 1076354 | 2376 | 0.1088 |
-| claude-haiku-5-5 at low effort names 24 of the top 100 of [BM25] | 66 | 0 | 780350 | 3968 | 0.08 |
-| claude-haiku-5-5 at low effort names 12 of the top 50 of [hybrid RRF k=60 dense weight 1 · snowflake-arctic-embed-s] | 66 | 0 | 579681 | 2414 | 0.0592 |
-| claude-opus-5-5 at low effort names 12 of the top 50 of [BM25] | 66 | 0 | 613111 | 2248 | 2.4974 |
+| Ranking | Calls | Not answered | Tokens in | Tokens out | Estimated cost of these calls, US dollars | Labels in the trials | Estimated cost for every label, US dollars |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| claude-haiku-5-5 at low effort names 12 of the top 50 of [BM25] | 66 | 0 | 613111 | 2326 | 0.0625 | 82 | 0.0777 |
+| claude-haiku-5-5 at medium effort names 12 of the top 50 of [BM25] | 66 | 0 | 613111 | 7251 | 0.0649 | 82 | 0.0806 |
+| claude-haiku-5-5 at low effort names 12 of the top 30 of [BM25] | 66 | 0 | 393902 | 2436 | 0.0406 | 82 | 0.0504 |
+| claude-haiku-5-5 at low effort names 12 of the top 100 of [BM25] | 66 | 0 | 1076354 | 2376 | 0.1088 | 82 | 0.1352 |
+| claude-haiku-5-5 at low effort names 24 of the top 100 of [BM25] | 66 | 0 | 780350 | 3968 | 0.08 | 82 | 0.0994 |
+| claude-haiku-5-5 at low effort names 12 of the top 50 of [hybrid RRF k=60 dense weight 1 · snowflake-arctic-embed-s] | 66 | 0 | 579681 | 2414 | 0.0592 | 82 | 0.0736 |
+| claude-opus-5-5 at low effort names 12 of the top 50 of [BM25] | 66 | 0 | 613111 | 2248 | 2.4974 | 82 | 3.1028 |
