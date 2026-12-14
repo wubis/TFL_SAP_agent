@@ -81,17 +81,45 @@ def named(response, count):
     return list(dict.fromkeys(number - 1 for number in ranked if isinstance(number, int) and 1 <= number <= count))
 
 
+class SharedLimit:
+    """One spending limit over the agent's calls and the reranker's calls.
+
+    Each model keeps its own estimate, at its own prices. The limit is on their sum, so a run cannot
+    spend past it through the reranker while the agent is still under it.
+    """
+
+    def __init__(self, max_usd, *budgets):
+        if max_usd is not None and not max_usd > 0:
+            raise ValueError("--max-usd must be positive")
+        if max_usd is not None and any(item.rates is None for item in budgets):
+            missing = ", ".join(item.model for item in budgets if item.rates is None)
+            raise ValueError(f"No price is recorded for {missing}. Give it with --usd-per-mtok or --rerank-usd-per-mtok")
+        self.max_usd, self.budgets = max_usd, budgets
+
+    def spent(self):
+        return sum(item.spent for item in self.budgets)
+
+    def exhausted(self):
+        return self.max_usd is not None and self.spent() >= self.max_usd
+
+    def check(self):
+        """Raise CapReached when no further model call, of the agent or of the reranker, may start."""
+        if self.exhausted():
+            raise budget.CapReached(f"Estimated spend ${self.spent():.2f} has reached the limit of ${self.max_usd:.2f}")
+
+
 class RerankedIndex(SapIndex):
     """A SAP index whose first candidates a language model chooses from the BM25 ranking.
 
     One model call for a component. When the call names nothing, or fails, the BM25 order stands and
-    the record says so. The agent's own searches are left as they are.
+    the record says so. The agent's own searches are left as they are. `before_call` is called before
+    the reranker's call and may raise budget.CapReached, which ends the component without a result.
     """
 
-    def __init__(self, sap, pages, client, *, pdf=None, model=MODEL, effort=EFFORT, pool=POOL, keep=KEEP, on_usage=None):
+    def __init__(self, sap, pages, client, *, pdf=None, model=MODEL, effort=EFFORT, pool=POOL, keep=KEEP, on_usage=None, before_call=None):
         super().__init__(sap, pages, pdf=pdf)
         self.client, self.rerank_model, self.rerank_effort, self.pool_size, self.keep = client, model, effort, pool, keep
-        self.on_usage, self.reranks, self._rerank_lock = on_usage, [], threading.Lock()
+        self.on_usage, self.before_call, self.reranks, self._rerank_lock = on_usage, before_call, [], threading.Lock()
 
     def first_candidates(self, component, limit):
         pool = self.bm25.search(component_query(component), self.pool_size)
@@ -101,6 +129,8 @@ class RerankedIndex(SapIndex):
             system, message = request(component_text(component),
                                       [(passage["page"], f"{passage['section'] or ''} {passage['text']}".strip()) for passage in pool],
                                       max(self.keep, limit))
+            if self.before_call is not None:
+                self.before_call()  # the spending limit covers this call too
             try:
                 response = self.client.beta.messages.create(
                     model=self.rerank_model, max_tokens=8000, system=system, messages=[{"role": "user", "content": message}],
@@ -158,6 +188,8 @@ def main():
     parser.add_argument("--log", type=Path, help="Append the model, full prompt, output, and usage of every agent call")
     parser.add_argument("--workers", type=int, default=1)
     budget.add_arguments(parser)
+    parser.add_argument("--rerank-usd-per-mtok", type=float, nargs=3, metavar=("INPUT", "OUTPUT", "CACHE_READ"),
+                        help="Prices per million tokens of the reranker's model, when none is recorded for it")
     parser.add_argument("--summary", type=Path, help="Write run totals to this JSON file")
     args = parser.parse_args()
     if min(args.top_k, args.max_submissions, args.workers, args.rerank_pool, args.rerank_names) < 1 or args.max_lookups < 0:
@@ -173,11 +205,17 @@ def main():
             raise ValueError("Expected schema-valid component records")
     except ValueError as problem:
         parser.exit(1, f"{problem}\n")
-    spend = budget.Budget(args.model, args.max_usd, args.usd_per_mtok)
-    rerank_spend = budget.Budget(args.rerank_model, prices=PRICES.get(args.rerank_model))
+    # --max-usd is one limit for the whole run: the agent's calls and the reranker's calls count toward it together.
+    spend = budget.Budget(args.model, prices=args.usd_per_mtok)
+    rerank_spend = budget.Budget(args.rerank_model, prices=args.rerank_usd_per_mtok or PRICES.get(args.rerank_model))
+    try:
+        limit = SharedLimit(args.max_usd, spend, rerank_spend)
+    except ValueError as problem:
+        parser.error(str(problem))
     client = anthropic.Anthropic()
     index = RerankedIndex(family["sap"], extract_pages(family["sap"], args.pdf, ocr=args.ocr), client, model=args.rerank_model,
-                          effort=args.rerank_effort, pool=args.rerank_pool, keep=args.rerank_names, on_usage=rerank_spend.add)
+                          effort=args.rerank_effort, pool=args.rerank_pool, keep=args.rerank_names, on_usage=rerank_spend.add,
+                          before_call=limit.check)
     context = index.context_for(args.context)
     conflict_check = context == "full" and not args.no_conflict_check
     settings = run_settings("agent", model=args.model, effort=args.effort, first_candidates=args.top_k, max_lookups=args.max_lookups,
@@ -188,8 +226,8 @@ def main():
     entries = []
     try:
         for entry in run_agent(family, components, index, rules, client, args.model, args.effort, schema, workers=args.workers,
-                               context=context, conflict_check=conflict_check, on_usage=spend.add, stop=spend.exhausted,
-                               before_call=spend.check, top_k=args.top_k, max_lookups=args.max_lookups,
+                               context=context, conflict_check=conflict_check, on_usage=spend.add, stop=limit.exhausted,
+                               before_call=limit.check, top_k=args.top_k, max_lookups=args.max_lookups,
                                max_submissions=args.max_submissions, log=args.log):
             entry["run_settings"] = settings
             entries.append(entry)
@@ -197,7 +235,11 @@ def main():
     finally:
         # Calls already made are paid for whether or not the run finishes.
         agent_cost, rerank_cost = spend.report(), rerank_spend.report()
+        priced = agent_cost["estimated_usd"] is not None and rerank_cost["estimated_usd"] is not None
         totals = {**summarize(entries, args.model, args.effort), **agent_cost,
+                  # The run's total, which is what --max-usd limits: the agent's calls and the reranker's calls together.
+                  "estimated_usd": round(limit.spent(), 4) if priced else None, "max_usd": args.max_usd,
+                  "agent_estimated_usd": agent_cost["estimated_usd"],
                   "reranker": {**index.rerank_summary(), "estimated_usd": rerank_cost["estimated_usd"]},
                   "components_not_run": len(components) - len(entries)}
         report = json.dumps(totals, indent=1)

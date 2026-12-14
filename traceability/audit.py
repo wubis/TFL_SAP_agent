@@ -8,6 +8,10 @@ each detail the label states with the quotation that specifies it, or none. When
 status is lowered to partially supported and the detail becomes an open question. The audit never
 raises a status and never touches an answer that was not supported.
 
+With --flag-only no status is changed: an objection is recorded beside the answer as a flag for the reviewer.
+On the held-out trials the audit lowered more right answers than wrong ones, and about half the answers it
+objected to were wrong, so a flag is what its objections are good for.
+
 With --family and --pdf an objection gets a second look before the status is lowered. A reader with the
 whole SAP is asked for a passage that specifies each missing detail, code locates every quotation it gives
 on its page, and the audit is repeated on the enlarged evidence. The status stands only when that second
@@ -191,8 +195,12 @@ def one_audit(entry, output_type, client, model, effort, on_usage=None):
         {key: value for key, value in usage.items() if isinstance(value, int) and not isinstance(value, bool)}, response.model
 
 
-def audit_entry(entry, output_type, client, model, effort, on_usage=None, before_call=None, sap=None, document=None):
+def audit_entry(entry, output_type, client, model, effort, on_usage=None, before_call=None, sap=None, document=None, flag_only=False):
     """One audited copy of a run-file entry. Only an answer recorded as supported is sent, and it can only be lowered.
+
+    With `flag_only` the answer is left exactly as it was recorded, and an objection is kept beside it as a
+    flag for the reviewer with the details the audit found missing. That is the use the held-out check supports:
+    the audit points to the supported answers most likely to be wrong, and it does not make statuses more accurate.
 
     With `sap` and `document`, an objection gets a second look: a reader with the whole SAP may add passages,
     and the audit is repeated once on the enlarged evidence. An entry that already carries a first audit is
@@ -208,7 +216,7 @@ def audit_entry(entry, output_type, client, model, effort, on_usage=None, before
                                         if not question.startswith("The cited passages do not specify: ")]
         found = {"entries": earlier["entries"], "missing": [part for part in earlier["entries"] if part["passage"] == 0],
                  "verdict": earlier.get("verdict")}
-        record = {key: value for key, value in earlier.items() if key not in ("lowered", "findings_after")}
+        record = {key: value for key, value in earlier.items() if key not in ("lowered", "flagged", "missing", "findings_after")}
     else:
         if assessment["status"] != "supported" or not assessment["evidence"]:
             entry["audit"] = {"ran": False}
@@ -240,8 +248,10 @@ def audit_entry(entry, output_type, client, model, effort, on_usage=None, before
                 if again is not None:
                     found = again  # the status rests on the audit of the enlarged evidence
                 look["passages_added"] = len(located)
-        record["lowered"] = bool(found["missing"])
+        record["flagged"], record["lowered"] = bool(found["missing"]), bool(found["missing"]) and not flag_only
         if found["missing"]:
+            record["missing"] = [part["detail"] for part in found["missing"]]
+        if found["missing"] and not flag_only:
             item_missing = [part for part in found["missing"] if part["part_of"] == "item_parts"]
             claim_missing = [part for part in found["missing"] if part["part_of"] == "details"]
             assessment["status"] = "partially_supported"
@@ -259,6 +269,8 @@ def main():
     parser.add_argument("--model", default=os.environ.get("TRACEABILITY_MODEL", DEFAULT_MODEL))
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"))
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--flag-only", action="store_true",
+                        help="Change no status. Record an objection beside the answer as a flag for the reviewer")
     parser.add_argument("--family", help="With --pdf: give an objection a second look in the whole SAP before the status is lowered")
     parser.add_argument("--pdf", type=Path, help="Original paired SAP PDF from the source manifest")
     parser.add_argument("--ocr", action="store_true", help="Use Tesseract for SAP pages with no usable text layer")
@@ -281,7 +293,7 @@ def main():
 
     def work(entry):
         return audit_entry(entry, kinds.get(entry["component"]["shell_id"]), client, args.model, args.effort,
-                           on_usage=spend.add, before_call=spend.check, sap=sap, document=document)
+                           on_usage=spend.add, before_call=spend.check, sap=sap, document=document, flag_only=args.flag_only)
 
     audited = []
     try:
@@ -294,6 +306,7 @@ def main():
         totals = {"model": args.model, "effort": args.effort, "components": len(entries), "written": len(audited),
                   "audited": sum(record["ran"] for record in records),
                   "without_a_usable_answer": sum(record["ran"] and not record["usable"] for record in records),
+                  "flagged_for_the_reviewer": sum(bool(record.get("flagged")) for record in records),
                   "lowered_to_partially_supported": sum(bool(record.get("lowered")) for record in records),
                   "second_looks": sum("second_look" in record for record in records),
                   "kept_supported_after_a_second_look": sum("second_look" in record and not record.get("lowered") for record in records),

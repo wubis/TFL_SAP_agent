@@ -6,8 +6,11 @@ from types import SimpleNamespace
 
 import anthropic
 
+import pytest
+
+from traceability import budget
 from traceability.agent import SapIndex, run_agent
-from traceability.rerank import FORMAT, RerankedIndex, component_text, named
+from traceability.rerank import FORMAT, PRICES, RerankedIndex, SharedLimit, component_text, named
 
 from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry
 from test_agent import FAMILY, METHOD_QUOTE, PAGES, RULES, SCHEMA, submit
@@ -89,3 +92,40 @@ def test_the_agent_runs_its_own_loop_on_the_reranked_candidates():
     # No file of the evaluated systems names this module, so the systems are as they were.
     root = Path(__file__).resolve().parents[1]
     assert "rerank" not in (root / "traceability/agent.py").read_text(encoding="utf-8")
+
+
+def test_one_spending_limit_covers_the_agent_and_the_reranker():
+    agent, reranker = budget.Budget("claude-opus-5-5"), budget.Budget("claude-haiku-5-5", prices=PRICES["claude-haiku-5-5"])
+    limit = SharedLimit(0.00015, agent, reranker)
+    reranker.add({"input_tokens": 900, "output_tokens": 12}, "claude-haiku-5-5")   # about a hundredth of a cent
+    assert not limit.exhausted() and limit.check() is None
+    reranker.add({"input_tokens": 900, "output_tokens": 12}, "claude-haiku-5-5")
+    assert limit.exhausted() and limit.spent() == pytest.approx(reranker.spent + agent.spent)
+    with pytest.raises(budget.CapReached):
+        limit.check()
+    # The agent's spend counts toward the same limit.
+    both = SharedLimit(0.01, budget.Budget("claude-opus-5-5"), budget.Budget("claude-haiku-5-5", prices=PRICES["claude-haiku-5-5"]))
+    both.budgets[0].add({"input_tokens": 2000, "output_tokens": 200}, "claude-opus-5-5")
+    assert both.exhausted()
+    # No limit, no stop. A limit needs a price for both models and has to be positive.
+    assert not SharedLimit(None, budget.Budget("claude-opus-5-5"), budget.Budget("a-model-with-no-price")).exhausted()
+    with pytest.raises(ValueError, match="No price is recorded for a-model-with-no-price"):
+        SharedLimit(1.0, budget.Budget("claude-opus-5-5"), budget.Budget("a-model-with-no-price"))
+    with pytest.raises(ValueError, match="positive"):
+        SharedLimit(0, agent, reranker)
+
+
+def test_a_run_stops_when_the_reranker_alone_has_spent_the_limit():
+    agent, reranker = budget.Budget("claude-opus-5-5"), budget.Budget("claude-haiku-5-5", prices=PRICES["claude-haiku-5-5"])
+    limit = SharedLimit(0.00005, agent, reranker)
+    client = Client([1], [submit("supported", [(METHOD[0], METHOD_QUOTE)])], [submit("supported", [(METHOD[0], METHOD_QUOTE)])])
+    index = RerankedIndex(SAP, PAGES, client, on_usage=reranker.add, before_call=limit.check)
+    second = {**COMPONENT, "component_id": "TEST:second"}
+    entries = list(run_agent(FAMILY, [COMPONENT, second], index, RULES, client, "claude-opus-5-5", "medium", SCHEMA,
+                             on_usage=agent.add, stop=limit.exhausted, before_call=limit.check))
+    # The reranker's one call passed the limit, so the agent made no call, nothing was recorded, and no second label started.
+    assert entries == [] and len(client.reranks) == 1 and client.calls == [] and agent.spent == 0 and limit.exhausted()
+    # Once the limit is reached the reranker does not start a call either.
+    with pytest.raises(budget.CapReached):
+        index.first_candidates(COMPONENT, 8)
+    assert len(client.reranks) == 1

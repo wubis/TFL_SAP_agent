@@ -115,3 +115,20 @@ def test_a_second_look_can_add_a_passage_and_the_audit_of_the_enlarged_evidence_
     resumed = audit_entry(first, "table", client, "claude-opus-5-5", "medium", sap=sap, document=sap.document())
     assert resumed["mapping"]["assessment"]["status"] == "supported" and len(client.calls) == 2
     assert resumed["mapping"]["assessment"]["open_questions"] == [] and resumed["audit"]["status_before"] == "supported"
+
+
+def test_with_flag_only_the_answer_stands_and_the_objection_is_kept_for_the_reviewer():
+    objection = {"details": [part("LS mean", 1), part("SE", 0)], "item_parts": [], "verdict": "a_detail_is_not_specified"}
+    before = recorded()
+    after = audit_entry(before, "table", Client(objection), "claude-opus-5-5", "medium", flag_only=True)
+    assert after["mapping"] == before["mapping"]  # the status, the evidence, and the open questions are as they were recorded
+    assert after["audit"]["flagged"] is True and after["audit"]["lowered"] is False and after["audit"]["missing"] == ["SE"]
+    assert "findings_after" not in after["audit"]
+    # An audit that finds nothing missing flags nothing, in either mode.
+    fine = {"details": [part("LS mean", 1), part("SE", 1)], "item_parts": [], "verdict": "every_detail_specified"}
+    for flag_only in (True, False):
+        clean = audit_entry(recorded(), "table", Client(fine), "claude-opus-5-5", "medium", flag_only=flag_only)
+        assert clean["audit"]["flagged"] is False and clean["audit"]["lowered"] is False and "missing" not in clean["audit"]
+    # Without it the same objection lowers the status, as before, and is counted as a flag too.
+    lowered = audit_entry(recorded(), "table", Client(objection), "claude-opus-5-5", "medium")
+    assert lowered["mapping"]["assessment"]["status"] == "partially_supported" and lowered["audit"]["flagged"] and lowered["audit"]["lowered"]

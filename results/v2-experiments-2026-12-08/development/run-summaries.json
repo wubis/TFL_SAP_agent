@@ -1322,5 +1322,89 @@
    }
   },
   "estimated_usd": 0.19
+ },
+ "hk_wb_v2_1 (whiteboard as changed after review)": {
+  "families": {
+   "ISRCTN12368131": {
+    "model": "claude-haiku-5-5",
+    "components": 11,
+    "model_calls": 20,
+    "statuses": {
+     "partially_supported": 5,
+     "supported": 4,
+     "needs_review": 1,
+     "not_found_in_supplied_sap": 1
+    },
+    "estimated_usd": 0.0305,
+    "whiteboard": {
+     "notes": 57,
+     "notes_by": {
+      "survey:populations": 15,
+      "survey:endpoints": 27,
+      "survey:methods": 5,
+      "survey:output_rules": 9,
+      "component agents": 1
+     },
+     "rejected": {
+      "quotation not on its page": 2,
+      "already on the board": 35
+     }
+    }
+   },
+   "NCT02128555": {
+    "model": "claude-haiku-5-5",
+    "components": 7,
+    "model_calls": 13,
+    "statuses": {
+     "needs_review": 1,
+     "partially_supported": 4,
+     "not_found_in_supplied_sap": 1,
+     "supported": 1
+    },
+    "estimated_usd": 0.037,
+    "whiteboard": {
+     "notes": 71,
+     "notes_by": {
+      "survey:populations": 15,
+      "survey:endpoints": 25,
+      "survey:methods": 25,
+      "survey:output_rules": 6
+     },
+     "rejected": {
+      "quotation not on its page": 14,
+      "already on the board": 21
+     }
+    }
+   },
+   "NCT03469934": {
+    "model": "claude-haiku-5-5",
+    "components": 64,
+    "model_calls": 112,
+    "statuses": {
+     "supported": 36,
+     "partially_supported": 10,
+     "needs_review": 5,
+     "not_found_in_supplied_sap": 13
+    },
+    "estimated_usd": 0.1963,
+    "whiteboard": {
+     "notes": 68,
+     "notes_by": {
+      "survey:populations": 21,
+      "survey:output_rules": 31,
+      "component agents": 16
+     },
+     "rejected": {
+      "quotation not on its page": 15,
+      "already on the board": 15
+     }
+    }
+   }
+  },
+  "estimated_usd": 0.26
+ },
+ "checks of the review fixes (shared spending limit on 4 labels, flag-only audit on 7)": {
+  "families": {},
+  "estimated_usd": 0.25
  }
 }

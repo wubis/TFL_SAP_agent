@@ -1,8 +1,10 @@
 # Experiments after the evaluation: reranker in the agent, ledger, audit, reviewed examples, shared whiteboard
 
+This is exploratory research and no part of it is an upgraded agent. The checks on the held-out trials were run by the AI session that develops the systems, on the instruction of one team member and without the agreement of the whole team beforehand. They do not change the evaluation of December 2. They do mean that those three trials can no longer give an independent score to a system built with these results in view. Until the team decides whether and how to use them, nothing here belongs in the results of the evaluation report or on a slide as a finding about the systems.
+
 December 8, 9, and 12, 2026. Five changes were built beside the evaluated systems and tested: the language model reranker in front of the agent's first candidates, an element ledger in the first call, an audit of supported answers, reviewed examples from other trials shown with each label, and a whiteboard shared by the agents of one trial. No file of the evaluated systems was changed, and the evaluation of December 2 stands as recorded.
 
-None of the five raised the number of statuses correct on the held-out trials above the evaluated systems. Three results are worth keeping. The reranker lets the agent work from retrieved passages with fewer lookups and reach the whole-SAP agent's 73 of 82 on held-out, in one run. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
+None of the five raised the number of statuses correct on the held-out trials above the evaluated systems. Three results are worth keeping. With the reranker the agent on retrieved passages was shown nearly twice as many reference passages on held-out and made a quarter fewer lookups. Its statuses, 73 of 82 against 71 in one run of each, are not evidence that it judges better. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
 
 ## Why these changes
 
@@ -25,9 +27,9 @@ The ledger follows the work on splitting a claim. The audit follows the work on 
 | --- | --- | --- |
 | `traceability/rerank.py` | Gives the agent an index whose first candidates `claude-haiku-5-5` names from the BM25 top 50, and runs the agent's own loop. | One small call more |
 | `traceability/ledger.py` | The two-pass LLM with a ledger: the first call lists each detail the label states with its own quotation, and code lowers a finding the entries do not bear out. | The same two |
-| `traceability/audit.py` | Reads a run file. A second reader sees only the label and the passages a supported answer cited, and the status is lowered to partially supported when a detail has no passage. With `--family` and `--pdf`, an objection first gets a second look: a reader with the whole SAP may add a passage, code locates its quotation, and the audit is repeated. | One more on each supported answer, and two more on each objection |
+| `traceability/audit.py` | Reads a run file. A second reader sees only the label and the passages a supported answer cited, and the status is lowered to partially supported when a detail has no passage. With `--family` and `--pdf`, an objection first gets a second look: a reader with the whole SAP may add a passage, code locates its quotation, and the audit is repeated. With `--flag-only` no status is changed and an objection is recorded beside the answer as a flag for the reviewer. | One more on each supported answer, and two more on each objection |
 | `traceability/exemplars.py` | The two-pass LLM, shown six reviewed labels of other trials beside each component: the label, its context, and the reviewer's status and reason, with no SAP text. `benchmark/make_examples.py` writes the examples from the development references. An example of the trial being assessed is never shown. | The same two |
-| `traceability/whiteboard.py` | The two-pass LLM with a whiteboard for each trial. Four survey agents with different roles read the SAP and post notes, code keeps a note only when its quotation is on the page it names, and each label's agent reads the 24 notes most like its label and can post three more. | Four for a SAP, then the same two |
+| `traceability/whiteboard.py` | The two-pass LLM with a whiteboard for each trial. Four survey agents with different roles read the SAP and post notes, code keeps a note only when its quotation is on the page it names, and each label's agent reads the 24 notes most like its label and can post three more. A note is the quotation, its page, and the SAP's section heading. Labels are assessed in rounds of eight, and a round's notes go on the board in input order when the round is over. | Four for a SAP, then the same two |
 
 ## How it was tested
 
@@ -48,9 +50,11 @@ The agent on retrieved passages, one run on each set of trials with BM25 first c
 | Model calls of the agent | 227 | 239 | 255 | 211 |
 | Estimated cost | $7.83 | $7.90 | $8.50 | $7.75 |
 
-On development the reranker changes little in what the agent is first shown, because BM25 already finds most passages there. It fixed one label and broke six (exact sign test, p = 0.12). Four of the six had the same reference passages in their first candidates in both runs, so most of that difference is the variation between two runs. On held-out the first candidates hold nearly twice as many reference passages, the agent makes a quarter fewer lookups, two labels are fixed, and none is broken. Two fixed and none broken is not a difference a test can tell from chance (exact sign test, p = 0.5).
+On development the reranker changes little in what the agent is first shown, because BM25 already finds most passages there. It fixed one label and broke six (exact sign test, p = 0.12). Four of the six had the same reference passages in their first candidates in both runs, so most of that difference is the variation between two runs. On held-out the first candidates hold nearly twice as many reference passages and the agent makes a quarter fewer lookups. Those two are differences in what the agent was given and did, and each rests on one run. On statuses, two labels are fixed and none is broken, which a test cannot tell from chance (exact sign test, p = 0.5). One run of each arm cannot show that the reranker improves status accuracy, and on development the one run went the other way.
 
-For comparison, the whole-SAP agent as evaluated has 77, 77, and 76 on development and 73 on held-out, where its answers cite 102 of the 147 reference passages. So on held-out the reranker brings the agent on retrieved passages level with the whole-SAP agent on status and leaves it behind on evidence. The reranker is the option for a SAP too long to send whole, which is when the agent falls back to retrieved passages.
+For comparison, the whole-SAP agent as evaluated has 77, 77, and 76 on development and 73 on held-out, where its answers cite 102 of the 147 reference passages. So in that one held-out run the agent on retrieved passages with the reranker has the same count as the whole-SAP agent on status and is behind it on evidence. Whether that holds needs more runs, and more runs on the held-out trials are for the team to decide. The reranker is a candidate for a SAP too long to send whole, which is when the agent falls back to retrieved passages.
+
+`--max-usd` on `traceability.rerank` is one limit for the run. The agent's calls and the reranker's calls count toward it together, each at its own model's price, and the reranker starts no call once it is reached.
 
 ## Element ledger
 
@@ -72,7 +76,7 @@ On held-out the audit does what was expected to each class and the two effects c
 
 ## The audit as a flag for the reviewer
 
-An objection from the audit says more about where a mistake is than about what the status should be.
+An objection from the audit says more about where a mistake is than about what the status should be. `--flag-only` runs it that way: the answer stands as recorded and the objection is kept beside it.
 
 | | Supported answers | Of them wrong | Audit objects, with second look | Of those wrong |
 | --- | --- | --- | --- | --- |
@@ -121,6 +125,8 @@ For the large model the whiteboard changed no measure on development. Its label 
 
 For the small model the whiteboard raised the evidence measures on development and did not raise statuses. On held-out it raised neither: statuses fell by about four labels, and the evidence gain did not appear. In the second held-out run two of the four survey agents posted nothing for one trial.
 
+Two things in the first version were changed after a review, and the rows above were made before the change. A note used to carry a sentence by the agent that posted it, saying what the passage meant. Code checked the quotation and could not check the sentence, so a wrong reading could pass from one agent to the next behind a real quotation. A note now holds only the quotation, its page, and the section heading. And with several workers, what a label's agent was shown depended on which earlier call had returned. Labels are now assessed in rounds: every label of a round reads the board as it stood before the round, and the round's notes are posted in input order afterwards, so the same answers give the same board with one worker or with four. One development run of the changed version with the small model gave 57 statuses correct, 90 reference passages found, 45 labels with complete evidence, and 7 quotations not on their page, in line with the first version.
+
 The whiteboard pays off in the paper where agents hold different information and a simulator settles what is right. Here every agent can already read the whole SAP, so the board carries nothing new, and the only thing code can referee is whether a quotation exists, which is not what the systems get wrong.
 
 ## The same labels every time
@@ -149,7 +155,7 @@ The reading turned up more than was tested: a tournament over the BM25 top 100 f
 
 ## Limits
 
-- The reranker comparison is one run for each arm on each set of trials. A run differs from the next by two or three labels.
+- The reranker comparison is one run for each arm on each set of trials. A run differs from the next by two or three labels, so 73 against 71 does not show a gain in accuracy.
 - The held-out trials have been open since December 2 and were used on December 3 for retrieval. These checks are exploratory. `benchmark/exposure-record.json` records them.
 - The audit and the second look use `claude-opus-5-5` at medium effort, the model of the systems. A cheaper model was not tried.
 - Estimated cost of all the model calls: $79, of which $33 on held-out.
