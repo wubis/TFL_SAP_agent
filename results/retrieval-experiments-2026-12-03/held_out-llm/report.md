@@ -34,12 +34,12 @@ By trial, anchors found in 900 words:
 | para-90-60 | claude-haiku-5-5 at low effort names 12 of the top 100 of [BM25] | 37/76 | 48/60 | 7/11 |
 
 
-Language model calls, one for each component with reference evidence. The cost is an estimate from the token counts.
+Language model calls, one for each component with reference evidence. A component with none is not scored, so no call is made for it here, and the cost of these calls is less than the cost of reranking every label. The last column scales it to all the labels of these trials. Costs are estimates from the token counts.
 
-| Ranking | Calls | Not answered | Tokens in | Tokens out | Estimated cost, US dollars |
-| --- | --- | --- | --- | --- | --- |
-| claude-opus-5-5 at low effort names 12 of the top 50 of [BM25] | 76 | 0 | 734065 | 2582 | 2.9879 |
-| claude-haiku-5-5 at low effort names 24 of the top 100 of [BM25] | 76 | 0 | 870967 | 4450 | 0.0893 |
-| claude-haiku-5-5 at low effort names 12 of the top 30 of [BM25] | 76 | 0 | 467317 | 2850 | 0.0482 |
-| claude-haiku-5-5 at low effort names 12 of the top 50 of [BM25] | 76 | 0 | 734065 | 2807 | 0.0748 |
-| claude-haiku-5-5 at low effort names 12 of the top 100 of [BM25] | 76 | 0 | 1370280 | 2820 | 0.1384 |
+| Ranking | Calls | Not answered | Tokens in | Tokens out | Estimated cost of these calls, US dollars | Labels in the trials | Estimated cost for every label, US dollars |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| claude-opus-5-5 at low effort names 12 of the top 50 of [BM25] | 76 | 0 | 734065 | 2582 | 2.9879 | 82 | 3.2238 |
+| claude-haiku-5-5 at low effort names 24 of the top 100 of [BM25] | 76 | 0 | 870967 | 4450 | 0.0893 | 82 | 0.0964 |
+| claude-haiku-5-5 at low effort names 12 of the top 30 of [BM25] | 76 | 0 | 467317 | 2850 | 0.0482 | 82 | 0.052 |
+| claude-haiku-5-5 at low effort names 12 of the top 50 of [BM25] | 76 | 0 | 734065 | 2807 | 0.0748 | 82 | 0.0807 |
+| claude-haiku-5-5 at low effort names 12 of the top 100 of [BM25] | 76 | 0 | 1370280 | 2820 | 0.1384 | 82 | 0.1493 |

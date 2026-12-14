@@ -17,6 +17,7 @@ Two things make the comparison fair.
   450), with the last chunk cut to fit. Top-k counts are given too.
 - Every configuration is listed. The choice of a best one is made on the development families by a rule
   stated in the report, and --configs scores a named list on another partition without choosing again.
+  Without --configs the script refuses the held-out partition, so the grid cannot be run on it by mistake.
 
 Embedding and cross-encoder models run on this computer through fastembed. Their vectors and scores are
 cached under the --cache folder.
@@ -42,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from traceability.hybrid import query_text, reciprocal_rank_fusion  # noqa: E402
-from traceability.retrieval import (BM25, NUMBERED_HEADING, PAGE_FURNITURE, UNNUMBERED_HEADING, Passage,  # noqa: E402
+from traceability.retrieval import (BM25, EXTRACTOR, NUMBERED_HEADING, PAGE_FURNITURE, UNNUMBERED_HEADING, Passage,  # noqa: E402
                                     component_query, extract_pages, furniture_lines, read_components, repeated_lines,
                                     segment_pages)
 
@@ -395,6 +396,17 @@ def component_text(component):
     return "\n".join(f"{name}: {value}" for name, value in lines if value)
 
 
+def pages_path(cache, family_id, pdf, ocr):
+    """Where the extracted pages of one SAP are kept.
+
+    The name carries the content of the file, whether text recognition was on, and the version of the
+    extraction, so another file, another setting, or another extractor never reads pages kept for this one.
+    """
+    digest = hashlib.sha256(Path(pdf).read_bytes())
+    digest.update(f"|ocr={bool(ocr)}|{EXTRACTOR}".encode("utf-8"))
+    return cache.folder / f"pages-{family_id}-{digest.hexdigest()[:16]}.json"
+
+
 def load_partition(manifest, partition, pdfs, cache, models, ocr=True):
     families = []
     for record in manifest["families"]:
@@ -404,7 +416,7 @@ def load_partition(manifest, partition, pdfs, cache, models, ocr=True):
         if family_id not in pdfs:
             raise ValueError(f"Give the SAP PDF of {family_id} with --pdf {family_id}:PATH")
         folder = ROOT / "benchmark" / partition / family_id
-        stored = cache.folder / f"pages-{family_id}.json"
+        stored = pages_path(cache, family_id, pdfs[family_id], ocr)
         if stored.is_file():
             pages = [tuple(page) for page in json.loads(stored.read_text(encoding="utf-8"))]
         else:
@@ -430,8 +442,12 @@ def evaluate(families, config):
     used = getattr(families[0].models, "llm_usage", {}).get(label(config))
     if used:  # what the language model calls of this configuration took, whether made now or read from the cache
         into, out = LLM_PRICES.get(used["model"], (None, None))
-        row["llm"] = {**used, "estimated_usd": None if into is None else
-                      round((used["input_tokens"] * into + used["output_tokens"] * out) / 1_000_000, 4)}
+        cost = None if into is None else round((used["input_tokens"] * into + used["output_tokens"] * out) / 1_000_000, 4)
+        # A label with no reference evidence is not scored, so it is not reranked here. In use every label would be,
+        # so the cost is also given scaled from the labels that were reranked to all the labels of these trials.
+        labels = sum(len(getattr(family, "components", [])) for family in families)
+        row["llm"] = {**used, "estimated_usd": cost, "labels_in_the_trials": labels,
+                      "estimated_usd_for_every_label": None if cost is None or not used["calls"] else round(cost * labels / used["calls"], 4)}
     return row
 
 
@@ -517,11 +533,15 @@ def report(rows, families, partition, picks=None):
                                                f"{row['by_family'][key]['found_in_900_words']}/{row['by_family'][key]['anchors']}")) for family in families]])]
         called = [row for row in picks if row.get("llm")]
         if called:
-            text += ["\nLanguage model calls, one for each component with reference evidence. The cost is an estimate from the token counts.\n",
+            text += ["\nLanguage model calls, one for each component with reference evidence. A component with none is not scored, so no call "
+                     "is made for it here, and the cost of these calls is less than the cost of reranking every label. The last column scales "
+                     "it to all the labels of these trials. Costs are estimates from the token counts.\n",
                      table(called, [("Ranking", lambda row: row["label"]), ("Calls", lambda row: row["llm"]["calls"]),
                                     ("Not answered", lambda row: row["llm"]["unanswered"]),
                                     ("Tokens in", lambda row: row["llm"]["input_tokens"]), ("Tokens out", lambda row: row["llm"]["output_tokens"]),
-                                    ("Estimated cost, US dollars", lambda row: row["llm"]["estimated_usd"])])]
+                                    ("Estimated cost of these calls, US dollars", lambda row: row["llm"]["estimated_usd"]),
+                                    ("Labels in the trials", lambda row: row["llm"].get("labels_in_the_trials")),
+                                    ("Estimated cost for every label, US dollars", lambda row: row["llm"].get("estimated_usd_for_every_label"))])]
         return "\n".join(text)
     for stage, title in (("1 chunking", "Stage 1. Chunking, with BM25, each embedder, and plain hybrid"),
                          ("2 fusion", "Stage 2. Fusion tuned on the three best plain hybrids"),
@@ -547,6 +567,10 @@ def main():
     parser.add_argument("--configs", type=Path, help="A JSON list of configurations to score, with no grid and no choosing")
     parser.add_argument("--no-ocr", action="store_true")
     args = parser.parse_args()
+    if args.partition != "development" and not args.configs:
+        # The grid tries hundreds of configurations and reports the best. On the held-out trials that would be tuning on them.
+        parser.error("The grid chooses among configurations, so it runs on the development trials only. "
+                     "On the held-out trials pass --configs with a list that was named beforehand")
     pdfs = dict(item.split(":", 1) for item in args.pdf)
     manifest = json.loads((ROOT / "data/source-manifest.json").read_text(encoding="utf-8"))
     cache = Cache(args.cache)
