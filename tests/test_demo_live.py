@@ -555,15 +555,30 @@ def test_an_uploaded_shell_is_read_into_labels_the_file_really_has(site):
     assert table["labels"] == [{"kind": "table_column", "label": "Low dose (N=XX)"}, {"kind": "table_row", "label": "LS mean (SE)"},
                                {"kind": "footnote", "label": "Missing pain scores are imputed with the last observation carried forward."}]
     assert {(item["kind"], item["label"]) for item in body["dropped"]} == {("table_row", "Median survival (months)"), ("title", "A Figure the File Does Not Hold")}
+    # The context that goes to the agent with every label is held to the same rule: it is kept because the file says it.
+    assert (table["endpoint"], table["visit"], table["treatment_groups"]) == ("Pain score", "Week 12", ["Low dose", "High dose", "Placebo"])
+    invented = listed(endpoint="Overall survival", visit="Week 52", treatment_groups=["Low dose", "Active comparator", "Low dose"])
+    status, body = upload(demo_live.make_app(out / "_function", FakeClient(shell_answer(invented))), pdf, "do=shell&first=5&last=5")
+    (table,) = body["outputs"]
+    assert status == 200 and (table["endpoint"], table["visit"], table["treatment_groups"]) == ("", "", ["Low dose"])
+    assert {("endpoint", "Overall survival"), ("visit", "Week 52"), ("treatment_group", "Active comparator")} <= {
+        (item["kind"], item["label"]) for item in body["dropped"]}
     # The model was sent the text of the pages asked for and nothing else, at the effort set for this reading.
     sent = client.calls[0]
     assert sent["messages"][0]["content"].startswith("[Page 5]") and "[Page 4]" not in sent["messages"][0]["content"]
     assert sent["output_config"] == {"effort": demo_live.SHELL_EFFORT, "format": shell_upload.SHELL_FORMAT} and sent["timeout"] <= demo_live.RUN_SECONDS
 
     # A label is kept when its words are in the file, also when a table cell was extracted out of line or a word was broken.
-    whole = shell_upload.squash("Low dose High dose\n(N=XX) (N=XX)\nBaseline (Pre- Bronchodilator)")
+    whole = shell_upload.squash("Low dose High dose\n(N=XX) (N=XX)\nBaseline (Pre- Bronchodilator)\nMean(SD)")
     assert shell_upload.in_text("Low dose (N=XX)", whole) and shell_upload.in_text("Baseline (Pre-Bronchodilator)", whole)
+    assert shell_upload.in_text("Mean (SD)", whole) and shell_upload.in_text("low DOSE", whole)
     assert not shell_upload.in_text("Placebo (N=XX)", whole) and not shell_upload.in_text("", whole)
+    # A word that is only part of a longer one does not count, and neither do words from different pages or from far apart
+    # on one page: a label put together from pieces of the file is not in the file.
+    assert not shell_upload.in_text("SD", "Amount in USD") and not shell_upload.in_text("mean", "The meaning of the score")
+    assert shell_upload.in_text("Week 12 Median", ["Week 12 Median"]) and not shell_upload.in_text("Week 12 Median", ["Week 12", "Median"])
+    far = "Week 12 " + "filler " * (shell_upload.REACH + 5) + "Median"
+    assert not shell_upload.in_text("Week 12 Median", far) and shell_upload.in_text("Week 12", far)
 
     # What cannot be read is refused with a reason, and nothing is made up in its place.
     fresh = lambda *turns, **settings: demo_live.make_app(out / "_function", FakeClient(*turns), **settings)

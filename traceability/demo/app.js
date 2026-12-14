@@ -954,8 +954,9 @@ function labelRow(kind, text) {
   return row;
 }
 
-// One output of the shell as the visitor checks it: its type, title, and population, and the labels on it.
-// The endpoint and the treatment groups that were read are kept with it as context for the agent.
+// One output of the shell as the visitor checks it: its type and title, the context the agent is given with every
+// label of the output (population, visit, endpoint, treatment groups), and the labels on it. Nothing that was read
+// from the file is kept out of sight: what the agent will be told is what these fields say when the trial is made.
 function outputBlock(output) {
   const field = (name, label, control) => h("div", {}, h("label", {}, label), control);
   const labels = h("div", { class: "output-labels" }, (output.labels || []).map(item => labelRow(item.kind, item.label)));
@@ -968,12 +969,15 @@ function outputBlock(output) {
     h("div", { class: "form-row pair" },
       field("population", "Population shown on it (optional)", h("input", { type: "text", class: "output-population", value: output.population || "", placeholder: "Full Analysis Set" })),
       field("visit", "Visit (optional)", h("input", { type: "text", class: "output-visit", value: output.visit || "", placeholder: "Week 12" }))),
+    h("div", { class: "form-row pair" },
+      field("endpoint", "Endpoint or parameter (optional)", h("input", { type: "text", class: "output-endpoint", value: output.endpoint || "", placeholder: "Pain score" })),
+      field("groups", "Treatment groups (optional)", h("input", { type: "text", class: "output-groups",
+        value: (output.treatment_groups || []).join("; "), placeholder: "Low dose; High dose; Placebo" }))),
+    h("p", { class: "hint output-context-note" }, "The agent is told the population, visit, endpoint, and treatment groups with every label of this output. Correct them, or leave a field empty. Put a semicolon between treatment groups."),
     h("div", { class: "form-row" }, h("label", {}, "Labels to check: rows, columns, axes, footnotes"), labels,
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn", onclick: () => labels.append(labelRow(block.querySelector(".output-type").value === "listing" ? "listing_column" : "table_row")) }, "Add a label"),
         h("button", { type: "button", class: "btn", onclick: () => block.remove() }, "Remove this output"))));
-  block.dataset.endpoint = output.endpoint || "";
-  block.dataset.groups = JSON.stringify(output.treatment_groups || []);
   return block;
 }
 
@@ -1025,7 +1029,8 @@ async function readUpload(typed) {
       ? `${plural(answer.sap.pages.length, "SAP page")} read. Write the title and the labels of each output to check.`
       : `${plural(answer.sap.pages.length, "SAP page")} and ${plural(found.pages, "shell page")} read. The model listed ${plural(found.outputs.length, "output")} and ${plural(count, "label")}`
         + ` in ${found.run.seconds.toFixed(0)} s for about $${found.run.estimated_usd.toFixed(2)}. Check them against your shell, and remove or correct what is wrong. No one has measured how well this reading works.`
-        + (found.dropped.length ? ` Left out because their words are not in the file: ${found.dropped.map(item => `"${item.label}"`).join(", ")}.` : "")
+        + (found.dropped.length ? ` Left out because the file does not say them: ${found.dropped.map(item =>
+          `"${item.label}"` + (["endpoint", "visit", "treatment_group"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
         + (found.unread_pages.length ? ` ${plural(found.unread_pages.length, "shell page")} had no text layer and could not be read.` : "");
     $("#upload-outputs").replaceChildren(...found.outputs.map(outputBlock));
     uploadStep(true);
@@ -1047,13 +1052,14 @@ async function finishUpload() {
   $$("#upload-outputs .output-block").forEach((block, at) => {
     const value = selector => block.querySelector(selector).value.trim();
     const type = value(".output-type"), title = value(".output-title"), population = value(".output-population"), visit = value(".output-visit");
+    const endpoint = value(".output-endpoint"), groups = [...new Set(value(".output-groups").split(";").map(group => group.trim()).filter(Boolean))];
     const written = [...(title ? [["title", title]] : []), ...(population ? [["population_label", population]] : []),
       ...[...block.querySelectorAll(".label-row")].map(row => [row.querySelector("select").value, row.querySelector("input").value.trim()]).filter(item => item[1])];
     if (!written.length) return;
     const shell = `${family}-${type.toUpperCase()}-${at + 1}`;
     shells[shell] = { type, label: title || `Your ${type}`, authenticity: "authentic", has_image: false };
-    const context = { population: population || null, endpoint: block.dataset.endpoint || null, visit: visit || null,
-      treatment_groups: JSON.parse(block.dataset.groups || "[]"), surrounding_labels: title ? [title] : [] };
+    const context = { population: population || null, endpoint: endpoint || null, visit: visit || null,
+      treatment_groups: groups, surrounding_labels: title ? [title] : [] };
     written.forEach(([kind, label], index) => rows.push({ component: { record_type: "component", component_id: `${shell}:label-${index + 1}`,
       family_id: family, shell_id: shell, shell_version: "as uploaded by the visitor", locator: `Label ${index + 1} of the uploaded shell`,
       kind, label, context }, systems: {}, review: null, reviewer_passages: [] }));
