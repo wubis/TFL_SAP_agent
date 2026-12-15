@@ -899,7 +899,12 @@ function renderUploadResults(box) {
   };
   const seconds = agent => { const steps = agent.steps || []; return steps.length ? steps[steps.length - 1].seconds : 0; };
   const decisions = countDecisions();
-  const open = id => { $('.views button[data-view="workbench"]').click(); select(id); };
+  const open = id => {
+    $('.views button[data-view="workbench"]').click();
+    const shell = rowOf(id).component.shell_id;
+    if (state.shell !== shell) { state.shell = shell; $("#shell").value = shell; renderList(); }
+    select(id);
+  };
   const save = kind => h("button", { class: "btn", onclick: () => hostedExport(kind).catch(error => toast(error.message)) }, `Export matrix: ${kind.toUpperCase()}`);
   const table = h("table", { class: "table left own" },
     h("thead", {}, h("tr", {}, ["Label", "Agent proposal", "Agent evidence", "Agent conflict check", "Your decision", "Final assessment", "Run"].map(name => h("th", {}, name)))),
@@ -949,53 +954,167 @@ function labelRow(kind, text) {
   return row;
 }
 
+// One output of the shell as the visitor checks it: its type and title, the context the agent is given with every
+// label of the output (population, visit, endpoint, treatment groups), and the labels on it. Nothing that was read
+// from the file is kept out of sight: what the agent will be told is what these fields say when the trial is made.
+function outputBlock(output) {
+  const field = (name, label, control) => h("div", {}, h("label", {}, label), control);
+  const labels = h("div", { class: "output-labels" }, (output.labels || []).map(item => labelRow(item.kind, item.label)));
+  const block = h("fieldset", { class: "output-block" },
+    h("legend", {}, output.number ? `${words(output.type)} ${output.number}` : "Output"),
+    h("div", { class: "form-row pair" },
+      field("type", "The output is a", h("select", { class: "output-type" }, ["table", "figure", "listing"].map(value =>
+        h("option", { value, selected: value === output.type }, value[0].toUpperCase() + value.slice(1))))),
+      field("title", "Its title", h("input", { type: "text", class: "output-title", value: output.title || "", placeholder: "Change from Baseline in Pain Score at Week 12" }))),
+    h("div", { class: "form-row pair" },
+      field("population", "Population shown on it (optional)", h("input", { type: "text", class: "output-population", value: output.population || "", placeholder: "Full Analysis Set" })),
+      field("visit", "Visit (optional)", h("input", { type: "text", class: "output-visit", value: output.visit || "", placeholder: "Week 12" }))),
+    h("div", { class: "form-row pair" },
+      field("endpoint", "Endpoint or parameter (optional)", h("input", { type: "text", class: "output-endpoint", value: output.endpoint || "", placeholder: "Pain score" })),
+      field("groups", "Treatment groups (optional)", h("input", { type: "text", class: "output-groups",
+        value: (output.treatment_groups || []).join("; "), placeholder: "Low dose; High dose; Placebo" }))),
+    h("p", { class: "hint output-context-note" }, "The agent is told the population, visit, endpoint, and treatment groups with every label of this output. Correct them, or leave a field empty. Put a semicolon between treatment groups."),
+    h("div", { class: "form-row" }, h("label", {}, "Labels to check: rows, columns, axes, footnotes"), labels,
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn", onclick: () => labels.append(labelRow(block.querySelector(".output-type").value === "listing" ? "listing_column" : "table_row")) }, "Add a label"),
+        h("button", { type: "button", class: "btn", onclick: () => block.remove() }, "Remove this output"))));
+  if (output.page) block.querySelector("legend").append(` · Page ${output.page}`);
+  if (output.suggestions?.length) {
+    const review = h("div", { class: "hint" }, "Image suggestions without a text match. Check each against the figure before adding it.");
+    for (const item of output.suggestions) {
+      const add = h("button", { type: "button", class: "btn", onclick: () => {
+        labels.append(labelRow(item.kind, item.label));
+        add.remove();
+      } }, `Add ${words(item.kind)} “${item.label}”`);
+      review.append(add);
+    }
+    block.append(review);
+  }
+  return block;
+}
+
+// The SAP that was read, held while its labels are being checked. The trial is made only when they are confirmed.
+let pendingUpload = null;
+
+function uploadStep(checking) {
+  $("#upload-files").hidden = checking;
+  $("#upload-check").hidden = !checking;
+  $("#upload-typed").hidden = checking;
+  $("#upload-back").hidden = !checking;
+  $("#upload-go").textContent = checking ? "Use these labels" : "Read the files";
+  $("#upload-file").required = !checking;
+}
+
 function openUpload() {
   $("#upload-error").hidden = true;
-  if (!$("#upload-labels").children.length) $("#upload-labels").append(labelRow("table_row"), labelRow("footnote"));
+  pendingUpload = null;
+  uploadStep(false);
   $("#upload").showModal();
 }
 
-async function addUpload(event) {
-  event.preventDefault();
+const pageRange = prefix => ["first", "last"].map(name => $(`#${prefix}${name}`).value ? `&${name}=${encodeURIComponent($(`#${prefix}${name}`).value)}` : "").join("");
+
+async function sameDocument(left, right) {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  const a = new Uint8Array(await left.arrayBuffer()), b = new Uint8Array(await right.arrayBuffer());
+  return a.every((byte, index) => byte === b[index]);
+}
+
+// Step one: the server reads the SAP, then the shell. With `typed`, only the SAP is read and the labels are written by hand.
+async function readUpload(typed) {
   const error = $("#upload-error"), go = $("#upload-go");
   const fail = message => { error.textContent = message; error.hidden = false; };
   error.hidden = true;
-  const file = $("#upload-file").files[0], limit = state.overview.live.upload_bytes || 4400000;
+  const file = $("#upload-file").files[0], shellFile = $("#upload-shell-file").files[0] || file;
+  const limit = state.overview.live.upload_bytes || 4400000;
   if (!file) return fail("Choose the SAP file.");
-  if (file.size > limit) return fail(`The file is larger than ${(limit / 1e6).toFixed(1)} MB. Save the SAP pages alone as a PDF, or upload the text.`);
-  const type = $("#upload-type").value, title = $("#upload-shell-title").value.trim();
-  const population = $("#upload-population").value.trim(), visit = $("#upload-visit").value.trim();
-  const written = [...(title ? [["title", title]] : []), ...(population ? [["population_label", population]] : []),
-    ...$$("#upload-labels .label-row").map(row => [row.querySelector("select").value, row.querySelector("input").value.trim()]).filter(item => item[1])];
-  if (!written.length) return fail("Write the title or at least one label to check.");
-  go.disabled = true;
-  go.textContent = "Reading the SAP...";
+  for (const chosen of [file, shellFile]) {
+    if (chosen.size > limit) return fail(`${chosen.name} is larger than ${(limit / 1e6).toFixed(1)} MB. Save the pages you need alone as a PDF, or upload the text.`);
+  }
+  if (!typed && shellFile === file && !$("#upload-shell-first").value) return fail("Choose the shell file, or give the first and last page of the shells in the SAP file.");
+  go.disabled = $("#upload-typed").disabled = true;
   try {
-    const pages = ["first", "last"].map(name => $("#upload-" + name).value ? `&${name}=${encodeURIComponent($("#upload-" + name).value)}` : "").join("");
-    const answer = await (await hostedFetch("read" + pages, "application/octet-stream", file)).json();
-    const family = "UPLOAD-" + (Object.keys(uploads).length + 1), shell = `${family}-${type.toUpperCase()}-1`;
-    const context = { population: population || null, endpoint: null, visit: visit || null, treatment_groups: [], surrounding_labels: title ? [title] : [] };
-    const components = written.map(([kind, label], index) => ({ record_type: "component", component_id: `${shell}:label-${index + 1}`,
-      family_id: family, shell_id: shell, shell_version: "as written by the visitor", locator: `Label ${index + 1} written on the upload form`,
-      kind, label, context }));
-    uploads[family] = { sap: answer.sap, passages: answer.passages, name: file.name,
-      trial: { family_id: family, uploaded: true, rows: components.map(component => ({ component, systems: {}, review: null, reviewer_passages: [] })),
-        shells: { [shell]: { type, label: title || `Your ${type}`, authenticity: "authentic", has_image: false } },
-        sap_pages: answer.sap.pages.map(page => ({ page: page[0], pdf_page: page[1], method: page[3] })),
-        conventions: answer.conventions, summary: null, page_images: false } };
-    const name = `Your SAP: ${file.name}`;
-    state.overview.trials.push({ family_id: family, name, components: components.length });
-    $("#trial").append(h("option", { value: family }, `${name} · ${components.length} labels`));
-    $("#upload").close();
-    await loadTrial(family);
-    toast(`${answer.sap.pages.length} pages read (${answer.characters.toLocaleString()} characters)`
-      + (answer.unread_pages.length ? `. ${answer.unread_pages.length} page${answer.unread_pages.length === 1 ? " has" : "s have"} no text layer and ${answer.unread_pages.length === 1 ? "was" : "were"} left out` : "") + ".");
+    go.textContent = "Reading the SAP...";
+    const sapRange = pageRange("upload-"), shellRange = pageRange("upload-shell-");
+    let combined = "";
+    if ((!typed || shellRange) && await sameDocument(file, shellFile)) {
+      if (![sapRange, shellRange].every(range => range.includes("&first=") && range.includes("&last="))) {
+        return fail("For a combined file, enter the first and last pages of both the SAP and the shells.");
+      }
+      combined = shellRange.replaceAll("&", "&shell_");
+    }
+    const answer = await (await hostedFetch("read" + sapRange + combined, "application/octet-stream", file)).json();
+    let found = { outputs: [{ type: "table", labels: [{ kind: "table_row", label: "" }, { kind: "footnote", label: "" }] }], dropped: [], unread_pages: [], typed: true };
+    if (!typed) {
+      go.textContent = "Reading the shell...";
+      found = await (await hostedFetch("shell" + shellRange, "application/octet-stream", shellFile)).json();
+    }
+    const duplicate = Object.keys(found.digests || {}).find(key => answer.digests?.[key]);
+    if (duplicate) return fail(`SAP page ${answer.digests[duplicate]} matches shell page ${found.digests[duplicate]}. Exclude the shell pages from the SAP range.`);
+    pendingUpload = { answer, name: file.name };
+    const count = found.outputs.reduce((sum, output) => sum + output.labels.length, 0), plural = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
+    $("#upload-read").textContent = found.typed
+      ? `${plural(answer.sap.pages.length, "SAP page")} read. Write the title and the labels of each output to check.`
+      : `${plural(answer.sap.pages.length, "SAP page")} and ${plural(found.pages, "shell page")} read. The model listed ${plural(found.outputs.length, "output")} and ${plural(count, "label")}`
+        + ` in ${found.run.seconds.toFixed(0)} s for about $${found.run.estimated_usd.toFixed(2)}. Check them against your shell, and remove or correct what is wrong. No one has measured how well this reading works.`
+        + (found.dropped.length ? ` Could not verify on the selected output: ${found.dropped.map(item =>
+          `"${item.label}"` + (["endpoint", "visit", "treatment_group"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
+        + (found.unread_pages.length ? ` ${plural(found.unread_pages.length, "shell page")} had no text layer and could not be read.` : "");
+    if (answer.ocr_pages?.length) $("#upload-read").textContent += ` Check OCR on SAP pages ${answer.ocr_pages.join(", ")}.`;
+    if (answer.unread_pages.length) $("#upload-read").textContent += ` Missing SAP pages ${answer.unread_pages.join(", ")}. Evidence may be incomplete.`;
+    if (found.visual_pages?.length) $("#upload-read").textContent += ` Check the images on shell pages ${found.visual_pages.join(", ")} against the original.`;
+    $("#upload-outputs").replaceChildren(...found.outputs.map(outputBlock));
+    uploadStep(true);
   } catch (problem) {
     fail(problem.message || "The upload failed.");
   } finally {
-    go.disabled = false;
-    go.textContent = "Read the SAP";
+    go.disabled = $("#upload-typed").disabled = false;
+    if ($("#upload-check").hidden) go.textContent = "Read the files";
   }
+}
+
+// Step two: the checked labels become a trial of this page.
+async function finishUpload() {
+  const error = $("#upload-error");
+  const fail = message => { error.textContent = message; error.hidden = false; };
+  error.hidden = true;
+  const { answer, name } = pendingUpload, family = "UPLOAD-" + (Object.keys(uploads).length + 1);
+  const shells = {}, rows = [];
+  $$("#upload-outputs .output-block").forEach((block, at) => {
+    const value = selector => block.querySelector(selector).value.trim();
+    const type = value(".output-type"), title = value(".output-title"), population = value(".output-population"), visit = value(".output-visit");
+    const endpoint = value(".output-endpoint"), groups = [...new Set(value(".output-groups").split(";").map(group => group.trim()).filter(Boolean))];
+    const written = [...(title ? [["title", title]] : []), ...(population ? [["population_label", population]] : []),
+      ...[...block.querySelectorAll(".label-row")].map(row => [row.querySelector("select").value, row.querySelector("input").value.trim()]).filter(item => item[1])];
+    if (!written.length) return;
+    const shell = `${family}-${type.toUpperCase()}-${at + 1}`;
+    shells[shell] = { type, label: title || `Your ${type}`, authenticity: "authentic", has_image: false };
+    const context = { population: population || null, endpoint: endpoint || null, visit: visit || null,
+      treatment_groups: groups, surrounding_labels: title ? [title] : [] };
+    written.forEach(([kind, label], index) => rows.push({ component: { record_type: "component", component_id: `${shell}:label-${index + 1}`,
+      family_id: family, shell_id: shell, shell_version: "as uploaded by the visitor", locator: `Label ${index + 1} of the uploaded shell`,
+      kind, label, context }, systems: {}, review: null, reviewer_passages: [] }));
+  });
+  if (!rows.length) return fail("Write the title or at least one label to check.");
+  if (rows.length > 200) return fail(`That is ${rows.length} labels. Remove some: one upload takes up to 200.`);
+  uploads[family] = { sap: answer.sap, passages: answer.passages, name,
+    trial: { family_id: family, uploaded: true, rows, shells,
+      sap_pages: answer.sap.pages.map(page => ({ page: page[0], pdf_page: page[1], method: page[3] })),
+      conventions: answer.conventions, summary: null, page_images: false } };
+  const label = `Your SAP: ${name}`;
+  state.overview.trials.push({ family_id: family, name: label, components: rows.length });
+  $("#trial").append(h("option", { value: family }, `${label} · ${rows.length} labels`));
+  $("#upload").close();
+  pendingUpload = null;
+  await loadTrial(family);
+  toast(`${answer.sap.pages.length} SAP pages read (${answer.characters.toLocaleString()} characters)`
+    + (answer.unread_pages.length ? `. ${answer.unread_pages.length} page${answer.unread_pages.length === 1 ? " has" : "s have"} no text layer and ${answer.unread_pages.length === 1 ? "was" : "were"} left out` : "") + ".");
+}
+
+function addUpload(event) {
+  event.preventDefault();
+  return pendingUpload ? finishUpload().catch(error => toast(error.message)) : readUpload(false);
 }
 
 // ---- compare --------------------------------------------------------------------------------------
@@ -1353,7 +1472,9 @@ function renderMethod() {
 
 function wire() {
   $("#upload-open").addEventListener("click", openUpload);
-  $("#upload-add").addEventListener("click", () => $("#upload-labels").append(labelRow("table_row")));
+  $("#upload-typed").addEventListener("click", () => readUpload(true));
+  $("#upload-back").addEventListener("click", () => { pendingUpload = null; $("#upload-error").hidden = true; uploadStep(false); });
+  $("#upload-add-output").addEventListener("click", () => $("#upload-outputs").append(outputBlock({ type: "table", labels: [{ kind: "table_row", label: "" }] })));
   $("#upload-cancel").addEventListener("click", () => $("#upload").close());
   $("#upload-form").addEventListener("submit", addUpload);
   $$(".views button").forEach(button => button.addEventListener("click", () => {
