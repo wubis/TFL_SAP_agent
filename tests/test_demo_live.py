@@ -83,7 +83,7 @@ def test_a_live_copy_holds_the_function_its_code_and_no_key_or_pdf(site, tmp_pat
     assert not [name for name in names if name.endswith(".pdf") or "reference" in name or "held_out" in name]
     text = "".join(path.read_text(errors="ignore") for path in out.rglob("*") if path.suffix in (".py", ".json", ".js", ".txt", ".html"))
     assert "sk-ant" not in text
-    assert (out / "requirements.txt").read_text().split() == ["jsonschema==4.26.0", "anthropic==2.8.0", "pypdf==6.17.0"]
+    assert (out / "requirements.txt").read_text().split() == demo_export.pinned("jsonschema", "anthropic").split()
     host = json.loads((out / "vercel.json").read_text())
     # The host's time for the function is the one a run is planned around, taken from one place.
     assert host["functions"] == {"api/run.py": {"maxDuration": demo_live.FUNCTION_SECONDS}}
@@ -329,7 +329,7 @@ def test_a_visitor_can_bring_a_sap_of_their_own(site):
     assert "not in the form of a component" in refusal({"component": {"label": "Full Analysis Set"}})
     assert "too long" in refusal({"component": written("x" * 601)})
     assert "table, a figure, or a listing" in refusal({"output_type": "poster"})
-    assert "not in the form this copy gave it" in refusal({"sap": {"pages": [[1, 1, "text", "ocr"]]}})
+    assert "not in the form this copy gave it" in refusal({"sap": {"pages": [[1, 1, "text", "unknown"]]}})
     assert "missing or has too many pages" in refusal({"sap": {"pages": []}})
     assert upload(app, b"")[1] == {"error": "The file is empty"}
     assert upload(app, bytes(range(256)) * 4)[1] == {"error": "Upload a PDF or a plain text file"}

@@ -53,9 +53,9 @@ A visitor can also bring a SAP of their own:
                                stream of steps as a run on an exported trial
 
 The function keeps no file and no text. The page holds the pages and sends them with every request,
-so a review or an export on an uploaded SAP carries them too. A PDF is read with pypdf, which has no
-recognition for scanned pages: a page with no text layer is reported and left out. An uploaded
-document has no page images, so its quotations are shown in the passage text.
+so a review or an export on an uploaded SAP carries them too. PDF text comes from pypdf, with local OCR on sparse
+pages. Only selected graphical shell pages accompany the model request as images. SAP quotations
+are shown in the passage text.
 
 An upload is text of the visitor's choosing sent to the model on the host's key, and one run on a long
 SAP costs far more than one on the fictional trial. The limits above apply, with a higher limit for one
@@ -82,7 +82,7 @@ from urllib.parse import parse_qs
 
 from jsonschema import Draft202012Validator
 
-from traceability import budget, shell_upload
+from traceability import budget, shell_upload, upload_documents
 from traceability.agent import SapIndex, trace_component
 from traceability.claude_assessor import DEFAULT_MODEL
 from traceability.mapping import assessment_for
@@ -241,7 +241,18 @@ def text_pages(text, first=None, last=None, limits=None):
     return kept
 
 
-def read_upload(data, first=None, last=None, limits=None):
+def page_digests(pages):
+    """Detect a separately extracted shell page also included in the uploaded SAP."""
+    result = {}
+    for number, _, text, _ in pages:
+        for layer in text.split("\f"):
+            normalized = "".join(layer.casefold().split())
+            if normalized:
+                result[hashlib.sha256(normalized.encode()).hexdigest()] = number
+    return result
+
+
+def read_upload(data, first=None, last=None, limits=None, *, images=None):
     """An uploaded SAP, or shell, as pages of text. Returns the pages and the numbers of the pages that had no text.
 
     A PDF keeps its page numbers, so `first` and `last` pick a range of the file and the citations name
@@ -250,6 +261,9 @@ def read_upload(data, first=None, last=None, limits=None):
     what, most_pages, most_characters = limits or ("SAP", MAX_SAP_PAGES, MAX_SAP_CHARACTERS)
     if not data:
         raise Refused("The file is empty")
+    if first and last and first > last:
+        raise Refused("The first page must come before or equal the last page")
+    ocr = set()
     if data[:5] == b"%PDF-":
         try:
             import pypdf
@@ -265,6 +279,8 @@ def read_upload(data, first=None, last=None, limits=None):
             raise
         except Exception:
             raise Refused("The file could not be read as a PDF") from None
+        if (first or 1) > count or (last or 1) > count:
+            raise Refused(f"Choose pages within this {count}-page PDF")
         texts, total = {}, 0
         for number in range(max(1, first or 1), min(last or count, count) + 1):
             if len(texts) >= most_pages:
@@ -276,13 +292,28 @@ def read_upload(data, first=None, last=None, limits=None):
             total += len(texts[number])
             if total > most_characters:  # stop reading as soon as the document is too long to take
                 raise Refused(f"The {what} text is longer than {most_characters:,} characters. Give the first and last page of the {what}")
+        try:
+            ocr = upload_documents.recognize(data, texts, images)
+        except ValueError as error:
+            raise Refused(str(error)) from None
+        except Exception:
+            raise Refused("Could not read the scanned pages. Upload a searchable PDF or plain text") from None
+        if sum(map(len, texts.values())) > most_characters:
+            raise Refused(f"The {what} text is longer than {most_characters:,} characters after OCR. Select fewer pages")
+    elif data.startswith(b"PK\x03\x04") and what == "shell":
+        try:
+            text = upload_documents.docx_text(data)
+        except Exception:
+            raise Refused("Cannot read this DOCX. Save it as a PDF or plain text") from None
+        texts = text_pages(text, first, last, limits)
     else:
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             raise Refused("Upload a PDF or a plain text file") from None
         texts = text_pages(text, first, last, limits)
-    pages = [[number, number, text, "pdf_text"] for number, text in texts.items() if text.strip()]
+    pages = [[number, number, text, "ocr" if number in ocr else "pdf_text"]
+             for number, text in texts.items() if text.strip() or (images and number in images)]
     if not pages:
         raise Refused(f"No text could be read from these pages. A scanned {what} has to be recognized first")
     return pages, [number for number, text in texts.items() if not text.strip()]
@@ -350,7 +381,9 @@ class Hosted:
         pages, unread = read_upload(data, first, last)
         bundle = self.uploaded({"pages": pages})
         index = bundle["index"]
-        return {"sap": {"pages": pages}, "unread_pages": unread, "characters": sum(len(page[2]) for page in pages),
+        return {"sap": {"pages": pages}, "unread_pages": unread, "digests": page_digests(pages),
+                "ocr_pages": [p[0] for p in pages if p[3] == "ocr"],
+                "characters": sum(len(page[2]) for page in pages),
                 "context": index.context_for("auto"), "conventions": self.rules(),
                 "passages": [{key: passage[key] for key in ("passage_id", "page", "section", "text", "extraction")}
                              for passage in index.passages]}
@@ -364,7 +397,7 @@ class Hosted:
         for page in pages:
             if not (isinstance(page, list) and len(page) == 4 and all(isinstance(page[at], int) and not isinstance(page[at], bool)
                                                                     and page[at] > 0 for at in (0, 1))
-                    and isinstance(page[2], str) and page[3] == "pdf_text"):
+                    and isinstance(page[2], str) and page[3] in ("pdf_text", "ocr")):
                 raise Refused("The uploaded SAP is not in the form this copy gave it")
         if len({page[0] for page in pages}) != len(pages) or sum(len(page[2]) for page in pages) > MAX_SAP_CHARACTERS:
             raise Refused("The uploaded SAP is too long or repeats a page")
@@ -543,18 +576,24 @@ class Hosted:
         self.uploads_on()
         if str(self.environ.get("LIVE_RUNS", "")).strip().lower() == "off":
             raise Refused("Live runs are switched off on this copy, so a shell file cannot be read. Type the labels")
-        pages, unread = read_upload(data, first, last, SHELL_LIMITS)
+        images = {}
+        began = time.monotonic()
+        pages, unread = read_upload(data, first, last, SHELL_LIMITS, images=images)
 
         def work(client, count, check):
             try:
-                return shell_upload.read_shell(pages, client, self.model, SHELL_EFFORT, on_usage=count, before_call=check)
+                client.ends -= time.monotonic() - began
+                return shell_upload.read_shell(pages, client, self.model, SHELL_EFFORT, on_usage=count,
+                                               before_call=check, images=images)
             except shell_upload.ShellUnread as problem:
                 raise Refused(str(problem)) from None
 
         found, seconds, usd = self.limited(work, MAX_USD_PER_SHELL)
         if not found["outputs"]:
             raise Refused("No table, figure, or listing shell was found on these pages. Give the pages of the shell, or type the labels")
-        return {**found, "pages": len(pages), "unread_pages": unread,
+        return {**found, "pages": len(pages), "unread_pages": unread, "visual_pages": list(images),
+                "digests": page_digests(pages),
+                "ocr_pages": [p[0] for p in pages if p[3] == "ocr"],
                 "run": {"seconds": seconds, "estimated_usd": usd, "model": self.model, "effort": SHELL_EFFORT}}
 
     def guarded(self, bundle, component, shell, on_event, max_usd):
@@ -685,7 +724,18 @@ def make_app(root, client=None, **settings):
         if data is None:
             return await reply(send, 413, {"error": f"The file is larger than {MAX_UPLOAD / 1e6:.1f} MB. Upload its pages alone, or as text"})
         try:
-            pages = [int(query[name]) if query.get(name, "").isdigit() and int(query[name]) > 0 else None for name in ("first", "last")]
+            def page(name):
+                if name not in query:
+                    return None
+                if not re.fullmatch(r"[1-9][0-9]{0,6}", query[name]):
+                    raise Refused("Page numbers must be positive integers")
+                return int(query[name])
+
+            pages = [page("first"), page("last")]
+            if not shell and ("shell_first" in query or "shell_last" in query):
+                start, end = page("shell_first"), page("shell_last")
+                if not all([*pages, start, end]) or start > end or not (pages[1] < start or end < pages[0]):
+                    raise Refused("Give separate, non-overlapping SAP and shell page ranges for a combined file")
             return await reply(send, 200, await asyncio.to_thread(hosted.shell if shell else hosted.read, data, *pages))
         except Refused as refusal:
             return await reply(send, 400, {"error": str(refusal)[:500]})
