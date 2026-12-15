@@ -978,6 +978,18 @@ function outputBlock(output) {
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn", onclick: () => labels.append(labelRow(block.querySelector(".output-type").value === "listing" ? "listing_column" : "table_row")) }, "Add a label"),
         h("button", { type: "button", class: "btn", onclick: () => block.remove() }, "Remove this output"))));
+  if (output.page) block.querySelector("legend").append(` · Page ${output.page}`);
+  if (output.suggestions?.length) {
+    const review = h("div", { class: "hint" }, "Image suggestions without a text match. Check each against the figure before adding it.");
+    for (const item of output.suggestions) {
+      const add = h("button", { type: "button", class: "btn", onclick: () => {
+        labels.append(labelRow(item.kind, item.label));
+        add.remove();
+      } }, `Add ${words(item.kind)} “${item.label}”`);
+      review.append(add);
+    }
+    block.append(review);
+  }
   return block;
 }
 
@@ -1002,6 +1014,13 @@ function openUpload() {
 
 const pageRange = prefix => ["first", "last"].map(name => $(`#${prefix}${name}`).value ? `&${name}=${encodeURIComponent($(`#${prefix}${name}`).value)}` : "").join("");
 
+async function sameDocument(left, right) {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  const a = new Uint8Array(await left.arrayBuffer()), b = new Uint8Array(await right.arrayBuffer());
+  return a.every((byte, index) => byte === b[index]);
+}
+
 // Step one: the server reads the SAP, then the shell. With `typed`, only the SAP is read and the labels are written by hand.
 async function readUpload(typed) {
   const error = $("#upload-error"), go = $("#upload-go");
@@ -1017,21 +1036,34 @@ async function readUpload(typed) {
   go.disabled = $("#upload-typed").disabled = true;
   try {
     go.textContent = "Reading the SAP...";
-    const answer = await (await hostedFetch("read" + pageRange("upload-"), "application/octet-stream", file)).json();
+    const sapRange = pageRange("upload-"), shellRange = pageRange("upload-shell-");
+    let combined = "";
+    if ((!typed || shellRange) && await sameDocument(file, shellFile)) {
+      if (![sapRange, shellRange].every(range => range.includes("&first=") && range.includes("&last="))) {
+        return fail("For a combined file, enter the first and last pages of both the SAP and the shells.");
+      }
+      combined = shellRange.replaceAll("&", "&shell_");
+    }
+    const answer = await (await hostedFetch("read" + sapRange + combined, "application/octet-stream", file)).json();
     let found = { outputs: [{ type: "table", labels: [{ kind: "table_row", label: "" }, { kind: "footnote", label: "" }] }], dropped: [], unread_pages: [], typed: true };
     if (!typed) {
       go.textContent = "Reading the shell...";
-      found = await (await hostedFetch("shell" + pageRange("upload-shell-"), "application/octet-stream", shellFile)).json();
+      found = await (await hostedFetch("shell" + shellRange, "application/octet-stream", shellFile)).json();
     }
+    const duplicate = Object.keys(found.digests || {}).find(key => answer.digests?.[key]);
+    if (duplicate) return fail(`SAP page ${answer.digests[duplicate]} matches shell page ${found.digests[duplicate]}. Exclude the shell pages from the SAP range.`);
     pendingUpload = { answer, name: file.name };
     const count = found.outputs.reduce((sum, output) => sum + output.labels.length, 0), plural = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
     $("#upload-read").textContent = found.typed
       ? `${plural(answer.sap.pages.length, "SAP page")} read. Write the title and the labels of each output to check.`
       : `${plural(answer.sap.pages.length, "SAP page")} and ${plural(found.pages, "shell page")} read. The model listed ${plural(found.outputs.length, "output")} and ${plural(count, "label")}`
         + ` in ${found.run.seconds.toFixed(0)} s for about $${found.run.estimated_usd.toFixed(2)}. Check them against your shell, and remove or correct what is wrong. No one has measured how well this reading works.`
-        + (found.dropped.length ? ` Left out because the file does not say them: ${found.dropped.map(item =>
+        + (found.dropped.length ? ` Could not verify on the selected output: ${found.dropped.map(item =>
           `"${item.label}"` + (["endpoint", "visit", "treatment_group"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
         + (found.unread_pages.length ? ` ${plural(found.unread_pages.length, "shell page")} had no text layer and could not be read.` : "");
+    if (answer.ocr_pages?.length) $("#upload-read").textContent += ` Check OCR on SAP pages ${answer.ocr_pages.join(", ")}.`;
+    if (answer.unread_pages.length) $("#upload-read").textContent += ` Missing SAP pages ${answer.unread_pages.join(", ")}. Evidence may be incomplete.`;
+    if (found.visual_pages?.length) $("#upload-read").textContent += ` Check the images on shell pages ${found.visual_pages.join(", ")} against the original.`;
     $("#upload-outputs").replaceChildren(...found.outputs.map(outputBlock));
     uploadStep(true);
   } catch (problem) {
