@@ -104,20 +104,20 @@
   <form id="upload-form">
     <h2 id="upload-heading">Check your own SAP and shell</h2>
     <div id="upload-files">
-      <p class="hint">Choose a statistical analysis plan and the table, figure, and listing shells to check against it. Both files are sent to this site's server to be read, the shell's text is sent to the model once to list its labels, and the SAP's text is sent to the model each time you run a label. Nothing is stored, and everything is gone when the page is reloaded. Do not upload a confidential document.</p>
-      <div class="form-row"><label for="upload-file">SAP file: a PDF with a text layer, or plain text</label>
+      <p class="hint">Choose a statistical analysis plan and the table, figure, and listing shells to check against it. Both files are sent to this site's server to be read, the shell text and images of scanned or graphical shell pages are sent to the model once to list its labels, and the SAP's text is sent to the model each time you run a label. Nothing is stored, and everything is gone when the page is reloaded. Do not upload a confidential document.</p>
+      <div class="form-row"><label for="upload-file">SAP file: PDF or plain text</label>
         <input id="upload-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required></div>
       <div class="form-row pair">
         <div><label for="upload-first">First SAP page in the file (optional)</label><input id="upload-first" type="number" min="1"></div>
         <div><label for="upload-last">Last SAP page in the file (optional)</label><input id="upload-last" type="number" min="1"></div>
       </div>
-      <div class="form-row"><label for="upload-shell-file">Shell file: a PDF with a text layer, or plain text. Leave it empty when the shells are in the SAP file</label>
-        <input id="upload-shell-file" type="file" accept=".pdf,.txt,application/pdf,text/plain"></div>
+      <div class="form-row"><label for="upload-shell-file">Shell file: PDF, Word (.docx) or plain text. Leave it empty when the shells are in the SAP file</label>
+        <input id="upload-shell-file" type="file" accept=".docx,.pdf,.txt,application/pdf,text/plain"></div>
       <div class="form-row pair">
         <div><label for="upload-shell-first">First shell page in that file</label><input id="upload-shell-first" type="number" min="1"></div>
         <div><label for="upload-shell-last">Last shell page in that file</label><input id="upload-shell-last" type="number" min="1"></div>
       </div>
-      <p class="hint">Up to 40 pages of shells are read at once. The labels are listed by the model and kept only when their words are in the file. You check and edit them before anything is run.</p>
+      <p class="hint">For a combined file, enter both page ranges. Keep all shells outside the SAP range. Word sections follow numbered headings. Select up to 40 shell pages, including up to 4 images. Check OCR text and figure suggestions against the original.</p>
     </div>
     <div id="upload-check" hidden>
       <p class="hint" id="upload-read"></p>

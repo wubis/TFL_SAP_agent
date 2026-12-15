@@ -175,6 +175,11 @@ const { chromium } = require('playwright');
   // The shells are in the same file, on the page after the SAP. The server reads the SAP and then the shell.
   await page.locator('#upload-shell-first').fill('5');
   await page.locator('#upload-shell-last').fill('5');
+  await page.locator('#upload-last').fill('5');
+  await page.locator('#upload-go').click();
+  await page.waitForFunction(() => document.querySelector('#upload-error').textContent.includes('non-overlapping'));
+  check(await page.locator('#upload-error').isVisible(), 'a shell page cannot be used as SAP evidence');
+  await page.locator('#upload-last').fill('4');
   await page.screenshot({ path: out + '/hosted-live-5-upload-form.png' });
   await page.locator('#upload-go').click();
   await page.waitForFunction(() => !document.getElementById('upload-check').hidden || !document.getElementById('upload-error').hidden, null, { timeout: 120000 });
