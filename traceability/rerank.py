@@ -26,6 +26,7 @@ from jsonschema import Draft202012Validator
 from traceability import budget
 from traceability.agent import CONTEXTS, SapIndex, run_agent, summarize
 from traceability.claude_assessor import DEFAULT_MODEL
+from traceability.preflight import check_components
 from traceability.provenance import run_settings
 from traceability.retrieval import component_query, extract_pages, read_components, select_family
 
@@ -114,6 +115,11 @@ class RerankedIndex(SapIndex):
     One model call for a component. When the call names nothing, or fails, the BM25 order stands and
     the record says so. The agent's own searches are left as they are. `before_call` is called before
     the reranker's call and may raise budget.CapReached, which ends the component without a result.
+
+    The model is asked for as many passages as the agent will be shown or `keep`, whichever is more,
+    and never for more than the pool holds. `reranks` keeps one record for each component: the pool in
+    BM25 order, what the model named, and the order the agent was given, so the effect of the call can
+    be read from the record alone.
     """
 
     def __init__(self, sap, pages, client, *, pdf=None, model=MODEL, effort=EFFORT, pool=POOL, keep=KEEP, on_usage=None, before_call=None):
@@ -123,12 +129,14 @@ class RerankedIndex(SapIndex):
 
     def first_candidates(self, component, limit):
         pool = self.bm25.search(component_query(component), self.pool_size)
-        record = {"component_id": component.get("component_id"), "pool": len(pool), "named": 0, "moved_in": 0}
+        asked = min(len(pool), max(self.keep, limit))  # the count the instruction names: never more than there are
+        record = {"component_id": component.get("component_id"), "pool": len(pool), "asked": asked, "named": 0, "moved_in": 0,
+                  "outcome": "no_call", "pool_ids": [passage["passage_id"] for passage in pool]}
         chosen = []
         if len(pool) > 1:
             system, message = request(component_text(component),
                                       [(passage["page"], f"{passage['section'] or ''} {passage['text']}".strip()) for passage in pool],
-                                      max(self.keep, limit))
+                                      asked)
             if self.before_call is not None:
                 self.before_call()  # the spending limit covers this call too
             try:
@@ -136,7 +144,7 @@ class RerankedIndex(SapIndex):
                     model=self.rerank_model, max_tokens=8000, system=system, messages=[{"role": "user", "content": message}],
                     output_config={"effort": self.rerank_effort, "format": FORMAT})
             except anthropic.APIError as problem:  # the agent still runs, on the keyword order
-                record["error"] = type(problem).__name__
+                record["error"], record["outcome"] = type(problem).__name__, "failed"
             else:
                 usage = response.usage.model_dump()
                 record["usage"] = {key: value for key, value in usage.items() if isinstance(value, int) and not isinstance(value, bool)}
@@ -144,11 +152,14 @@ class RerankedIndex(SapIndex):
                 if self.on_usage is not None:
                     self.on_usage(usage, response.model)
                 chosen = named(response, len(pool))
+                record["outcome"] = "named" if chosen else "not_answered"
         first = [pool[at] for at in chosen]
         taken = {passage["passage_id"] for passage in first}
         ordered = [*first, *(passage for passage in pool if passage["passage_id"] not in taken)][:limit]
         before = {passage["passage_id"] for passage in pool[:limit]}
         record["named"], record["moved_in"] = len(chosen), sum(passage["passage_id"] not in before for passage in ordered)
+        record["named_ids"] = [passage["passage_id"] for passage in first]
+        record["first_ids"] = [passage["passage_id"] for passage in ordered]
         with self._rerank_lock:
             self.reranks.append(record)
         return ordered
@@ -161,10 +172,18 @@ class RerankedIndex(SapIndex):
         for record in records:
             usage.update(record.get("usage") or {})
         return {"model": self.rerank_model, "effort": self.rerank_effort, "pool": self.pool_size, "names": self.keep,
+                "asked_most": max((record["asked"] for record in records), default=0),
                 "calls": sum("usage" in record for record in records),
                 "not_answered": sum(record["pool"] > 1 and not record["named"] for record in records),
                 "failed": sum("error" in record for record in records),
                 "candidates_moved_in": sum(record["moved_in"] for record in records), "token_usage": dict(usage)}
+
+    def write_log(self, path):
+        """Write one JSON line for each component's reranking record. The run entries stay as the agent wrote them."""
+        with self._rerank_lock:
+            records = list(self.reranks)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records), encoding="utf-8")
 
 
 def main():
@@ -191,6 +210,8 @@ def main():
     parser.add_argument("--rerank-usd-per-mtok", type=float, nargs=3, metavar=("INPUT", "OUTPUT", "CACHE_READ"),
                         help="Prices per million tokens of the reranker's model, when none is recorded for it")
     parser.add_argument("--summary", type=Path, help="Write run totals to this JSON file")
+    parser.add_argument("--rerank-log", type=Path, help="Write each component's reranking record: the BM25 pool, the passages "
+                                                         "named, and the order the agent was given")
     args = parser.parse_args()
     if min(args.top_k, args.max_submissions, args.workers, args.rerank_pool, args.rerank_names) < 1 or args.max_lookups < 0:
         parser.error("The counts must be positive, and --max-lookups cannot be negative")
@@ -203,6 +224,7 @@ def main():
         components = list(read_components(args.components))[:args.limit]
         if not components or not all(validator.is_valid(component) for component in components):
             raise ValueError("Expected schema-valid component records")
+        check_components(family, components)
     except ValueError as problem:
         parser.exit(1, f"{problem}\n")
     # --max-usd is one limit for the whole run: the agent's calls and the reranker's calls count toward it together.
@@ -221,8 +243,9 @@ def main():
     settings = run_settings("agent", model=args.model, effort=args.effort, first_candidates=args.top_k, max_lookups=args.max_lookups,
                             max_submissions=args.max_submissions, context=context, conflict_check=conflict_check, ocr=args.ocr,
                             limit=args.limit, scanned_page_images=False,
+                            # The reranker is asked for --top-k passages when that is more than --rerank-names.
                             retrieval=f"BM25 top {args.rerank_pool}, then {args.rerank_model} at {args.rerank_effort} effort "
-                                      f"names {args.rerank_names} as the first candidates")
+                                      f"names {max(args.rerank_names, args.top_k)} as the first candidates")
     entries = []
     try:
         for entry in run_agent(family, components, index, rules, client, args.model, args.effort, schema, workers=args.workers,
@@ -246,6 +269,8 @@ def main():
         if args.summary:
             args.summary.parent.mkdir(parents=True, exist_ok=True)
             args.summary.write_text(report + "\n", encoding="utf-8")
+        if args.rerank_log:
+            index.write_log(args.rerank_log)
         print(report, file=sys.stderr)
     if len(entries) < len(components):
         parser.exit(2, f"Stopped at the spending limit after {len(entries)} of {len(components)} components.\n")

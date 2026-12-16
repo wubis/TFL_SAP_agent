@@ -5,10 +5,11 @@ score_development_mappings.py. The report gives, per labelled system: support-st
 95% Wilson interval, accuracy by reference status, anchors found, complete evidence, citations
 matched, and unverified quotations. Evidence is then reported at three levels that are kept apart:
 whether the reference passage was found, whether a quotation overlaps the reference anchor, and
-whether each quotation is on the page it cites. Every system after the first is compared with the
+whether each quotation is in the passage it cites. Every system after the first is compared with the
 first on the components both ran: which components it fixed, which it broke, and an exact two-sided
 sign test on the discordant pairs. With 82 components, a difference of a few components is within
-noise, and the test says so.
+noise, and the test says so. The same label and family given twice is refused. When the systems did not
+run the same components, the report says that the per-system rows describe different sets.
 
 The interval and the test treat components as independent. Components of one trial share a SAP and a
 set of shells, so they are not, and the true uncertainty is wider than either figure suggests.
@@ -31,6 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from benchmark.run_preflight import require_unique  # noqa: E402
 from benchmark.score_development_mappings import (evidence_facts, same_extractor, sap_sources,  # noqa: E402
                                                   trusted_sources)
 from traceability.review import load_run, read_jsonl  # noqa: E402
@@ -184,10 +186,13 @@ def markdown(results):
                      f"{ratio(item['anchors_found'], item['anchors'])} | {ratio(item['complete'], item['with_reference_evidence'])} | "
                      f"{ratio(item['citations_matched'], item['citations'])} | {item['unverified']} | "
                      f"{item['citations_where_reference_has_none']} | {item['handed_off']} |")
+    if "families_by_system" in results:
+        lines += ["", "These systems did not run the same components, so the rows in each per-system table describe different "
+                      "sets and are not comparable. Each paired row under \"Against\" uses only the components both systems ran."]
     lines += ["", "The interval treats the components as independent. Components of one trial share a SAP, so the true "
                   "uncertainty is wider.", "", "## Evidence, three measures kept apart", "",
               "| System | Reference passages found (passage level) | Reference passages a quotation overlaps (quotation level) "
-              "| Quotations verified on the cited page | Verified quotations that overlap no reference passage |",
+              "| Quotations verified in the cited passage | Verified quotations that overlap no reference passage |",
               "| --- | --- | --- | --- | ---: |"]
     for label, item in results["systems"].items():
         verified = item["citations"] - item["unverified"]
@@ -197,6 +202,9 @@ def markdown(results):
                   "anchor. The quotation level does not. Neither says whether the quoted words carry the claim: a quotation "
                   "that overlaps no reference passage may be a valid alternative or may be irrelevant, and a person has to "
                   "decide which. `benchmark/adjudication.py` lists those links.",
+              "", "Quotations verified is a passage-level check here: the quotation is whole words of the passage the link "
+                  "cites. `benchmark/evaluate.py` reports the page-level check, which also accepts a quotation found elsewhere "
+                  "on the cited page.",
               "", "## Status correct by reference status", "",
               "| System | " + " | ".join(STATUSES) + " |", "| --- | " + " | ".join("---" for _ in STATUSES) + " |"]
     for label, item in results["systems"].items():
@@ -219,9 +227,15 @@ def markdown(results):
 
 
 def compare(manifest, runs, pdfs=None, partition="development"):
-    """runs: [(label, family_id, path)]. Returns per-system totals, per-component scores, and paired comparisons."""
+    """runs: [(label, family_id, path)]. Returns per-system totals, per-component scores, and paired comparisons.
+
+    A label and family given twice is refused: the second file would silently replace the first. Systems
+    that ran different components are still compared, on the shared ones, and `families_by_system` then
+    records which families each system ran.
+    """
+    require_unique(runs)
     families = {family["family_id"]: family for family in manifest["families"] if family["partition"] == partition}
-    saps, references, per_system = {}, {}, defaultdict(dict)
+    saps, references, per_system, ran = {}, {}, defaultdict(dict), defaultdict(list)
     for label, family_id, path in runs:
         if family_id not in families:
             raise ValueError(f"{family_id} is not a {partition.replace('_', '-')} family")
@@ -235,10 +249,15 @@ def compare(manifest, runs, pdfs=None, partition="development"):
         if family_id in saps:
             same_extractor(entries, str(path))
         per_system[label].update(component_scores(entries, references[family_id], saps.get(family_id)))
+        ran[label].append(family_id)
     labels = list(per_system)
-    return {"partition": partition, "systems": {label: totals(per_system[label]) for label in labels},
-            "comparisons": {label: paired(per_system[labels[0]], per_system[label]) for label in labels[1:]},
-            "components": {label: per_system[label] for label in labels}}
+    results = {"partition": partition, "systems": {label: totals(per_system[label]) for label in labels},
+               "comparisons": {label: paired(per_system[labels[0]], per_system[label]) for label in labels[1:]},
+               "components": {label: per_system[label] for label in labels}}
+    if any(per_system[label].keys() != per_system[labels[0]].keys() for label in labels[1:]):
+        # Recorded only when the populations differ, so a comparison on equal populations reads as before.
+        results["families_by_system"] = {label: sorted(ran[label]) for label in labels}
+    return results
 
 
 def triples(values, name):
