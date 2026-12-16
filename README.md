@@ -4,6 +4,10 @@
 
 Given a statistical analysis plan (SAP) and the table, figure, and listing (TFL) shells written for it, this project links each shell component to the SAP passages that support it, assigns a support status with a rationale, and lets a reviewer accept, correct, or reject each link and export a traceability matrix.
 
+## Run the hybrid agent
+
+The [hybrid agent walkthrough](docs/hybrid-agent.md) covers model setup, local live runs, shell parsing, reviewer decisions and matrix export. It combines contextual BM25 with label-only BGE, then uses Haiku to rerank evidence for Opus. The local demo supports `--hybrid --ant` with a signed-in Anthropic CLI. The frozen evaluation below describes the original systems.
+
 ## Set up
 
 Python 3.10 or later, Ghostscript, Tesseract, and Poppler.
@@ -22,6 +26,7 @@ The source documents are not stored here. Download each from the link in the [so
 | Parse a development family's shells | `python3 -m traceability.dev_shells` | [Step 3](docs/build/03-traceability-agent.md#parse-the-development-shells) |
 | Keyword retrieval | `python3 -m traceability.retrieval` | [Step 3](docs/build/03-traceability-agent.md#run-the-retrieval-baseline) |
 | Hybrid retrieval | `python3 -m traceability.hybrid` | [Step 3](docs/build/03-traceability-agent.md#hybrid-retrieval) |
+| Hybrid retrieval through assessment and review | `python3 -m traceability.hybrid_agent` | [Hybrid agent](docs/hybrid-agent.md) |
 | Agent | `python3 -m traceability.agent` | [Step 3](docs/build/03-traceability-agent.md#run-the-agent) |
 | General-purpose LLM baseline, and the two-pass LLM with `--conflict-check` | `python3 -m traceability.llm_baseline` | [Step 5](docs/build/05-evaluation-and-release.md#run-the-baselines-on-development-data) |
 | Demo page. With no options it shows a fictional trial that ships with the repository | `python3 -m traceability.demo_app` | [Demo walkthrough](docs/demo.md) |

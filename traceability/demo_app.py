@@ -44,7 +44,7 @@ from traceability.agent import SapIndex
 from traceability.claude_assessor import DEFAULT_MODEL
 from traceability.demo_live import live_entry, system_view
 from traceability.pages import page_characters, page_png, png_size, quote_boxes
-from traceability.retrieval import ROOT, extract_pages, read_components, tokens, trial_name
+from traceability.retrieval import ROOT, component_query, extract_pages, read_components, tokens, trial_name
 from traceability.review import ReviewStore, load_conventions, load_run, load_schema, matrix_csv, matrix_json, summary
 
 STATIC = Path(__file__).with_name("demo")
@@ -66,7 +66,8 @@ def checksum(path):
 class Trial:
     """One development trial: its SAP, its shell components, and the saved runs for it."""
 
-    def __init__(self, family, pdf, runs, state, ocr=True, tags=None, components=None):
+    def __init__(self, family, pdf, runs, state, ocr=True, tags=None, components=None, index_factory=SapIndex):
+        self.index_factory = index_factory
         self.family, self.pdf, self.tags = family, pdf, dict(tags or {})
         self.family_id, self.sap = family["family_id"], family["sap"]
         self.shells = {shell["document_id"]: shell for shell in family["shells"]}
@@ -106,7 +107,7 @@ class Trial:
     def index(self):
         with self._lock:
             if self._index is None:
-                self._index = SapIndex(self.sap, extract_pages(self.sap, self.pdf, ocr=self.ocr), pdf=self.pdf)
+                self._index = self.index_factory(self.sap, extract_pages(self.sap, self.pdf, ocr=self.ocr), pdf=self.pdf)
             return self._index
 
     @property
@@ -142,7 +143,8 @@ class Trial:
                 "reviews": summary(self.agent_entries(), self.store.current) if "agent" in self.runs else None}
 
     def keyword_candidates(self, component, limit=10):
-        return self.index.first_candidates(component, limit)
+        # This read-only view must never start a paid reranking call.
+        return self.index.bm25.search(component_query(component), limit)
 
     def detail(self):
         """Everything the workbench shows for this trial."""
@@ -289,7 +291,18 @@ def reference_review(manifest):
 
 class Workbench:
     def __init__(self, manifest, sources, runs=None, state=None, *, client=None, model=DEFAULT_MODEL, effort="medium",
-                 max_usd=3.0, ocr=True, prices=None, results=True, reviewer=None, demonstration=False):
+                 max_usd=3.0, ocr=True, prices=None, results=True, reviewer=None, demonstration=False, hybrid=False):
+        self.hybrid = hybrid
+        index_factory = SapIndex
+        if hybrid:
+            from functools import partial
+            from traceability.hybrid_agent import HybridBudget, HybridSapIndex
+            if client is None:
+                raise ValueError("Hybrid live runs need --ant or ANTHROPIC_API_KEY")
+            self.budget = HybridBudget(model, max_usd, prices)
+            index_factory = partial(HybridSapIndex, client=client, spend=self.budget)
+        else:
+            self.budget = budget.Budget(model, max_usd if client is not None else None, prices)
         files = {checksum(path): path for path in sorted(Path(sources).iterdir()) if path.suffix.lower() == ".pdf"} if sources else {}
         self.state = Path(state) if state else Path("runs/demo")
         if reviewer is not None:
@@ -307,17 +320,16 @@ class Workbench:
                 continue
             pdf = files.get(family["sap"].get("source_pdf_sha256"))
             if pdf is not None:
-                self.trials[family["family_id"]] = Trial(family, pdf, Path(runs) if runs else None, self.state, ocr, tags)
+                self.trials[family["family_id"]] = Trial(family, pdf, Path(runs) if runs else None, self.state, ocr, tags,
+                                                        index_factory=index_factory)
         if demonstration:
             # The fictional trial ships with the repository: its PDF, its components, and saved runs of each system.
             family, pdf, components = demo_family.load()
             own = Path(runs) if runs and (Path(runs) / f"agent-{family['family_id']}-run.jsonl").is_file() else demo_family.FOLDER / "saved-runs"
-            self.trials[family["family_id"]] = Trial(family, pdf, own, self.state, ocr, tags, components)
+            self.trials[family["family_id"]] = Trial(family, pdf, own, self.state, ocr, tags, components, index_factory)
         if not self.trials:
             raise ValueError("No development SAP PDF from the source manifest was found in the sources folder")
         self.client, self.model, self.effort = client, model, effort
-        # Without a client nothing is spent, so a model with no recorded price can still be browsed and replayed.
-        self.budget = budget.Budget(model, max_usd if client is not None else None, prices)
         self.max_usd, self.running, self.show_results = max_usd, threading.Lock(), results
         self.token = secrets.token_urlsafe(24)
         self.rules, self.schema = load_conventions(), load_schema()
@@ -328,7 +340,7 @@ class Workbench:
         return self.trials[family_id]
 
     def live(self):
-        return {"enabled": self.client is not None, "model": self.model, "effort": self.effort,
+        return {"enabled": self.client is not None, "model": self.model, "effort": self.effort, "hybrid": self.hybrid,
                 "prices": self.budget.rates, **self.budget.report(), "max_usd": self.max_usd,
                 "exhausted": self.budget.exhausted(), "token": self.token}
 
@@ -367,6 +379,10 @@ class Workbench:
     def _run(self, trial, component, on_event):
         entry = live_entry(component, trial.shells[component["shell_id"]], trial.index, self.rules, self.client, self.model,
                            self.effort, on_event=on_event, on_usage=self.budget.add, before_call=self.budget.check)
+        if self.hybrid:
+            from traceability.hybrid_agent import SETTINGS
+            entry["run_settings"].update(SETTINGS)
+            entry["rerank"] = trial.index.last_rerank
         return entry, trial.replace_agent_entry(entry)
 
 
@@ -549,16 +565,23 @@ def main():
     parser.add_argument("--reviewer", help="Name of the reviewer using this session. Decisions and live results go to "
                                            "STATE/reviewers/NAME, each decision is tagged with the name, and the Results view is off")
     parser.add_argument("--no-ocr", action="store_true", help="Skip Tesseract for pages with no text layer")
+    parser.add_argument("--hybrid", action="store_true", help="Use local BGE and Haiku for retrieved-context live runs")
+    parser.add_argument("--ant", action="store_true", help="Use the authenticated ant CLI for hybrid live runs")
     args = parser.parse_args()
     client = None
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    if args.ant:
+        if not args.hybrid:
+            parser.error("--ant requires --hybrid")
+        from traceability.hybrid_agent import AntClient
+        client = AntClient()
+    elif os.environ.get("ANTHROPIC_API_KEY"):
         import anthropic
         client = anthropic.Anthropic()
     try:
         server = make_server(args.sources, args.runs, args.state, port=args.port, client=client, model=args.model,
                              effort=args.effort, max_usd=args.max_usd, ocr=not args.no_ocr,
                              prices=args.usd_per_mtok, results=not args.no_results and args.sources is not None,
-                             reviewer=args.reviewer, demonstration=True)
+                             reviewer=args.reviewer, demonstration=True, hybrid=args.hybrid)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     mode = "live runs on" if client is not None else "replay only (no API key)"

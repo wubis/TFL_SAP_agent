@@ -290,7 +290,7 @@ function renderMode() {
   node.className = "mode" + (live.enabled ? " live" : "");
   node.textContent = live.enabled && STATIC ? `Hosted copy · live runs on · ${live.model}`
     : live.enabled
-    ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
+    ? `Live runs on · ${live.hybrid ? "Hybrid + Haiku · " : ""}${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
     : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
   node.title = live.enabled && STATIC ? "The agent can be run on a component from the Trace tab. Each run calls the model now. Live results and review decisions are kept on this page until it is reloaded. Export the matrix to keep them."
     : live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
@@ -1294,6 +1294,7 @@ function renderResults() {
 }
 
 function renderMethod() {
+  const hybrid = state.overview.live.hybrid;
   const flow = `<svg viewBox="0 0 940 250" role="img" aria-label="The agent's steps">
   <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6d7987"/></marker></defs>
   <g font-family="-apple-system, Segoe UI, Arial, sans-serif" font-size="13" fill="#1b2430">
@@ -1305,9 +1306,9 @@ function renderMethod() {
     <g fill="#e9eff7" stroke="#d7dce3"><rect x="200" y="150" width="160" height="62" rx="4"/><rect x="390" y="150" width="160" height="62" rx="4"/><rect x="580" y="150" width="160" height="62" rx="4"/></g>
     <g text-anchor="middle">
       <text x="90" y="56" font-weight="600">Shell component</text><text x="90" y="76" fill="#485564" font-size="12">label and context</text>
-      <text x="280" y="56" font-weight="600">Read the SAP</text><text x="280" y="76" fill="#485564" font-size="12">whole plan, cached</text>
+      <text x="280" y="56" font-weight="600">${hybrid ? "Rank passages" : "Read the SAP"}</text><text x="280" y="76" fill="#485564" font-size="12">${hybrid ? "BM25, BGE and Haiku" : "whole plan, cached"}</text>
       <text x="470" y="56" font-weight="600">Two findings</text><text x="470" y="76" fill="#485564" font-size="12">claim, and its subject</text>
-      <text x="660" y="56" font-weight="600">Conflict check</text><text x="660" y="76" fill="#485564" font-size="12">does the SAP differ?</text>
+      <text x="660" y="56" font-weight="600">${hybrid ? "Assessment" : "Conflict check"}</text><text x="660" y="76" fill="#485564" font-size="12">${hybrid ? "status and rationale" : "does the SAP differ?"}</text>
       <text x="850" y="56" font-weight="600">Reviewer</text><text x="850" y="76" fill="#485564" font-size="12">accept, correct, reject</text>
       <text x="280" y="176" font-weight="600">Keyword search</text><text x="280" y="196" fill="#485564" font-size="12">up to 6 lookups</text>
       <text x="470" y="176" font-weight="600">Code checks quotes</text><text x="470" y="196" fill="#485564" font-size="12">exact words on the page</text>
@@ -1325,10 +1326,13 @@ function renderMethod() {
     h("div", { class: "flow", html: flow }),
     h("h2", {}, "What the model does, and what code does"),
     h("ul", { class: "method-list" },
-      h("li", {}, h("b", {}, "The model reads and judges. "), "It has the whole plan in context and may search it. It records two findings: whether the label's own claim is established, and whether the plan provides for the item the claim applies to."),
+      h("li", {}, h("b", {}, "The model reads and judges. "), hybrid
+        ? "For live runs, BM25 searches with the component context and BGE embeds the label alone. Haiku reranks up to 50 passages. The agent starts with eight and can request more evidence."
+        : "It has the whole plan in context and may search it. It records two findings: whether the label's own claim is established, and whether the plan provides for the item the claim applies to."),
       h("li", {}, h("b", {}, "Code checks every quotation. "), "A quotation counts only when its exact words are on the page it cites. A failed check goes back to the model once. After two failures the component goes to a reviewer."),
       h("li", {}, h("b", {}, "Code derives the status. "), "The same pair of findings always gives the same status, so a reviewer can see which finding drove it."),
-      h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
+      hybrid ? h("li", {}, h("b", {}, "Live runs use retrieved passages. "), "The agent checks the claim and its applicability in one assessment workflow. The separate whole-plan conflict check applies to the original evaluation shown under Results.")
+        : h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
       h("li", {}, h("b", {}, "A person decides. "), "The reviewer accepts, corrects, or rejects each proposal. " + (!STATIC ? "Decisions are appended to a file and never overwritten."
         : hosted() ? "On this hosted copy the decisions stay on the page and are lost when it is reloaded, so export the matrix to keep them. The local demo appends every decision to a file."
         : "This hosted copy is read-only. Decisions are made in the local demo, which appends each one to a file."))),
