@@ -1,5 +1,7 @@
 import io
+import json
 import os
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -7,6 +9,7 @@ import pytest
 
 from traceability.dev_shells import docx_tables, header_columns
 from traceability.hybrid import HybridIndex, query_text, reciprocal_rank_fusion, retrieve_hybrid
+from traceability.hybrid_experiment import ExperimentalIndex, rerank, retrieve_hybrid as experimental_retrieval
 from traceability.retrieval import Passage
 
 from conftest import METHOD, OTHER_VISIT, POPULATION, SAP_ID, SAP_VERSION, entry
@@ -43,12 +46,51 @@ def test_hybrid_search_reports_both_ranks_and_keeps_bm25_evidence():
     assert all(result["bm25_rank"] and result["dense_rank"] for result in results)
 
 
-def test_retrieve_hybrid_matches_the_retrieval_result_shape():
+def test_label_only_changes_only_dense_query():
+    component = entry("ls-mean", "table_row", "LS mean")["component"]
+    seen = []
+
+    def embed(texts):
+        seen.extend(texts)
+        return toy_embed(texts)
+
+    index = ExperimentalIndex(passages(), embed)
+    default = index.search(component, 3, dense_query="context")
+    label = index.search(component, 3)
+    assert seen[-2:] == [query_text(component), component["label"]]
+    assert {p["passage_id"]: p["bm25_rank"] for p in default} == {
+        p["passage_id"]: p["bm25_rank"] for p in label}
+    assert len(index.search(component, 3, depth=1)) <= 2
+
+
+def test_rerank_uses_context_and_preserves_unselected_order(monkeypatch):
+    component = entry("ls-mean", "table_row", "LS mean")["component"]
+    pool = HybridIndex(passages(), toy_embed).search(component, 3)
+
+    def call(args, **kwargs):
+        assert args == ["ant", "--format", "json", "messages", "create"]
+        request = json.loads(kwargs["input"])
+        payload = json.loads(request["messages"][0]["content"])
+        assert payload["context"] == component["context"]
+        assert len(payload["passages"]) == 3
+        block = {"type": "text", "text": json.dumps({"ranked": [3, 3, 0, 9, True]})}
+        return subprocess.CompletedProcess(args, 0, json.dumps({"stop_reason": "end_turn", "content": [block]}))
+
+    monkeypatch.setattr(subprocess, "run", call)
+    assert rerank(component, pool, "claude-haiku-5-5") == [pool[2], pool[0], pool[1]]
+
+
+def test_retrieve_hybrid_matches_the_retrieval_result_shape(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Default retrieval must stay offline")
+
+    monkeypatch.setattr(subprocess, "run", unexpected)
     family = {"family_id": "TEST", "sap": {"document_id": SAP_ID, "version": SAP_VERSION},
               "shells": [{"document_id": "TEST-TABLE-1", "authenticity": "authentic", "linked_sap_id": SAP_ID}]}
     pages = [(item[1], item[1] + 1, f"{item[2]}\n\n{item[3]}\n", "pdf_text") for item in (POPULATION, METHOD, OTHER_VISIT)]
     component = entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]
     result = list(retrieve_hybrid(family, [component], pages, toy_embed, 2))[0]
+    assert list(experimental_retrieval(family, [component], pages, toy_embed, 2))[0]["component_id"] == component["component_id"]
     assert set(result) == {"component_id", "sap_id", "sap_version", "shell_id", "constructed_shell", "candidates"}
     assert len(result["candidates"]) == 2 and {"passage_id", "page", "pdf_page", "section", "text", "extraction", "score"} <= set(result["candidates"][0])
 

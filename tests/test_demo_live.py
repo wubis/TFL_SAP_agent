@@ -770,3 +770,38 @@ def test_a_run_sends_the_model_only_the_tools_that_read_this_sap():
     assert "tools" not in client.calls[1]  # the conflict check has none
     assert "pain-score-12" not in json.dumps(client.calls, default=str)
     assert not hosted.admitted("") and hosted.admitted("pain-score-12")
+
+
+def test_hosted_hybrid_reranks_before_retrieved_assessment(site, monkeypatch):
+    from test_agent import submit
+    from traceability import hosted_hybrid
+
+    out, _, bench = site
+    demo_export.export(bench, out, approved=set(), live=True, hybrid=True)
+    assert "hybrid=True" in (out / "api/run.py").read_text()
+    assert "onnxruntime==" in (out / "requirements.txt").read_text()
+    assert json.loads((out / "data/overview.json").read_text())["live"]["hybrid"]
+    monkeypatch.setattr(hosted_hybrid, "encoder", lambda: lambda texts, check: [[1.0]] * len(texts))
+
+    class Client(FakeClient):
+        def create(self, **kwargs):
+            if kwargs["model"] == hosted_hybrid.MODEL:
+                self.calls.append(kwargs)
+                passages = json.loads(kwargs["messages"][0]["content"])["passages"]
+                rank = next(p["number"] for p in passages if QUOTE in p["text"])
+                return SimpleNamespace(model=kwargs["model"], usage=SimpleNamespace(model_dump=lambda: {"input_tokens": 100}),
+                                       model_dump=lambda: {"stop_reason": "end_turn", "content": [
+                                           {"type": "text", "text": json.dumps({"ranked": [rank]})}]})
+            first = json.loads(kwargs["messages"][0]["content"])["candidates"][0]
+            self.turns.append([submit("supported", [(first["passage_id"], QUOTE)])])
+            return super().create(**kwargs)
+
+    client = Client()
+    app = demo_live.make_app(out / "_function", client, hybrid=True)
+    status, events = call(app, run_query())
+    assert status == 200 and events[-1][0] == "done", events[-1]
+    result = events[-1][1]["agent"]
+    assert result["settings"]["reranker"] == hosted_hybrid.MODEL
+    assert len(client.calls) == 2 and result["assessment"]["status"] == "supported"
+    assert [s["type"] for s in result["steps"]] == ["hybrid", "started", "model_call", "answer_accepted"]
+    assert result["steps"][1]["context"] == "retrieved"

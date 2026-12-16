@@ -134,7 +134,7 @@ ABSENT = "not_found_in_supplied_sap"
 # The two columns a matrix gets, after its own, when pages of the uploaded SAP were not read.
 UNREAD_COLUMNS = ("unread_sap_pages", "absence_not_established")
 MAPPING_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\-]{0,199}")
-SHOWN = ("model", "effort", "code_commit", "source", "ran_at")
+SHOWN = ("model", "effort", "code_commit", "source", "ran_at", "retrieval", "reranker", "pool_size")
 
 
 def system_view(entry, system):
@@ -351,12 +351,14 @@ class Hosted:
 
     def __init__(self, root, client=None, *, model=None, effort="medium", max_usd_per_run=MAX_USD_PER_RUN,
                  max_usd_per_instance=MAX_USD_PER_INSTANCE, runs_per_hour=RUNS_PER_HOUR,
-                 max_usd_per_upload_run=MAX_USD_PER_UPLOAD_RUN, run_seconds=RUN_SECONDS, environ=None):
+                 max_usd_per_upload_run=MAX_USD_PER_UPLOAD_RUN, run_seconds=RUN_SECONDS, environ=None, hybrid=False):
         self.root, self.environ = Path(root), os.environ if environ is None else environ
         self.model = model or self.environ.get("TRACEABILITY_MODEL") or DEFAULT_MODEL
         self.effort, self.max_usd_per_run, self.runs_per_hour = effort, max_usd_per_run, runs_per_hour
         self.max_usd_per_upload_run, self._component, self.run_seconds = max_usd_per_upload_run, None, run_seconds
-        self.spend = budget.Budget(self.model, max_usd_per_instance)
+        from traceability.hybrid_budget import HybridBudget
+        self.hybrid = hybrid
+        self.spend = (HybridBudget if hybrid else budget.Budget)(self.model, max_usd_per_instance)
         self._client, self._trials, self._rules = client, {}, None
         self.running, self.lock, self.started = threading.Lock(), threading.Lock(), deque()
 
@@ -412,7 +414,7 @@ class Hosted:
                 "digests": page_digests(pages),
                 "ocr_pages": [p[0] for p in pages if p[3] == "ocr"],
                 "characters": sum(len(page[2]) for page in pages),
-                "context": index.context_for("auto"), "conventions": self.rules(),
+                "context": "retrieved" if self.hybrid else index.context_for("auto"), "conventions": self.rules(),
                 "passages": [{key: passage[key] for key in ("passage_id", "page", "section", "text", "extraction")}
                              for passage in index.passages]}
 
@@ -659,8 +661,40 @@ class Hosted:
     def guarded(self, bundle, component, shell, on_event, max_usd, stopped=None):
         """One run under the limits of this instance. `stopped` is set when the visitor's connection has closed."""
         def work(client, count, check):
-            return live_entry(component, shell, bundle["index"], self._rules, client, self.model, self.effort,
-                              on_event=on_event, on_usage=count, before_call=check)
+            index = bundle["index"]
+            if not self.hybrid:
+                return live_entry(component, shell, index, self._rules, client, self.model, self.effort,
+                                  on_event=on_event, on_usage=count, before_call=check)
+
+            from copy import copy
+            from traceability import hosted_hybrid
+
+            events = []
+
+            def announce(step):
+                events.append(step)
+                if on_event:
+                    on_event(step)
+
+            initial, elapsed, size = hosted_hybrid.candidates(index, component, client, count, check, announce)
+            # Keep the original keyword index available for agent lookups and reviewer searches.
+            view = copy(index)
+            view.context_for = lambda requested: "retrieved"
+            view.first_candidates = lambda component, limit: initial[:limit]
+
+            def relay(step):
+                step["seconds"] = round(step["seconds"] + elapsed, 2)
+                if step["type"] == "started":
+                    step["hybrid"] = True
+                if on_event:
+                    on_event(step)
+
+            entry = live_entry(component, shell, view, self._rules, client, self.model, self.effort,
+                               on_event=relay, on_usage=count, before_call=check)
+            entry["agent"]["steps"][:0] = events
+            entry["run_settings"].update(retrieval="BM25 + BGE-base INT8", pool_size=size,
+                                         reranker=hosted_hybrid.MODEL if size > 1 else None)
+            return entry
 
         entry, seconds, usd = self.limited(work, max_usd, stopped)
         reply = {"agent": system_view(entry, "agent"), "located": self.locate(bundle, entry["mapping"]["assessment"]),
@@ -690,9 +724,14 @@ class Hosted:
             if self.spend.exhausted():
                 raise Refused("This copy has reached its spending limit for live runs")
             self.started.append(now)
-            one = budget.Budget(self.model, max_usd)
+            one = type(self.spend)(self.model, max_usd)
 
             def count(usage, served_model=None):
+                from traceability.hybrid_budget import RERANKER
+                if self.hybrid and served_model == RERANKER:
+                    one.add_rerank(usage, served_model)
+                    self.spend.add_rerank(usage, served_model)
+                    return
                 one.add(usage, served_model)
                 self.spend.add(usage, served_model)
 
