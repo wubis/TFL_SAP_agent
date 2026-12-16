@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_agent import FakeClient, cite, slots
-from traceability import demo_app, demo_export, demo_family, demo_live
+from traceability import demo_app, demo_export, demo_family, demo_live, upload_documents
 
 QUOTE = "The Full Analysis Set (FAS) includes all randomized participants who received at least one dose of study drug."
 POPULATION = "DEMO-001-TABLE-14.2.1:population"
@@ -84,6 +84,9 @@ def test_a_live_copy_holds_the_function_its_code_and_no_key_or_pdf(site, tmp_pat
     text = "".join(path.read_text(errors="ignore") for path in out.rglob("*") if path.suffix in (".py", ".json", ".js", ".txt", ".html"))
     assert "sk-ant" not in text
     assert (out / "requirements.txt").read_text().split() == demo_export.pinned("jsonschema", "anthropic").split()
+    # The copy carries the English data for OCR when the exporting computer has it, where the function looks first.
+    carried = library / "tessdata" / upload_documents.LANGUAGE
+    assert report["ocr_data"] is carried.is_file()
     host = json.loads((out / "vercel.json").read_text())
     # The host's time for the function is the one a run is planned around, taken from one place.
     assert host["functions"] == {"api/run.py": {"maxDuration": demo_live.FUNCTION_SECONDS}}

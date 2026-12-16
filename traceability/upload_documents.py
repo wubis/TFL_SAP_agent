@@ -10,6 +10,9 @@ import zipfile
 
 # PDFium cannot run concurrently, even on different documents.
 _RENDER = threading.Lock()
+LANGUAGE = "eng.traineddata"
+# Where a live export carries the OCR language data: a folder beside the package. See language_data.
+CARRIED = Path(__file__).resolve().parent.parent / "tessdata"
 MAX_OCR = 12
 MAX_IMAGES = 4
 MAX_XML = 8_000_000
@@ -39,6 +42,28 @@ def docx_text(data):
                   "".join(parts).strip()).lstrip("\f")
 
 
+def language_data(folders=None):
+    """The folder that holds the English data Tesseract reads.
+
+    The tessdata-eng wheel installs the file under share/ of the Python prefix, which is outside site-packages.
+    A host that bundles only site-packages leaves it out and OCR then fails, so a live export carries its own
+    copy beside the package, and that copy is looked for first.
+    """
+    if folders is None:
+        folders = [CARRIED]
+        try:
+            import tessdata
+        except ImportError:
+            pass
+        else:
+            # A host installing wheels with --target can put share/ beside the module.
+            folders += [Path(tessdata.data_path()), Path(tessdata.__file__).parent / "share/tessdata"]
+    for folder in folders:
+        if (Path(folder) / LANGUAGE).is_file():
+            return Path(folder)
+    raise RuntimeError("The English language data for OCR is not installed")
+
+
 def render(data, number, color):
     import pypdfium2 as pdf
 
@@ -63,13 +88,9 @@ def recognize(data, texts, images):
         return set()
     if len(selected) > MAX_OCR or len(graphical) > MAX_IMAGES:
         raise ValueError("Select fewer pages. One upload can process 12 OCR pages and 4 shell images.")
-    import tessdata
     import tesserocr
 
-    # A host installing wheels with --target can put share/ beside the module.
-    folder = Path(tessdata.data_path())
-    if not (folder / "eng.traineddata").is_file():
-        folder = Path(tessdata.__file__).parent / "share/tessdata"
+    folder = language_data()
     used = set()
     started = time.monotonic()
     with tesserocr.PyTessBaseAPI(path=str(folder), lang="eng", oem=tesserocr.OEM.LSTM_ONLY) as api:
