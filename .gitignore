@@ -4,3 +4,5 @@ runs/
 # SAP documents and anything exported from them. They contain SAP text and page images.
 sources/
 site/
+# The rows a retrieval experiment has so far, written while it runs.
+rows-so-far.json

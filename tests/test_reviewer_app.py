@@ -2,6 +2,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -95,6 +96,29 @@ def test_plan_hides_the_proposal_and_candidates_from_the_page(tmp_path, run_file
     assert reopened["retrieval"]["candidates"] == []
     event = json.loads(store.timing_path.read_text().splitlines()[-1])
     assert (event["reviewer"], event["condition"], event["elapsed_seconds"]) == ("R1", "without_proposals", 90)
+
+
+@pytest.mark.parametrize("change", ["repeated", "order_without_condition", "condition_without_order"])
+def test_a_plan_whose_order_and_assignments_differ_is_refused(entries, change):
+    from traceability.reviewer_app import apply_plan
+    ids = [item["component"]["component_id"] for item in entries]
+    plan = {"assignments": {"R1": {ids[0]: "without_proposals", ids[1]: "without_proposals"}}, "order": {"R1": [ids[0], ids[1]]}}
+    assert [item["component"]["component_id"] for item in apply_plan(entries, plan, "R1")[0]] == ids[:2]
+    if change == "repeated":
+        plan["order"]["R1"].append(ids[0])
+    elif change == "order_without_condition":
+        plan["order"]["R1"].append(ids[2])  # with no condition, this component would be shown with its proposal
+    else:
+        plan["order"]["R1"].pop()
+    with pytest.raises(ValueError, match="do not name the same components"):
+        apply_plan(entries, plan, "R1")
+
+
+def test_the_page_starts_the_clock_again_after_a_save():
+    # Without this a second save on one component would report the time since it was opened, and the sum would count it twice.
+    page = (Path(__file__).resolve().parents[1] / "traceability/reviewer.html").read_text(encoding="utf-8")
+    save = page[page.index("async function save(action)"):page.index("function renderDetail()")]
+    assert save.index('await api("/api/review", body)') < save.index("opened = performance.now()") < save.index("} catch (error)")
 
 
 def test_search_needs_a_sap_index(base):

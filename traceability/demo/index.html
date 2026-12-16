@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TFL to SAP traceability</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23164852'/%3E%3Cpath d='M7 16l6 6L25 9' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -104,7 +105,7 @@
   <form id="upload-form">
     <h2 id="upload-heading">Check your own SAP and shell</h2>
     <div id="upload-files">
-      <p class="hint">Choose a statistical analysis plan and the table, figure, and listing shells to check against it. Both files are sent to this site's server to be read, the shell text and images of scanned or graphical shell pages are sent to the model once to list its labels, and the SAP's text is sent to the model each time you run a label. Nothing is stored, and everything is gone when the page is reloaded. Do not upload a confidential document.</p>
+      <p class="hint">Choose a statistical analysis plan and the table, figure, and listing shells to check against it. Both files are sent to this site's server to be read, the shell text and images of scanned or graphical shell pages are sent to the model once to list its labels, and the SAP's text is sent to the model each time you run a label. This site keeps no file and no text, and the page forgets everything when it is reloaded. The model provider caches the SAP text for a short time and may keep requests under its own retention terms. Do not upload a confidential document.</p>
       <div class="form-row"><label for="upload-file">SAP file: PDF or plain text</label>
         <input id="upload-file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required></div>
       <div class="form-row pair">

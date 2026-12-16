@@ -99,6 +99,13 @@ const liveLocated = {};
 // They exist only here. Every request about one carries its pages, because the function keeps nothing.
 const uploads = {};
 const uploadPart = family => uploads[family] ? { sap: uploads[family].sap } : {};
+// What to say beside "Not found in the SAP" on an uploaded SAP with pages that could not be read: the agent
+// was not given those pages, so the answer does not show that the label is absent.
+function unreadNote(family, assessment) {
+  const unread = uploads[family] && uploads[family].sap && uploads[family].sap.unread_pages || [];
+  if (!unread.length || !assessment || assessment.status !== "not_found_in_supplied_sap") return null;
+  return `SAP page${unread.length === 1 ? "" : "s"} ${unread.join(", ")} could not be read, so absence is not established. Check ${unread.length === 1 ? "that page" : "those pages"} before accepting.`;
+}
 const KINDS = ["table_row", "table_column", "footnote", "figure_axis", "figure_legend", "figure_error_bar", "listing_column", "listing_selection_note", "population_label", "title"];
 // True on a hosted copy that has the function. False on a read-only copy and in the local demo.
 const hosted = () => STATIC && !!(state.overview && state.overview.live.enabled);
@@ -288,9 +295,9 @@ async function start() {
 function renderMode() {
   const live = state.overview.live, node = $("#mode");
   node.className = "mode" + (live.enabled ? " live" : "");
-  node.textContent = live.enabled && STATIC ? `Hosted copy · live runs on · ${live.model}`
+  node.textContent = live.enabled && STATIC ? `Hosted copy · live runs on · ${live.hybrid ? "Hybrid + Haiku · " : ""}${live.model}`
     : live.enabled
-    ? `Live runs on · ${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
+    ? `Live runs on · ${live.hybrid ? "Hybrid + Haiku · " : ""}${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
     : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
   node.title = live.enabled && STATIC ? "The agent can be run on a component from the Trace tab. Each run calls the model now. Live results and review decisions are kept on this page until it is reloaded. Export the matrix to keep them."
     : live.enabled ? "The agent can be run on a component from the Trace tab. The limit is checked before every model call, so spend can pass it by one call."
@@ -486,6 +493,8 @@ function renderFinding() {
         h("span", { class: "by" }, corrected ? "Corrected by the reviewer" : agent.handed_off ? "Handed to a reviewer by the agent" : "Proposed by the agent")),
       h("p", { class: "rationale" }, assessment.rationale)),
   ];
+  const unread = unreadNote(state.family, assessment);
+  if (unread) parts.push(h("div", { class: "section unread-note" }, h("h3", {}, "Needs a check"), h("p", {}, unread)));
   if (checks && !corrected) {
     parts.push(h("div", { class: "section" }, h("h3", {}, "How the status was reached"),
       h("table", { class: "findings" },
@@ -606,8 +615,11 @@ async function decide(action) {
 function stepNode(step, pending, record) {
   let cls = "", title, sub = null;
   switch (step.type) {
+    case "hybrid":
+      title = "Retrieving passages with BM25 and BGE for Haiku reranking";
+      break;
     case "started":
-      title = h("span", {}, "Keyword search ranked ", h("b", {}, `${step.candidates.length} candidate passages`));
+      title = h("span", {}, step.hybrid ? "Hybrid search ranked " : "Keyword search ranked ", h("b", {}, `${step.candidates.length} candidate passages`));
       sub = step.context === "full" ? "The whole SAP is in the model's context. The candidates are pointers." : "The model sees these passages and what its lookups return.";
       break;
     case "model_call":
@@ -913,12 +925,13 @@ function renderUploadResults(box) {
       const decision = decisionOf(row), final = agent && ["accept", "correct"].includes(decision) ? standing(row) : null;
       return h("tr", { title: "Open this label in the Workbench", onclick: () => open(id) },
         h("td", {}, h("b", {}, row.component.label), h("div", { class: "of" }, words(row.component.kind))),
-        h("td", { class: "proposal-status" }, agent ? badge(assessment.status) : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
+        h("td", { class: "proposal-status" }, agent ? [badge(assessment.status), unreadNote(trial.family_id, assessment) ? h("div", { class: "of unread-note" }, unreadNote(trial.family_id, assessment)) : null] : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
         h("td", { class: "proposal-evidence" }, agent ? evidenceSummary(assessment) : ""),
         h("td", { class: "proposal-conflict" }, agent ? conflictText(agent.conflict_check, agent.checks) : ""),
         h("td", {}, agent ? DECISION[decision] : ""),
         h("td", { class: "final-assessment" }, final
-          ? [badge(final.status), h("div", { class: "of final-evidence" }, evidenceSummary(final))]
+          ? [badge(final.status), h("div", { class: "of final-evidence" }, evidenceSummary(final)),
+            unreadNote(trial.family_id, final) ? h("div", { class: "of unread-note" }, unreadNote(trial.family_id, final)) : null]
           : h("span", { class: "of" }, !agent ? "Not run yet" : decision === "reject" ? "No final assessment" : "Pending review")),
         h("td", {}, agent ? [plural(agent.model_calls || 0, "model call"), seconds(agent) ? `${seconds(agent).toFixed(1)} s` : null,
           costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(2)}` : null].filter(Boolean).join(" · ") : ""));
@@ -1059,10 +1072,12 @@ async function readUpload(typed) {
       : `${plural(answer.sap.pages.length, "SAP page")} and ${plural(found.pages, "shell page")} read. The model listed ${plural(found.outputs.length, "output")} and ${plural(count, "label")}`
         + ` in ${found.run.seconds.toFixed(0)} s for about $${found.run.estimated_usd.toFixed(2)}. Check them against your shell, and remove or correct what is wrong. No one has measured how well this reading works.`
         + (found.dropped.length ? ` Could not verify on the selected output: ${found.dropped.map(item =>
-          `"${item.label}"` + (["endpoint", "visit", "treatment_group"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
+          `"${item.label}"` + (["endpoint", "visit", "treatment_group", "number"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
+        + ((found.uncertain || []).length ? ` Confirm against the original: ${found.uncertain.map(item =>
+          `"${item.label}" (${item.why === "ocr" ? "in the OCR text only" : "its words are near each other, not together"})`).join(", ")}.` : "")
         + (found.unread_pages.length ? ` ${plural(found.unread_pages.length, "shell page")} had no text layer and could not be read.` : "");
     if (answer.ocr_pages?.length) $("#upload-read").textContent += ` Check OCR on SAP pages ${answer.ocr_pages.join(", ")}.`;
-    if (answer.unread_pages.length) $("#upload-read").textContent += ` Missing SAP pages ${answer.unread_pages.join(", ")}. Evidence may be incomplete.`;
+    if (answer.unread_pages.length) $("#upload-read").textContent += ` Missing SAP pages ${answer.unread_pages.join(", ")}. Evidence may be incomplete, and "Not found in the SAP" will not show that a label is absent.`;
     if (found.visual_pages?.length) $("#upload-read").textContent += ` Check the images on shell pages ${found.visual_pages.join(", ")} against the original.`;
     $("#upload-outputs").replaceChildren(...found.outputs.map(outputBlock));
     uploadStep(true);
@@ -1413,6 +1428,7 @@ function renderResults() {
 }
 
 function renderMethod() {
+  const hybrid = state.overview.live.hybrid;
   const flow = `<svg viewBox="0 0 940 250" role="img" aria-label="The agent's steps">
   <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6d7987"/></marker></defs>
   <g font-family="-apple-system, Segoe UI, Arial, sans-serif" font-size="13" fill="#1b2430">
@@ -1424,9 +1440,9 @@ function renderMethod() {
     <g fill="#e9eff7" stroke="#d7dce3"><rect x="200" y="150" width="160" height="62" rx="4"/><rect x="390" y="150" width="160" height="62" rx="4"/><rect x="580" y="150" width="160" height="62" rx="4"/></g>
     <g text-anchor="middle">
       <text x="90" y="56" font-weight="600">Shell component</text><text x="90" y="76" fill="#485564" font-size="12">label and context</text>
-      <text x="280" y="56" font-weight="600">Read the SAP</text><text x="280" y="76" fill="#485564" font-size="12">whole plan, cached</text>
+      <text x="280" y="56" font-weight="600">${hybrid ? "Rank passages" : "Read the SAP"}</text><text x="280" y="76" fill="#485564" font-size="12">${hybrid ? "BM25, BGE and Haiku" : "whole plan, cached"}</text>
       <text x="470" y="56" font-weight="600">Two findings</text><text x="470" y="76" fill="#485564" font-size="12">claim, and its subject</text>
-      <text x="660" y="56" font-weight="600">Conflict check</text><text x="660" y="76" fill="#485564" font-size="12">does the SAP differ?</text>
+      <text x="660" y="56" font-weight="600">${hybrid ? "Assessment" : "Conflict check"}</text><text x="660" y="76" fill="#485564" font-size="12">${hybrid ? "status and rationale" : "does the SAP differ?"}</text>
       <text x="850" y="56" font-weight="600">Reviewer</text><text x="850" y="76" fill="#485564" font-size="12">accept, correct, reject</text>
       <text x="280" y="176" font-weight="600">Keyword search</text><text x="280" y="196" fill="#485564" font-size="12">up to 6 lookups</text>
       <text x="470" y="176" font-weight="600">Code checks quotes</text><text x="470" y="196" fill="#485564" font-size="12">exact words on the page</text>
@@ -1444,10 +1460,13 @@ function renderMethod() {
     h("div", { class: "flow", html: flow }),
     h("h2", {}, "What the model does, and what code does"),
     h("ul", { class: "method-list" },
-      h("li", {}, h("b", {}, "The model reads and judges. "), "It has the whole plan in context and may search it. It records two findings: whether the label's own claim is established, and whether the plan provides for the item the claim applies to."),
+      h("li", {}, h("b", {}, "The model reads and judges. "), hybrid
+        ? "For live runs, BM25 searches with the component context and BGE embeds the label alone. Haiku reranks up to 50 passages. The agent starts with eight and can request more evidence."
+        : "It has the whole plan in context and may search it. It records two findings: whether the label's own claim is established, and whether the plan provides for the item the claim applies to."),
       h("li", {}, h("b", {}, "Code checks every quotation. "), "A quotation counts only when its exact words are on the page it cites. A failed check goes back to the model once. After two failures the component goes to a reviewer."),
       h("li", {}, h("b", {}, "Code derives the status. "), "The same pair of findings always gives the same status, so a reviewer can see which finding drove it."),
-      h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
+      hybrid ? h("li", {}, h("b", {}, "Live runs use retrieved passages. "), "The agent checks the claim and its applicability in one assessment workflow. The separate whole-plan conflict check applies to the original evaluation shown under Results.")
+        : h("li", {}, h("b", {}, "A second pass looks for conflicts. "), "When the first pass finds support, a separate call asks whether the plan prescribes something else for a value the label states. A difference counts only when every part code can test holds: the value is in the label, the rule is on the cited page and carries the prescribed value, the model records that the rule is stated for this component and not for another population, endpoint, visit, or analysis, and the words that say what the rule applies to are located in the plan. A conflict changes the claim finding to conflicting, and the status follows from the findings."),
       h("li", {}, h("b", {}, "A person decides. "), "The reviewer accepts, corrects, or rejects each proposal. " + (!STATIC ? "Decisions are appended to a file and never overwritten."
         : hosted() ? "On this hosted copy the decisions stay on the page and are lost when it is reloaded, so export the matrix to keep them. The local demo appends every decision to a file."
         : "This hosted copy is read-only. Decisions are made in the local demo, which appends each one to a file."))),

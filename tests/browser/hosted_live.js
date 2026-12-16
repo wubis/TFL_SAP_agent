@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
 (async () => {
   const [base, out] = process.argv.slice(2);
   const sapFile = process.argv[4] || path.join(__dirname, '../../data/demonstration/demo-001.pdf');
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 2 });
   const errors = [], failed = [], asked = [];
   page.on('pageerror', error => errors.push(String(error)));
@@ -88,6 +88,10 @@ const { chromium } = require('playwright');
   const firstStep = (Date.now() - began) / 1000;
   await page.screenshot({ path: out + '/hosted-live-1-running.png' });
   await page.waitForFunction(() => document.getElementById('trace-kind').textContent.startsWith('Live run made at'), null, { timeout: 120000 });
+  if ((await page.locator('#mode').textContent()).includes('Hybrid + Haiku')) {
+    const trace = await page.locator('.steps').first().textContent();
+    check(trace.includes('BM25 and BGE') && trace.includes('Hybrid search ranked'), 'the live trace uses hybrid retrieval');
+  }
   const finished = (Date.now() - began) / 1000;
   check(asked.includes('POST /api/run'), 'the page called the run function');
   check(await steps() >= 3, `the finished run shows ${await steps()} steps`);
@@ -175,10 +179,14 @@ const { chromium } = require('playwright');
   // The shells are in the same file, on the page after the SAP. The server reads the SAP and then the shell.
   await page.locator('#upload-shell-first').fill('5');
   await page.locator('#upload-shell-last').fill('5');
+  const seen = [failed.length, errors.length];
   await page.locator('#upload-last').fill('5');
   await page.locator('#upload-go').click();
   await page.waitForFunction(() => document.querySelector('#upload-error').textContent.includes('non-overlapping'));
   check(await page.locator('#upload-error').isVisible(), 'a shell page cannot be used as SAP evidence');
+  // That refusal is expected as well, and the browser logs it. Only the 400 of this step leaves the tallies.
+  failed.splice(seen[0], failed.length, ...failed.slice(seen[0]).filter(line => !(line.startsWith('400 ') && line.includes('do=read'))));
+  errors.splice(seen[1], errors.length, ...errors.slice(seen[1]).filter(text => !text.includes('status of 400')));
   await page.locator('#upload-last').fill('4');
   await page.screenshot({ path: out + '/hosted-live-5-upload-form.png' });
   await page.locator('#upload-go').click();

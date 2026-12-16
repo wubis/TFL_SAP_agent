@@ -49,7 +49,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from traceability import demo_app, demo_live
+from traceability import demo_app, demo_live, upload_documents
 from traceability.demo_app import STATIC, Workbench
 from traceability.retrieval import ROOT
 from traceability.review import matrix_csv, matrix_json
@@ -187,10 +187,11 @@ def pinned(*packages):
     return "\n".join([*wanted, *hosted]) + "\n"
 
 
-def write_live(out, kept):
+def write_live(out, kept, hybrid=False):
     """The server function of a live copy, the code it imports, and the text it reads. No key and no PDF."""
     (out / "api").mkdir(parents=True, exist_ok=True)
-    (out / "api" / "run.py").write_text(FUNCTION, encoding="utf-8")
+    (out / "api" / "run.py").write_text(FUNCTION.replace("make_app(LIBRARY)", "make_app(LIBRARY, hybrid=True)")
+                                       if hybrid else FUNCTION, encoding="utf-8")
     library = out / LIVE
     (library / "traceability").mkdir(parents=True, exist_ok=True)
     modules = modules_of("demo_live")
@@ -202,7 +203,19 @@ def write_live(out, kept):
     for family_id, trial in kept.items():
         write_json(library / demo_live.BUNDLES / f"{safe(family_id)}.json", demo_live.bundle_for(trial))
     (out / "requirements.txt").write_text(pinned("anthropic", "jsonschema"), encoding="utf-8")
-    return modules
+    if hybrid:
+        with (out / "requirements.txt").open("a", encoding="utf-8") as handle:
+            handle.write((ROOT / "requirements-hosted-hybrid.txt").read_text(encoding="utf-8"))
+    # The English data for OCR, when this computer has it. The wheel installs it outside site-packages, and a host
+    # that bundles only site-packages would leave it out. The function looks for this copy first.
+    try:
+        language = upload_documents.language_data() / upload_documents.LANGUAGE
+    except RuntimeError:
+        language = None
+    if language is not None:
+        (library / upload_documents.CARRIED.name).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(language, library / upload_documents.CARRIED.name / upload_documents.LANGUAGE)
+    return modules, language is not None
 
 
 def remove(path):
@@ -212,7 +225,7 @@ def remove(path):
         shutil.rmtree(path)
 
 
-def export(bench, out, *, access="public", page_images=True, approved=None, live=False, summary=True):
+def export(bench, out, *, access="public", page_images=True, approved=None, live=False, summary=True, hybrid=False):
     """Write the site and return what was written. `bench` should hold no review state: none is exported either way.
 
     `access` is "public" or "restricted". A public copy holds only trials whose every document has open
@@ -231,6 +244,8 @@ def export(bench, out, *, access="public", page_images=True, approved=None, live
         raise ValueError(f"{out} is not empty and is not an earlier export. Choose another folder")
     if access not in ACCESS:
         raise ValueError(f"access must be one of {', '.join(ACCESS)}")
+    if hybrid and not live:
+        raise ValueError("--hybrid requires --live")
     if live and access != "public":
         raise ValueError("Live runs are for a public copy. A restricted copy holds documents that must not be "
                          "sent anywhere on a visitor's request")
@@ -245,7 +260,7 @@ def export(bench, out, *, access="public", page_images=True, approved=None, live
     out.parent.mkdir(parents=True, exist_ok=True)
     build = Path(tempfile.mkdtemp(prefix=".export-", dir=out.parent))
     try:
-        report = write_site(bench, build, kept, left_out, page_images, access, live, summary)
+        report = write_site(bench, build, kept, left_out, page_images, access, live, summary, hybrid)
         out.mkdir(exist_ok=True)
         for name in OWN:
             remove(out / name)
@@ -281,7 +296,7 @@ def results_summary(results):
                 "systems": [{"label": system.get("label"), "cells": system.get("cells")} for system in by_status.get("systems") or []]}}
 
 
-def write_site(bench, out, kept, left_out, page_images, access="public", live=False, summary=True):
+def write_site(bench, out, kept, left_out, page_images, access="public", live=False, summary=True, hybrid=False):
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace('href="/static/app.css"', 'href="app.css"')
     page = page.replace('<script src="/static/app.js"></script>',
@@ -315,7 +330,7 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
     # workbench has no development results. --no-results disables both kinds of summary.
     overview["final_test"] = demo_app.final_test_summary() if (bench.show_results or summary) and bench.reviewer is None else None
     overview["access"] = access
-    overview["live"] = {"enabled": bool(live), "static": True, "model": bench.model, "effort": bench.effort,
+    overview["live"] = {"enabled": bool(live), "hybrid": hybrid, "static": True, "model": bench.model, "effort": bench.effort,
                         "prices": bench.budget.rates, "estimated_usd": None,
                         "max_usd": demo_live.MAX_USD_PER_RUN if live else None, "exhausted": not live,
                         "uploads": bool(live), "upload_bytes": demo_live.MAX_UPLOAD if live else None}
@@ -365,14 +380,14 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
                     (images / f"shell-{safe(shell_id)}.png").write_bytes(trial.image(shell_page))
                     counts["page_images"] += 1
     write_json(out / "data" / "overview.json", overview)
-    modules = write_live(out, kept) if live else []
+    modules, ocr_data = write_live(out, kept, hybrid) if live else ([], False)
     megabytes = round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)
     (out / MARKER).write_text("Written by traceability.demo_export. A re-export replaces the export's own files in this folder.\n",
                               encoding="utf-8")
     whole = overview["results"] is not None and overview["results"].get("scope") != "summary"
     return {**counts, "access": access, "results_view": whole, "results_summary": overview["results"] is not None and not whole,
             "left_out_as_unverified": left_out, "megabytes": megabytes, "live_runs": bool(live),
-            "function_modules": modules}
+            "function_modules": modules, "ocr_data": ocr_data}
 
 
 def main():
@@ -384,6 +399,7 @@ def main():
     parser.add_argument("--access", choices=ACCESS, default="public",
                         help="public: only trials whose every document has open terms and a recorded hosting approval. "
                              "restricted: every development trial, with a middleware.js that makes Vercel ask for a password")
+    parser.add_argument("--hybrid", action="store_true", help="Enable BGE and Haiku for hosted live runs")
     parser.add_argument("--live", action="store_true",
                         help="Add a server function that runs the agent on request, for a public copy on a host that "
                              "runs Python functions. Set ANTHROPIC_API_KEY on the host. Anyone who can open the page can "
@@ -400,7 +416,7 @@ def main():
         with tempfile.TemporaryDirectory() as state:  # no review decisions or live results are exported
             bench = Workbench(manifest, args.sources, args.runs, state, ocr=not args.no_ocr,
                               results=not args.no_results and args.sources is not None, demonstration=True)
-            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images, live=args.live,
+            report = export(bench, args.out, access=args.access, page_images=not args.no_page_images, live=args.live, hybrid=args.hybrid,
                             summary=not args.no_results)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
@@ -413,6 +429,9 @@ def main():
         print("This copy can run the agent. Set ANTHROPIC_API_KEY in the host's environment before deploying. Anyone who "
               "can open the page can start a run and spend from that key, so set a spending limit on the key. "
               "LIVE_RUNS=off in the host's environment turns live runs off.")
+        if not report["ocr_data"]:
+            print("This computer has no English data for OCR, so the copy carries none. On a host that bundles only "
+                  "site-packages, the copy will not read scanned pages. Install requirements-hosted.txt and export again.")
     if report["access"] == "restricted":
         print("This is a restricted copy. Before sharing its address: set SITE_USER and SITE_PASSWORD in the Vercel project, "
               "deploy, open the site in a private window, and confirm it asks for the password. On any host other than "

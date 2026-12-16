@@ -1,0 +1,58 @@
+[
+ {
+  "chunker": "para-45-30",
+  "method": "bm25"
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "rrf",
+  "model": "snowflake/snowflake-arctic-embed-s",
+  "k": 60,
+  "dense_weight": 1.0
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "rrf",
+  "model": "snowflake/snowflake-arctic-embed-s",
+  "k": 5,
+  "dense_weight": 0.25
+ },
+ {
+  "chunker": "para-45-30",
+  "method": "rrf",
+  "model": "BAAI/bge-base-en-v1.5",
+  "k": 5,
+  "dense_weight": 0.25
+ },
+ {
+  "chunker": "para-45-30",
+  "method": "rrf",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "k": 5,
+  "dense_weight": 0.25
+ },
+ {
+  "chunker": "para-45-30",
+  "method": "rerank",
+  "pool": {
+   "chunker": "para-45-30",
+   "method": "bm25"
+  },
+  "pool_size": 20,
+  "reranker": "jinaai/jina-reranker-v1-tiny-en",
+  "blend": true,
+  "k": 60
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "rerank",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "bm25"
+  },
+  "pool_size": 50,
+  "reranker": "jinaai/jina-reranker-v1-tiny-en",
+  "blend": true,
+  "k": 60
+ }
+]

@@ -15,6 +15,14 @@ that need it. With --pdf, passage text is rebuilt from the checksum-verified SAP
 text supplied by a run file or a reviewer's saved passage is never taken on trust. A link left unmatched may still
 be an equivalent valid span, so unmatched links need a human check before they are called unsupported.
 Links on components whose reference has no SAP evidence are reported separately.
+
+Three limits of these rules are measured elsewhere, and the rules here stay as published. The reference
+anchor is found as a plain substring, so an anchor can be found inside a longer word or number, and one
+shared character is enough for the quotation level: benchmark/anchor_sensitivity.py gives whole-word
+counts and the share of each anchor a quotation covers. A link's page is compared with the reference
+page and is not compared with the page of the passage it cites, and without --pdf the placeholder record
+of a quotation that was not found is trusted like any passage: benchmark/evidence_validation.py lists
+such links.
 """
 
 import argparse
@@ -31,6 +39,15 @@ from traceability.quotes import find_whole, too_short  # noqa: E402
 from traceability.review import ReviewStore, load_run, read_jsonl, resolve  # noqa: E402
 
 
+def development_references(family_id):
+    """The reference annotations of one development family, as {component_id: record}.
+
+    The partition is fixed here, so a script that scores through this function cannot be pointed at another one.
+    """
+    path = ROOT / "benchmark" / "development" / family_id / "reference-annotations.jsonl"
+    return {record["component_id"]: record for record in read_jsonl(path)}
+
+
 def places(needle, text):
     """Every place `needle` occurs in `text`, as (start, end)."""
     found, start = [], text.find(needle) if needle else -1
@@ -41,7 +58,10 @@ def places(needle, text):
 
 
 def overlaps(quote, anchor, text):
-    """Whether some occurrence of the quotation shares at least one character with some occurrence of the anchor."""
+    """Whether some occurrence of the quotation shares at least one character with some occurrence of the anchor.
+
+    Occurrences are plain substrings, so one inside a longer word counts. anchor_sensitivity.py has the whole-word form.
+    """
     return any(start < anchor_end and anchor_start < end
                for start, end in places(quote, text) for anchor_start, anchor_end in places(anchor, text))
 
@@ -221,9 +241,8 @@ def main():
                    if item["family_id"] == args.family and item["partition"] == "development"), None)
     if family is None:
         parser.error("Select a development family")
-    path = ROOT / "benchmark" / "development" / args.family / "reference-annotations.jsonl"
     try:
-        references = {record["component_id"]: record for record in read_jsonl(path)}
+        references = development_references(args.family)
         entries = load_run(args.run)
         store = ReviewStore(args.reviews, entries) if args.reviews else None
         shell_types = {shell["document_id"]: shell["type"] for shell in family["shells"]}

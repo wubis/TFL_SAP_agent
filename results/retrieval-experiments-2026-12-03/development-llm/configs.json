@@ -1,0 +1,89 @@
+[
+ {
+  "chunker": "para-90-60",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "bm25"
+  },
+  "pool_size": 50,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "keep": 12
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "bm25"
+  },
+  "pool_size": 50,
+  "model": "claude-haiku-5-5",
+  "effort": "medium",
+  "keep": 12
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "bm25"
+  },
+  "pool_size": 30,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "keep": 12
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "bm25"
+  },
+  "pool_size": 100,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "keep": 12
+ },
+ {
+  "chunker": "para-45-30",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-45-30",
+   "method": "bm25"
+  },
+  "pool_size": 100,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "keep": 24
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "rrf",
+   "model": "snowflake/snowflake-arctic-embed-s",
+   "k": 60,
+   "dense_weight": 1.0
+  },
+  "pool_size": 50,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "keep": 12
+ },
+ {
+  "chunker": "para-90-60",
+  "method": "llm",
+  "pool": {
+   "chunker": "para-90-60",
+   "method": "bm25"
+  },
+  "pool_size": 50,
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "keep": 12
+ }
+]

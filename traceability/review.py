@@ -71,7 +71,7 @@ def load_run(path, schema=None):
     validators = {name: Draft202012Validator({"$ref": f"#/$defs/{name}", "$defs": schema["$defs"]})
                   for name in ("component", "mapping")}
     entries = []
-    seen = set()
+    seen, mappings = set(), set()
     for number, entry in enumerate(read_jsonl(path), 1):
         if not {"component", "retrieval", "mapping"} <= entry.keys():
             raise ValueError(f"{path.name} line {number}: expected component, retrieval, and mapping")
@@ -85,6 +85,10 @@ def load_run(path, schema=None):
         if component_id in seen:
             raise ValueError(f"{path.name} line {number}: duplicate component ID {component_id}")
         seen.add(component_id)
+        # Decisions are stored by mapping ID, so two entries with one ID would share a decision.
+        if entry["mapping"]["mapping_id"] in mappings:
+            raise ValueError(f"{path.name} line {number}: duplicate mapping ID {entry['mapping']['mapping_id']}")
+        mappings.add(entry["mapping"]["mapping_id"])
         entries.append(entry)
     if not entries:
         raise ValueError(f"{path.name}: no run entries")
@@ -102,6 +106,8 @@ class ReviewStore:
         self.path = Path(path)
         self.timing_path = self.path.with_name(self.path.name + ".timing.jsonl")
         self.entries = {entry["mapping"]["mapping_id"]: entry for entry in entries}
+        if len(self.entries) != len(entries):
+            raise ValueError("Duplicate mapping ID")
         schema = schema or load_schema()
         self.validator = Draft202012Validator({"$ref": "#/$defs/review", "$defs": schema["$defs"]})
         rules = load_conventions() if conventions is None else conventions
