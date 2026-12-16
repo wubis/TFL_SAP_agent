@@ -17,6 +17,12 @@ benchmark/final-evaluation-record.json and refuses to run again while that recor
 cover exactly the systems the frozen configuration names, and each run file's recorded settings
 (model, effort, limits, retrieval, OCR, code fingerprint) must equal the frozen ones. Every held-out
 family's reference annotations must be signed off in the manifest by someone other than the annotator.
+Each run must also record a served model, and each run's component records must equal the inventory's.
+
+For either partition, a system and family given twice is refused, and with --pdf a run cut by another
+extractor version is refused. When a run or retrieval file is inconsistent with its own passages or
+with the SAP, the report gains an "Input checks" section that counts the records. The checks are in
+benchmark/evidence_validation.py and change no score.
 """
 
 import argparse
@@ -48,7 +54,17 @@ mappings, retrieval = load("score_development_mappings"), load("score_developmen
 freezing = load("freeze_config")
 signing = load("sign_off")
 exposure = load("exposure")
+preflight, validation = load("run_preflight"), load("evidence_validation")
 RECORD = "benchmark/final-evaluation-record.json"
+INPUT_CHECKS = {
+    "links_whose_page_differs_from_their_passage": "links whose page differs from the page of the passage they cite",
+    "links_verified_in_the_passage_and_not_on_the_page":
+        "links counted at the passage level whose quotation is not on the page they cite",
+    "links_verified_against_a_placeholder_record":
+        "links verified against the placeholder record of a quotation that was not found, which only a report made "
+        "without the SAP PDF accepts",
+    "retrieval_candidates_whose_text_is_not_the_saps": "retrieval candidates whose text differs from the passages rebuilt from the SAP PDF",
+}
 
 
 def citation_counts(entries, sap=None):
@@ -77,6 +93,7 @@ def recorded_settings(records, path):
 
 
 def served_models(records):
+    """Every model the records name as having served a call. Empty when they name none, which is not the same as the frozen model."""
     return sorted({model for record in records for part in ("agent", "baseline")
                    for model in record.get(part, {}).get("served_models", [])})
 
@@ -113,7 +130,11 @@ def setting_mismatches(system, settings, frozen):
 
 
 def held_out_problems(frozen, runs, retrievals, held, inventory=None):
-    """Everything wrong with a held-out submission, found without opening any reference file."""
+    """Everything wrong with a held-out submission, found without opening any reference file.
+
+    `inventory` is {family_id: component IDs}, or {family_id: {component ID: component record}}. With the
+    records, a run whose component differs from the inventory's under the same ID is also a problem.
+    """
     problems = [*exposure.freeze_problems(ROOT)]
     if os.environ.get("TRACEABILITY_SAP_CACHE"):
         problems.append("TRACEABILITY_SAP_CACHE is set. Unset it so quotations are checked against text extracted from the PDF")
@@ -124,6 +145,15 @@ def held_out_problems(frozen, runs, retrievals, held, inventory=None):
         other = sorted(set(served_models(entries)) - {(settings or {}).get("model")})
         if other:
             problems.append(f"{system} on {family_id}: calls were served by {', '.join(other)}, not the frozen model")
+        if not served_models(entries):
+            # No record of a served model shows nothing about which model answered.
+            problems.append(f"{system} on {family_id}: the run records no served model")
+        expected = (inventory or {}).get(family_id)
+        changed = preflight.changed_components(entries, expected) if isinstance(expected, dict) else []
+        if changed:
+            # Only the count is given. A problem message must carry no held-out component ID.
+            problems.append(f"{system} on {family_id}: {len(changed)} component records differ from the inventory "
+                            "under the same ID")
         given.setdefault(system, []).append((family_id, settings, {entry["component"]["component_id"] for entry in entries}))
     for system, family_id, path in retrievals:
         records = retrieval.read_records(path)
@@ -139,7 +169,7 @@ def held_out_problems(frozen, runs, retrievals, held, inventory=None):
                 problems += [f"{system} on {family_id}: {issue}" for issue in setting_mismatches(system, settings, frozen)]
             # The component inventory is an input, not an answer. A partial or padded run is caught here.
             expected = (inventory or {}).get(family_id)
-            if expected is not None and component_ids != expected:
+            if expected is not None and component_ids != set(expected):
                 problems.append(f"{system} on {family_id}: the run has {len(component_ids)} components and does not "
                                 f"cover exactly the {len(expected)} in the inventory")
     return problems
@@ -189,7 +219,10 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
         return exposure.groups(reference(family_id), exposed) if exposed else {}
 
     results = {"partition": partition, "systems": {}, "retrieval": {}, "run_settings": {}}
-    sap_text = {}
+    sap_text, warnings = {}, {}
+    # The same system and family twice would be pooled twice. Both lists are checked before anything is read.
+    preflight.require_unique(runs)
+    preflight.require_unique(retrievals, "retrieval results")
     for system, family_id, path in runs:
         entries = load_run(path)
         results["run_settings"].setdefault(system, {})[family_id] = {
@@ -200,6 +233,11 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
         if family_id in (pdfs or {}) and family_id not in sap_text:
             sap_text[family_id] = mappings.sap_sources(families[family_id], pdfs[family_id])
         sap = sap_text.get(family_id)
+        if sap:
+            # Passage IDs name positions on a page. A run cut by another extractor version cannot be checked against these.
+            mappings.same_extractor(entries, str(path))
+        for name, count in validation.run_warnings(entries, sap).items():
+            warnings.setdefault(system, Counter())[name] += count
         # Components whose reference answers development has seen are scored apart from the rest, for every measure.
         labels = exposure_groups(family_id)
         groups = mappings.score(entries, reference(family_id), shell_types, sap=sap, extra_groups=labels)
@@ -233,6 +271,13 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
         results["run_settings"].setdefault(system, {})[family_id] = {
             "settings": recorded_settings(list(saved.values()), path), "served_models": []}
         record = results["retrieval"].setdefault(system, {"families": {}, "pooled": {}, "by_group": {}})
+        if family_id in families and family_id in (pdfs or {}) and family_id not in sap_text:
+            sap_text[family_id] = mappings.sap_sources(families[family_id], pdfs[family_id])
+        if family_id in sap_text:
+            # Coverage is scored from the file's own candidate text. With the SAP at hand, text that differs from it is counted.
+            differing = len(validation.retrieval_text_differences(saved, sap_text[family_id]))
+            if differing:
+                warnings.setdefault(system, Counter())["retrieval_candidates_whose_text_is_not_the_saps"] += differing
         # The same split as for the mappings: the components of each exposure group are scored on their own.
         members = {}
         for component_id, names in exposure_groups(family_id).items():
@@ -260,6 +305,9 @@ def evaluate(manifest, partition, runs, retrievals, pdfs=None):
     results["families_scored"] = {
         system: sorted(record["families"]) for system, record in {**results["systems"], **results["retrieval"]}.items()}
     results["partition_families"] = sorted(families)
+    if warnings:
+        # Present only when a check found something, so a report on consistent inputs reads as before.
+        results["input_checks"] = {system: dict(sorted(counts.items())) for system, counts in warnings.items()}
     return results
 
 
@@ -329,6 +377,13 @@ def markdown(results, frozen=None):
                   "components share a trial, a SAP, and its analysis rules with exposed components.",
                   f"- \"{exposure.CLEAN_TRIAL}\": the components of the trials in which no answer was seen. This group is the "
                   "closest to an independent test. It is part of the group before it.", ""]
+    if results.get("input_checks"):
+        lines += ["## Input checks", "",
+                  "These counts come from `benchmark/evidence_validation.py`. They change no number above. Each one says "
+                  "that some records are inconsistent, and that the measures built on them should be read with care.", ""]
+        for system, counts in results["input_checks"].items():
+            lines += [f"- {system}: {INPUT_CHECKS[name]}: {count}." for name, count in counts.items()]
+        lines.append("")
     lines += ["## Run settings", ""]
     for system, families in results["run_settings"].items():
         distinct = {json.dumps(record["settings"], sort_keys=True) for record in families.values()}
@@ -393,7 +448,7 @@ def main():
             inventory = {}
             for family_id in held:
                 path = ROOT / "benchmark" / "held_out" / family_id / "components.jsonl"
-                inventory[family_id] = {record["component_id"] for record in read_jsonl(path)}
+                inventory[family_id] = {record["component_id"]: record for record in read_jsonl(path)}
             problems = [*freezing.frozen_file_problems(ROOT, args.frozen_config), *freezing.freeze_problems(ROOT, config)]
             if not problems:
                 problems = [*signing.sign_off_problems(manifest, "held_out"),

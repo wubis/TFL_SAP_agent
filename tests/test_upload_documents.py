@@ -4,12 +4,14 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import sys
 import zipfile
 
 import pytest
 
 from test_demo_live import FakeClient, listed, shell_answer, upload
-from traceability import demo_live, shell_upload
+from traceability import demo_live, shell_upload, upload_documents
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = os.environ.get("TFL_UPLOAD_SOURCES")
@@ -88,6 +90,41 @@ def test_scan_and_figure_suggestions():
     output, = result["outputs"]
     assert output["suggestions"] == [visual] and output["labels"] == []
     assert client.calls[0]["messages"][0]["content"][-1]["type"] == "image"
+
+
+def test_the_ocr_language_data_of_a_copy_comes_first(tmp_path):
+    carried, installed = tmp_path / "carried", tmp_path / "installed"
+    carried.mkdir(), installed.mkdir()
+    (installed / upload_documents.LANGUAGE).write_bytes(b"x")
+    assert upload_documents.language_data([carried, installed]) == installed
+    (carried / upload_documents.LANGUAGE).write_bytes(b"x")
+    assert upload_documents.language_data([carried, installed]) == carried
+    with pytest.raises(RuntimeError):
+        upload_documents.language_data([tmp_path / "absent"])
+
+
+def test_a_scan_is_read_with_only_the_language_data_a_copy_carries(tmp_path, monkeypatch):
+    """A host that bundles only site-packages has the OCR code and not the data the wheel installs under share/."""
+    pytest.importorskip("pypdf")
+    pytest.importorskip("tesserocr")
+    pytest.importorskip("tessdata")
+    from PIL import Image, ImageDraw, ImageFont
+
+    carried = tmp_path / upload_documents.CARRIED.name
+    carried.mkdir()
+    shutil.copyfile(upload_documents.language_data() / upload_documents.LANGUAGE, carried / upload_documents.LANGUAGE)
+    monkeypatch.setitem(sys.modules, "tessdata", None)  # importing the data package now fails
+    image = Image.new("RGB", (1100, 550), "white")
+    ImageDraw.Draw(image).text((80, 150), "Figure 1 Blood pressure", fill="black", font=ImageFont.load_default(size=60))
+    stream = io.BytesIO()
+    image.save(stream, "PDF", resolution=144)
+    # With neither the package's data nor a copy of it, the scan is refused in the words the page shows.
+    monkeypatch.setattr(upload_documents, "CARRIED", tmp_path / "absent")
+    status, result, _ = request(stream.getvalue(), "read")
+    assert status == 400 and "scanned pages" in result["error"]
+    monkeypatch.setattr(upload_documents, "CARRIED", carried)
+    status, sap, _ = request(stream.getvalue(), "read")
+    assert status == 200 and sap["ocr_pages"] == [1] and "pressure" in sap["sap"]["pages"][0][2].lower()
 
 
 def source(record, suffix):

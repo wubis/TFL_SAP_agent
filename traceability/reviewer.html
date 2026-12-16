@@ -232,6 +232,8 @@ async function save(action) {
   }
   try {
     const result = await api("/api/review", body);
+    // Each saved event holds the time since the component was opened or last saved, so the events of one component add up.
+    if (state.entries[selected] === entry) opened = performance.now();
     entry.review = result.review; state.summary = result.summary; draft = null;
     const cited = new Set(action === "correct" ? result.review.corrected_assessment.evidence.map(item => item.passage_id) : []);
     const known = new Set(entry.retrieval.candidates.map(passage => passage.passage_id));

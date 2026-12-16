@@ -99,6 +99,13 @@ const liveLocated = {};
 // They exist only here. Every request about one carries its pages, because the function keeps nothing.
 const uploads = {};
 const uploadPart = family => uploads[family] ? { sap: uploads[family].sap } : {};
+// What to say beside "Not found in the SAP" on an uploaded SAP with pages that could not be read: the agent
+// was not given those pages, so the answer does not show that the label is absent.
+function unreadNote(family, assessment) {
+  const unread = uploads[family] && uploads[family].sap && uploads[family].sap.unread_pages || [];
+  if (!unread.length || !assessment || assessment.status !== "not_found_in_supplied_sap") return null;
+  return `SAP page${unread.length === 1 ? "" : "s"} ${unread.join(", ")} could not be read, so absence is not established. Check ${unread.length === 1 ? "that page" : "those pages"} before accepting.`;
+}
 const KINDS = ["table_row", "table_column", "footnote", "figure_axis", "figure_legend", "figure_error_bar", "listing_column", "listing_selection_note", "population_label", "title"];
 // True on a hosted copy that has the function. False on a read-only copy and in the local demo.
 const hosted = () => STATIC && !!(state.overview && state.overview.live.enabled);
@@ -486,6 +493,8 @@ function renderFinding() {
         h("span", { class: "by" }, corrected ? "Corrected by the reviewer" : agent.handed_off ? "Handed to a reviewer by the agent" : "Proposed by the agent")),
       h("p", { class: "rationale" }, assessment.rationale)),
   ];
+  const unread = unreadNote(state.family, assessment);
+  if (unread) parts.push(h("div", { class: "section unread-note" }, h("h3", {}, "Needs a check"), h("p", {}, unread)));
   if (checks && !corrected) {
     parts.push(h("div", { class: "section" }, h("h3", {}, "How the status was reached"),
       h("table", { class: "findings" },
@@ -913,12 +922,13 @@ function renderUploadResults(box) {
       const decision = decisionOf(row), final = agent && ["accept", "correct"].includes(decision) ? standing(row) : null;
       return h("tr", { title: "Open this label in the Workbench", onclick: () => open(id) },
         h("td", {}, h("b", {}, row.component.label), h("div", { class: "of" }, words(row.component.kind))),
-        h("td", { class: "proposal-status" }, agent ? badge(assessment.status) : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
+        h("td", { class: "proposal-status" }, agent ? [badge(assessment.status), unreadNote(trial.family_id, assessment) ? h("div", { class: "of unread-note" }, unreadNote(trial.family_id, assessment)) : null] : h("span", { class: "of" }, job && job.current === id ? "Running now" : "Not run yet")),
         h("td", { class: "proposal-evidence" }, agent ? evidenceSummary(assessment) : ""),
         h("td", { class: "proposal-conflict" }, agent ? conflictText(agent.conflict_check, agent.checks) : ""),
         h("td", {}, agent ? DECISION[decision] : ""),
         h("td", { class: "final-assessment" }, final
-          ? [badge(final.status), h("div", { class: "of final-evidence" }, evidenceSummary(final))]
+          ? [badge(final.status), h("div", { class: "of final-evidence" }, evidenceSummary(final)),
+            unreadNote(trial.family_id, final) ? h("div", { class: "of unread-note" }, unreadNote(trial.family_id, final)) : null]
           : h("span", { class: "of" }, !agent ? "Not run yet" : decision === "reject" ? "No final assessment" : "Pending review")),
         h("td", {}, agent ? [plural(agent.model_calls || 0, "model call"), seconds(agent) ? `${seconds(agent).toFixed(1)} s` : null,
           costOf(agent.usage) !== null ? `about $${costOf(agent.usage).toFixed(2)}` : null].filter(Boolean).join(" · ") : ""));
@@ -1059,10 +1069,12 @@ async function readUpload(typed) {
       : `${plural(answer.sap.pages.length, "SAP page")} and ${plural(found.pages, "shell page")} read. The model listed ${plural(found.outputs.length, "output")} and ${plural(count, "label")}`
         + ` in ${found.run.seconds.toFixed(0)} s for about $${found.run.estimated_usd.toFixed(2)}. Check them against your shell, and remove or correct what is wrong. No one has measured how well this reading works.`
         + (found.dropped.length ? ` Could not verify on the selected output: ${found.dropped.map(item =>
-          `"${item.label}"` + (["endpoint", "visit", "treatment_group"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
+          `"${item.label}"` + (["endpoint", "visit", "treatment_group", "number"].includes(item.kind) ? ` (${words(item.kind)})` : "")).join(", ")}.` : "")
+        + ((found.uncertain || []).length ? ` Confirm against the original: ${found.uncertain.map(item =>
+          `"${item.label}" (${item.why === "ocr" ? "in the OCR text only" : "its words are near each other, not together"})`).join(", ")}.` : "")
         + (found.unread_pages.length ? ` ${plural(found.unread_pages.length, "shell page")} had no text layer and could not be read.` : "");
     if (answer.ocr_pages?.length) $("#upload-read").textContent += ` Check OCR on SAP pages ${answer.ocr_pages.join(", ")}.`;
-    if (answer.unread_pages.length) $("#upload-read").textContent += ` Missing SAP pages ${answer.unread_pages.join(", ")}. Evidence may be incomplete.`;
+    if (answer.unread_pages.length) $("#upload-read").textContent += ` Missing SAP pages ${answer.unread_pages.join(", ")}. Evidence may be incomplete, and "Not found in the SAP" will not show that a label is absent.`;
     if (found.visual_pages?.length) $("#upload-read").textContent += ` Check the images on shell pages ${found.visual_pages.join(", ")} against the original.`;
     $("#upload-outputs").replaceChildren(...found.outputs.map(outputBlock));
     uploadStep(true);

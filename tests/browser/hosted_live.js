@@ -175,10 +175,14 @@ const { chromium } = require('playwright');
   // The shells are in the same file, on the page after the SAP. The server reads the SAP and then the shell.
   await page.locator('#upload-shell-first').fill('5');
   await page.locator('#upload-shell-last').fill('5');
+  const seen = [failed.length, errors.length];
   await page.locator('#upload-last').fill('5');
   await page.locator('#upload-go').click();
   await page.waitForFunction(() => document.querySelector('#upload-error').textContent.includes('non-overlapping'));
   check(await page.locator('#upload-error').isVisible(), 'a shell page cannot be used as SAP evidence');
+  // That refusal is expected as well, and the browser logs it. Only the 400 of this step leaves the tallies.
+  failed.splice(seen[0], failed.length, ...failed.slice(seen[0]).filter(line => !(line.startsWith('400 ') && line.includes('do=read'))));
+  errors.splice(seen[1], errors.length, ...errors.slice(seen[1]).filter(text => !text.includes('status of 400')));
   await page.locator('#upload-last').fill('4');
   await page.screenshot({ path: out + '/hosted-live-5-upload-form.png' });
   await page.locator('#upload-go').click();

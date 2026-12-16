@@ -1,0 +1,4 @@
+# For benchmark/retrieval_experiments.py and its tests. The systems do not need these, so they are not in requirements.txt.
+numpy==2.5.3
+# Running the experiments also needs fastembed==0.9.1, which downloads the embedding and cross-encoder models when it first
+# uses them. The tests put stand-ins in place of the models, so fastembed is not installed for them.
