@@ -173,3 +173,37 @@ def test_a_run_stops_when_the_reranker_alone_has_spent_the_limit():
     with pytest.raises(budget.CapReached):
         index.first_candidates(COMPONENT, 8)
     assert len(client.reranks) == 1
+
+
+def test_the_command_refuses_a_stale_component_file_and_writes_the_log_and_the_count_asked_for(tmp_path, monkeypatch, capsys):
+    from traceability import rerank
+    family = {**FAMILY, "shells": [{**FAMILY["shells"][0], "version": "1.0"}]}
+    clients = []
+
+    def command(component, *options):
+        (tmp_path / "components.jsonl").write_text(json.dumps(component) + "\n", encoding="utf-8")
+        client = Client([1], [submit("supported", [(METHOD[0], METHOD_QUOTE)])])
+        monkeypatch.setattr(rerank, "select_family", lambda manifest, family_id: family)
+        monkeypatch.setattr(rerank, "extract_pages", lambda sap, pdf, ocr=False: PAGES)
+        monkeypatch.setattr(rerank.anthropic, "Anthropic", lambda: clients.append(client) or client)
+        monkeypatch.setattr(rerank.sys, "argv", ["rerank", "--family", "TEST", "--pdf", str(tmp_path / "sap.pdf"), "--components",
+                                                 str(tmp_path / "components.jsonl"), "--context", "retrieved", *options])
+        rerank.main()
+        return capsys.readouterr()
+
+    # A component cut from another shell version stops the run before any client is made.
+    with pytest.raises(SystemExit) as stopped:
+        command({**COMPONENT, "shell_version": "0.9"})
+    assert stopped.value.code == 1 and clients == []
+    assert "does not match the selected SAP and shell version" in capsys.readouterr().err
+    # A run that shows the agent more than --rerank-names records the larger number, and the log holds the record.
+    printed = command(COMPONENT, "--top-k", "14", "--rerank-log", str(tmp_path / "rerank.jsonl"))
+    result = json.loads(printed.out)
+    assert result["mapping"]["assessment"]["status"] == "supported"
+    assert result["run_settings"]["retrieval"].endswith("names 14 as the first candidates")
+    assert json.loads(printed.err)["reranker"]["names"] == 12
+    lines = [json.loads(line) for line in (tmp_path / "rerank.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(line["component_id"], line["outcome"]) for line in lines] == [(COMPONENT["component_id"], "named")]
+    assert lines[0]["first_ids"][0] == lines[0]["pool_ids"][0] and lines[0]["asked"] == len(lines[0]["pool_ids"])
+    # With the settings as they come, the string names the 12 it named before.
+    assert json.loads(command(COMPONENT).out)["run_settings"]["retrieval"].endswith("names 12 as the first candidates")

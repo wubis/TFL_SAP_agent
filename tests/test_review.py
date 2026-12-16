@@ -20,6 +20,16 @@ def test_load_run_round_trips_and_rejects_duplicates(run_file, entries):
         load_run(run_file)
 
 
+def test_two_entries_with_one_mapping_id_are_refused(tmp_path, run_file, entries):
+    entries[1]["mapping"]["mapping_id"] = entries[0]["mapping"]["mapping_id"]  # different components, one mapping ID
+    run_file.write_text("".join(json.dumps(item) + "\n" for item in entries))
+    with pytest.raises(ValueError, match="line 2: duplicate mapping ID run1:TEST-TABLE-1:ls-mean"):
+        load_run(run_file)
+    # The store keeps decisions by mapping ID, so it refuses the pair too and no entry is dropped unseen.
+    with pytest.raises(ValueError, match="Duplicate mapping ID"):
+        ReviewStore(tmp_path / "reviews.jsonl", entries)
+
+
 def test_bundle_joins_by_component_and_reports_gaps(entries):
     components = [item["component"] for item in entries]
     results = [item["retrieval"] for item in entries]

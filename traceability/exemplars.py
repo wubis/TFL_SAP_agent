@@ -84,15 +84,22 @@ def select(examples, component, family_id, count=COUNT):
 
     The call the systems miss most is between supported and partially supported, so when the most like
     examples all have one of the two, the least like of them gives its place to the best example of the other.
+    When they have neither, the two least like give their places, one to each side. A substitute never takes
+    the place of another substitute or of the only example of the other side, so with one place only the
+    supported example is shown.
     """
     others = [example for example in examples if example["family_id"] != family_id]
     ranked = sorted(others, key=lambda example: (-likeness(component, example), example["component_id"]))
-    chosen = ranked[:count]
-    for status in ("supported", "partially_supported"):
-        if chosen and not any(example["reviewed"]["status"] == status for example in chosen):
-            substitute = next((example for example in ranked[count:] if example["reviewed"]["status"] == status), None)
-            if substitute is not None:
-                chosen = [*chosen[:-1], substitute]
+    chosen, sides, taken = ranked[:count], ("supported", "partially_supported"), set()
+    for status, other in (sides, sides[::-1]):
+        if any(example["reviewed"]["status"] == status for example in chosen):
+            continue
+        substitute = next((example for example in ranked[count:] if example["reviewed"]["status"] == status), None)
+        holders = [place for place, example in enumerate(chosen) if example["reviewed"]["status"] == other]
+        free = [place for place in range(len(chosen)) if place not in taken and [place] != holders]
+        if substitute is not None and free:
+            chosen[free[-1]] = substitute  # the least like example that can give its place
+            taken.add(free[-1])
     return chosen
 
 

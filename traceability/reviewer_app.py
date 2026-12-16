@@ -205,7 +205,11 @@ def apply_plan(entries, plan, reviewer):
         raise ValueError("The plan names components that are not in the run file")
     if set(conditions.values()) - {"with_proposals", "without_proposals"}:
         raise ValueError("Unknown review condition in the plan")
-    return [by_id[component_id] for component_id in plan["order"][reviewer]], conditions
+    order = plan["order"][reviewer]
+    # A component with no condition would be shown with its proposal, so a plan that leaves one out is refused.
+    if len(order) != len(set(order)) or set(order) != set(conditions):
+        raise ValueError("The plan's order and assignments do not name the same components")
+    return [by_id[component_id] for component_id in order], conditions
 
 
 def decided_by(timing_path):

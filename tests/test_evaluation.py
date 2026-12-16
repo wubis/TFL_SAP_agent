@@ -632,3 +632,96 @@ def test_coverage_report_reads_development_only():
     assert report["partition"] == "development"
     assert set(report["by_family"]) == {f["family_id"] for f in manifest["families"] if f["partition"] == "development"}
     assert report["total"]["components"] == sum(family["components"] for family in report["by_family"].values())
+
+
+def test_a_retrieval_file_given_twice_is_refused_and_not_pooled_twice(workspace):
+    evaluate, manifest, run, saved, _ = workspace
+    with pytest.raises(ValueError, match="Two retrieval results were given for bm25 on TEST"):
+        evaluate.evaluate(manifest, "development", [], [("bm25", "TEST", saved), ("bm25", "TEST", saved)])
+    with pytest.raises(ValueError, match="Two runs were given for agent on TEST"):
+        evaluate.evaluate(manifest, "development", [("agent", "TEST", run), ("agent", "TEST", run)], [])
+    once = evaluate.evaluate(manifest, "development", [], [("bm25", "TEST", saved), ("hybrid", "TEST", saved)])
+    assert once["retrieval"]["bm25"]["pooled"]["10"]["total_citation_anchors"] == 3
+
+
+def test_a_run_cut_by_another_extractor_is_refused_when_the_sap_is_supplied(workspace, entries, monkeypatch):
+    evaluate, manifest, run, _, _ = workspace
+    monkeypatch.setattr(evaluate.mappings, "sap_sources", fictional_sap)
+    run.write_text("".join(json.dumps({**item, "run_settings": {**AGENT_SETTINGS, "extractor": "an-earlier-version/1"}}) + "\n"
+                           for item in entries))
+    # Without the SAP the run's own passage text is used, so the version does not matter.
+    evaluate.evaluate(manifest, "development", [("agent", "TEST", run)], [])
+    with pytest.raises(ValueError, match="Score the run with the code that made it"):
+        evaluate.evaluate(manifest, "development", [("agent", "TEST", run)], [], {"TEST": Path("sap.pdf")})
+
+
+def test_a_run_that_records_no_served_model_or_a_changed_component_is_refused(workspace, monkeypatch, capsys, entries):
+    evaluate, _, run, saved, folder = workspace
+    open_freeze_gates(evaluate, monkeypatch)
+    opened = reference_reads(evaluate, monkeypatch)
+    write = lambda items, **extra: run.write_text("".join(json.dumps({**item, "run_settings": AGENT_SETTINGS, **extra}) + "\n" for item in items))
+    assert evaluate.served_models([{}]) == [] and evaluate.served_models([{"agent": {"served_models": []}}]) == []
+    for extra in ({}, {"agent": {"served_models": []}}):
+        write(entries, **extra)
+        code, error = run_main(evaluate, monkeypatch, capsys, *held_arguments(folder, run, saved))
+        assert code == 1 and "agent on TEST-HELD: the run records no served model" in error
+    # The same component ID with another label is another task.
+    changed = json.loads(json.dumps(entries))
+    changed[1]["component"]["label"] = "Per Protocol Set"
+    write(changed, agent={"served_models": ["claude-opus-5-5"]})
+    code, error = run_main(evaluate, monkeypatch, capsys, *held_arguments(folder, run, saved))
+    assert code == 1 and "agent on TEST-HELD: 1 component records differ from the inventory under the same ID" in error
+    assert "TEST-TABLE-1" not in error and "the run records no served model" not in error
+    assert opened == [] and not (folder / "benchmark/final-evaluation-record.json").exists()
+    # An inventory of IDs alone, as earlier callers pass it, is still accepted.
+    config = json.loads((folder / "frozen.json").read_text())
+    ids = {family: {item["component"]["component_id"] for item in entries} for family in ("TEST-HELD", "TEST-HELD-2")}
+    problems = evaluate.held_out_problems(config, [("agent", family, run) for family in ids],
+                                          [("keyword_search", family, saved) for family in ids], sorted(ids), ids)
+    assert not any("differ from the inventory" in problem or "does not cover" in problem for problem in problems)
+
+
+def test_inconsistent_evidence_is_counted_in_an_input_checks_section_and_changes_no_score(workspace, entries, monkeypatch):
+    evaluate, manifest, run, saved, _ = workspace
+    clean = evaluate.evaluate(manifest, "development", [("agent", "TEST", run)], [("bm25", "TEST", saved)])
+    assert "input_checks" not in clean and "Input checks" not in evaluate.markdown(clean)
+    crossed = json.loads(json.dumps(entries))
+    crossed[0]["mapping"]["assessment"]["evidence"][0]["page"] = 9  # a page-4 passage cited as page 9
+    run.write_text("".join(json.dumps({**item, "run_settings": AGENT_SETTINGS}) + "\n" for item in crossed))
+    stale = [json.loads(json.dumps(item["retrieval"])) for item in entries]
+    stale[0]["candidates"][0]["text"] = "zzz Least squares means zzz"
+    saved.write_text("".join(json.dumps({**item, "run_settings": KEYWORD_SETTINGS}) + "\n" for item in stale))
+    results = evaluate.evaluate(manifest, "development", [("agent", "TEST", run)], [("bm25", "TEST", saved)])
+    assert results["input_checks"] == {"agent": {"links_whose_page_differs_from_their_passage": 1}}
+    monkeypatch.setattr(evaluate.mappings, "sap_sources", fictional_sap)
+    checked = evaluate.evaluate(manifest, "development", [("agent", "TEST", run)], [("bm25", "TEST", saved)], {"TEST": Path("sap.pdf")})
+    assert checked["input_checks"] == {
+        "agent": {"links_verified_in_the_passage_and_not_on_the_page": 1, "links_whose_page_differs_from_their_passage": 1},
+        "bm25": {"retrieval_candidates_whose_text_is_not_the_saps": 1}}
+    # The stale candidate still earns its anchor: the check counts it and leaves the score alone.
+    assert checked["retrieval"]["bm25"]["pooled"]["1"]["matched_citation_anchors"] == clean["retrieval"]["bm25"]["pooled"]["1"]["matched_citation_anchors"]
+    report = evaluate.markdown(checked)
+    assert "## Input checks" in report
+    assert "- agent: links whose page differs from the page of the passage they cite: 1." in report
+    assert "- bm25: retrieval candidates whose text differs from the passages rebuilt from the SAP PDF: 1." in report
+    # A retrieval file alone is compared with the SAP too.
+    alone = evaluate.evaluate(manifest, "development", [], [("bm25", "TEST", saved)], {"TEST": Path("sap.pdf")})
+    assert alone["input_checks"] == {"bm25": {"retrieval_candidates_whose_text_is_not_the_saps": 1}}
+
+
+def test_a_report_made_without_the_sap_counts_links_verified_against_a_placeholder_record(workspace, entries):
+    evaluate, manifest, run, _, _ = workspace
+    placeholder = {"passage_id": "TEST-SAP-v1:p4:unverified:1", "page": 4, "pdf_page": 5, "section": None,
+                   "text": evaluate.validation.NOT_FOUND_TEXT, "extraction": "pdf_text", "score": 0.0}
+    made = json.loads(json.dumps(entries))
+    made[0]["retrieval"]["candidates"].append(placeholder)
+    made[0]["mapping"]["assessment"]["evidence"].append(
+        {"passage_id": placeholder["passage_id"], "page": 4, "section": "4.1", "quote": "cited SAP page", "extraction": "pdf_text"})
+    run.write_text("".join(json.dumps({**item, "run_settings": AGENT_SETTINGS}) + "\n" for item in made))
+    results = evaluate.evaluate(manifest, "development", [("agent", "TEST", run)], [])
+    assert results["input_checks"] == {"agent": {"links_verified_against_a_placeholder_record": 1}}
+    assert "- agent: links verified against the placeholder record of a quotation that was not found" in evaluate.markdown(results)
+    # Every count the checks can return has a sentence in the report.
+    assert set(evaluate.INPUT_CHECKS) == {
+        "links_whose_page_differs_from_their_passage", "links_verified_in_the_passage_and_not_on_the_page",
+        "links_verified_against_a_placeholder_record", "retrieval_candidates_whose_text_is_not_the_saps"}

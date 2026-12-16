@@ -4,11 +4,11 @@ This is exploratory research and no part of it is an upgraded agent. The checks 
 
 December 8, 9, and 12, 2026. Five changes were built beside the evaluated systems and tested: the language model reranker in front of the agent's first candidates, an element ledger in the first call, an audit of supported answers, reviewed examples from other trials shown with each label, and a whiteboard shared by the agents of one trial. No file of the evaluated systems was changed, and the evaluation of December 2 stands as recorded.
 
-None of the five raised the number of statuses correct on the held-out trials above the evaluated systems. Three results are worth keeping. With the reranker the agent on retrieved passages was shown nearly twice as many reference passages on held-out and made a quarter fewer lookups. Its statuses, 73 of 82 against 71 in one run of each, are not evidence that it judges better. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
+Four of the five were run on the held-out trials (the ledger was not, and the whiteboard only with the small model), and none raised the number of statuses correct above the two-pass LLM's 74. Three results are worth keeping. With the reranker the agent on retrieved passages was shown nearly twice as many reference passages on held-out and made a quarter fewer lookups. Its statuses, 73 of 82 against 71 in one run of each, are not evidence that it judges better. The audit does not make statuses more accurate, and it marks the supported answers most likely to be wrong. And across six designs the same eight held-out labels account for nearly every mistake, so the limit on these trials is those labels and not the design.
 
 ## Why these changes
 
-The evaluated systems are level on held-out at 73 to 74 of 82, and each calls a partially supported label supported more often than it makes any other mistake: 8 of 14 partially supported labels right for every system. Published work on language models as judges describes the same pattern and suggests remedies. The abstracts of the papers below were read for this page. No number from inside a paper is quoted.
+The evaluated systems are within one correct status of each other on held-out, 73 to 74 of 82 in one run of each, and each calls a partially supported label supported more often than it makes any other mistake: 8 of 14 partially supported labels right for every system. Published work on language models as judges describes the same pattern and suggests remedies. The abstracts of the papers below were read for this page. No number from inside a paper is quoted.
 
 - Jain et al. find that language model judges accept valid outputs with a true positive rate above 96% and reject invalid ones with a true negative rate below 25%, and propose a minority veto in place of a majority vote ([Beyond Consensus, 2025](https://arxiv.org/abs/2510.11822)).
 - Hu et al. find that language model evaluators "perform poorly under fine-grained attribution settings" ([Can LLMs Evaluate Complex Attribution in QA?, 2024](https://arxiv.org/abs/2401.14640)).
@@ -33,7 +33,7 @@ The ledger follows the work on splitting a claim. The audit follows the work on 
 
 ## How it was tested
 
-Each change was tried on the 82 development labels first. What would be run on the held-out trials, and what was expected, was written to `results/v2-experiments-2026-12-08/held-out-plan.md`, for the examples to `held-out-plan-examples.md`, and for the whiteboard to `held-out-plan-whiteboard.md`, and committed before any of it was run. Each held-out check was then run once. No held-out answer and no label a system got wrong there was read to design a change.
+Each change was tried on the 82 development labels first. What would be run on the held-out trials, and what was expected, was written to `results/v2-experiments-2026-12-08/held-out-plan.md`, for the examples to `held-out-plan-examples.md`, and for the whiteboard to `held-out-plan-whiteboard.md`, and committed before any of it was run. Each held-out check was then run once, except the small-model whiteboard comparison, whose plan named two runs of each arm. No held-out answer and no label a system got wrong there was read to design a change.
 
 The audit was applied to runs that already existed, so the first answers are the same with and without it and the only difference is the audit.
 
@@ -48,9 +48,12 @@ The agent on retrieved passages, one run on each set of trials with BM25 first c
 | Reference passages the answers cite | 97 of 121 | 94 of 121 | 90 of 147 | 93 of 147 |
 | Lookups the agent made | 176 | 182 | 208 | 157 |
 | Model calls of the agent | 227 | 239 | 255 | 211 |
+| Reranker calls, one for each label | 0 | 82 | 0 | 82 |
 | Estimated cost | $7.83 | $7.90 | $8.50 | $7.75 |
 
 On development the reranker changes little in what the agent is first shown, because BM25 already finds most passages there. It fixed one label and broke six (exact sign test, p = 0.12). Four of the six had the same reference passages in their first candidates in both runs, so most of that difference is the variation between two runs. On held-out the first candidates hold nearly twice as many reference passages and the agent makes a quarter fewer lookups. Those two are differences in what the agent was given and did, and each rests on one run. On statuses, two labels are fixed and none is broken, which a test cannot tell from chance (exact sign test, p = 0.5). One run of each arm cannot show that the reranker improves status accuracy, and on development the one run went the other way.
+
+Counting the reranker's calls, the totals are 321 against 227 on development and 293 against 255 on held-out. The estimated cost includes them.
 
 For comparison, the whole-SAP agent as evaluated has 77, 77, and 76 on development and 73 on held-out, where its answers cite 102 of the 147 reference passages. So in that one held-out run the agent on retrieved passages with the reranker has the same count as the whole-SAP agent on status and is behind it on evidence. Whether that holds needs more runs, and more runs on the held-out trials are for the team to decide. The reranker is a candidate for a SAP too long to send whole, which is when the agent falls back to retrieved passages.
 
@@ -85,7 +88,7 @@ An objection from the audit says more about where a mistake is than about what t
 | One-pass LLM, held-out | 64 | 5 | 6 | 2 |
 | Agent and two-pass LLM, development, six runs | 222 | 13 | 9 | 4 |
 
-Between 6% and 9% of the supported answers are wrong on held-out. Of the supported answers the audit objects to, between a third and a half are wrong. A reviewer who reads those first finds mistakes several times faster, and the audit still misses most of them: 2 of the agent's 6.
+Between 6% and 9% of the supported answers are wrong on held-out. Of the supported answers the audit objects to, between a third and a half are wrong. So a flagged answer is several times as likely to be wrong as a supported answer taken at random: 2 of the agent's 4 flagged answers against 6 of its 65. Reviewer time was not measured. The audit catches 2 of the agent's 6 wrong supported answers and misses the other 4.
 
 Disagreement between the three systems is a second flag, and it costs nothing more when all three have run. On held-out the three give the same status to 76 labels and the agent is right on 71 of them. They differ on 6, and the agent is right on 2.
 
@@ -121,7 +124,7 @@ Statuses correct of 82, and the evidence measures. The small model is `claude-ha
 | Held-out: small model with its own whiteboard | 61, 63 | 77, 78 | 28, 29 | 9, 14 |
 | Held-out: large model, two-pass, as recorded | 74 | 97 | 40 | 0 |
 
-For the large model the whiteboard changed no measure on development. Its label agents offered 242 notes and 9 of them were new, because the survey had already posted the rest and the model reads the whole SAP anyway. It was not run on held-out.
+For the large model the one whiteboard run is inside the range of the three two-pass runs on every measure in the table: 76 statuses correct against 75 to 78, 107 reference passages against 107 to 108, and 54 complete labels against 54 to 55. Its label agents offered 242 notes and 9 of them were new, because the survey had already posted the rest and the model reads the whole SAP anyway. It was not run on held-out.
 
 For the small model the whiteboard raised the evidence measures on development and did not raise statuses. On held-out it raised neither: statuses fell by about four labels, and the evidence gain did not appear. In the second held-out run two of the four survey agents posted nothing for one trial.
 
@@ -139,14 +142,14 @@ Six designs have now been run on the held-out trials: the one-pass LLM, the two-
 | Wrong in one or two of the six | 5 |
 | Wrong in five or six of the six | 8 |
 
-Six of those eight are partially supported in the reference, one is supported, and one is not found. They account for nearly every mistake of every design, and no change tested here moved them. A system that took the right answer whenever any of the six designs had it would have 78 of 82.
+Six of those eight are partially supported in the reference, one is supported, and one is not found. Four of them are wrong in all six designs and four in five of the six. Together they are 44 of the 52 mistakes the six designs make, and no change tested here got more than four of them right. A system that took the right answer whenever any of the six designs had it would have 78 of 82.
 
 The way past them is the one taken on the development trials in November, when the team's rulings on open questions were written into the shared rule text: a reviewer says what rule decides those labels, and the rule goes into the rubric. On held-out that would turn the test trials into development trials, so it needs a new trial to be tested on.
 
 ## What the numbers support
 
-- No change tested here beats the evaluated systems on status accuracy on held-out. The best rows are level with them, and six designs land on 73 or 74 of 82.
-- On 82 labels, a system has to fix six labels and break none before an exact sign test puts the difference beyond chance at the 5% level. The systems make eight or nine mistakes on held-out, so a real improvement of two or three labels cannot be shown on these trials. More labelled trials would do more for the next comparison than another change to a system.
+- No change tested here beats the evaluated systems on status accuracy on held-out. The best rows match their counts in one run each, and six designs land on 73 or 74 of 82.
+- With no label broken, a system has to fix at least six before an exact two-sided sign test puts the difference beyond chance at the 5% level, and more when it also breaks some (eight fixed and one broken gives p = 0.04). The test counts only the labels that change and treats them as independent. The systems make eight or nine mistakes on held-out, so a real improvement of two or three labels cannot be shown on these trials. More labelled trials would do more for the next comparison than another change to a system.
 - The remaining mistakes on development are close calls about how the reference reads a label, such as whether a combined column needs its own rule. A general method does not settle those. A second annotator would show how many of them two people would label the same way.
 
 ## What was not tried

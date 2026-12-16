@@ -1,12 +1,14 @@
-"""Audit of supported answers: a second reader sees only the label and the passages the answer cited.
+"""Audit of supported answers: a second reader sees the first reader's account and the cited passages, and no SAP.
 
 A language model judge accepts more often than it should, and an answer can quote real passages that
 do not cover everything a label states (docs/v2-experiments.md gives the sources). Here every answer
 recorded as supported goes to one more call. That call is not shown the SAP. It gets the component,
-what the first reader said the label claims, and the cited passages with their quotations, and it lists
-each detail the label states with the quotation that specifies it, or none. When a detail has none, the
-status is lowered to partially supported and the detail becomes an open question. The audit never
-raises a status and never touches an answer that was not supported.
+what the first reader said the label claims and applies to, that reader's finding for the item and
+rationale, and the cited passages with their quotations, and it lists each detail the label states with
+the quotation that specifies it, or none. When a detail has none, the status is lowered to partially
+supported and the detail becomes an open question. The audit never raises a status and never touches an
+answer that was not supported. The status is lowered to partially supported even when no detail has a
+passage. The record then says all_details_missing, and --flag-only is the use to prefer.
 
 With --flag-only no status is changed: an objection is recorded beside the answer as a flag for the reviewer.
 On the held-out trials the audit lowered more right answers than wrong ones, and about half the answers it
@@ -15,7 +17,8 @@ objected to were wrong, so a flag is what its objections are good for.
 With --family and --pdf an objection gets a second look before the status is lowered. A reader with the
 whole SAP is asked for a passage that specifies each missing detail, code locates every quotation it gives
 on its page, and the audit is repeated on the enlarged evidence. The status stands only when that second
-audit finds nothing missing.
+audit finds nothing missing. With --flag-only the passages found are kept in the audit record as suggested
+evidence and the recorded answer is not changed. An entry that already had a second look is written as it is.
 
     python3 -m traceability.audit --run runs/two-pass-run.jsonl > runs/two-pass-audited-run.jsonl
     python3 -m traceability.audit --run runs/agent-run.jsonl --family FAMILY_ID --pdf sap.pdf --ocr > runs/agent-audited-run.jsonl
@@ -167,16 +170,21 @@ def task(entry, output_type):
 
 
 def read(response, cited):
-    """The audit's entries with passage numbers checked, and whether a detail is left without a passage. None when unusable."""
+    """The audit's entries with passage numbers checked, and whether a detail is left without a passage. None when unusable.
+
+    Only 0 says that no cited passage specifies a detail. A number that names no cited passage, or a value that
+    is not a whole number, is a slip in the answer and says nothing about the evidence, so the answer is unusable.
+    """
     if response.stop_reason != "end_turn":
         return None
     text = next((block.text for block in response.content if block.type == "text"), None)
     try:
         answer = json.loads(text)
-        parts = [{"detail": str(item["detail"]).strip(), "passage": item["passage"] if isinstance(item["passage"], int) and 1 <= item["passage"] <= cited else 0,
-                  "why": str(item["why"]).strip(), "part_of": name}
+        parts = [{"detail": str(item["detail"]).strip(), "passage": item["passage"], "why": str(item["why"]).strip(), "part_of": name}
                  for name in ("details", "item_parts") for item in answer[name]]
     except (TypeError, ValueError, KeyError):
+        return None
+    if any(type(part["passage"]) is not int or not 0 <= part["passage"] <= cited for part in parts):
         return None
     if not any(part["part_of"] == "details" for part in parts):
         return None  # an audit that names no detail of the label has checked nothing
@@ -203,20 +211,25 @@ def audit_entry(entry, output_type, client, model, effort, on_usage=None, before
     the audit points to the supported answers most likely to be wrong, and it does not make statuses more accurate.
 
     With `sap` and `document`, an objection gets a second look: a reader with the whole SAP may add passages,
-    and the audit is repeated once on the enlarged evidence. An entry that already carries a first audit is
-    not audited again, so a second look can be added to a run that was audited without one.
+    and the audit is repeated once on the enlarged evidence. With `flag_only` those passages go to the audit
+    record as `suggested_evidence`, and the repeat audit reads a copy of the entry that carries them.
+
+    An entry that already carries a first audit is not audited again, so a second look can be added to a run
+    that was audited without one. An entry that already had a second look is finished and is returned as it is.
     """
     entry = json.loads(json.dumps(entry))
     assessment = entry["mapping"]["assessment"]
     earlier = entry.get("audit") if (entry.get("audit") or {}).get("ran") and (entry.get("audit") or {}).get("usable") else None
-    if earlier is not None and "second_look" not in earlier:
+    if earlier is not None and "second_look" in earlier:
+        return entry  # auditing it again would drop that record, or pay for a first audit a second time
+    if earlier is not None:
         # Put the answer back as it was before the first audit lowered it, and go on from that audit.
         assessment["status"] = earlier["status_before"]
         assessment["open_questions"] = [question for question in assessment["open_questions"]
                                         if not question.startswith("The cited passages do not specify: ")]
         found = {"entries": earlier["entries"], "missing": [part for part in earlier["entries"] if part["passage"] == 0],
                  "verdict": earlier.get("verdict")}
-        record = {key: value for key, value in earlier.items() if key not in ("lowered", "flagged", "missing", "findings_after")}
+        record = {key: value for key, value in earlier.items() if key not in ("lowered", "flagged", "missing", "all_details_missing", "findings_after")}
     else:
         if assessment["status"] != "supported" or not assessment["evidence"]:
             entry["audit"] = {"ran": False}
@@ -233,17 +246,23 @@ def audit_entry(entry, output_type, client, model, effort, on_usage=None, before
             located, look = second_look(entry, output_type, found["missing"], sap, document, client, model, effort, on_usage)
             record["second_look"] = look
             if located:
-                known = {passage["passage_id"] for passage in entry["retrieval"]["candidates"]}
+                # A flag changes nothing in the answer, so with flag_only the passages are added to a copy for the repeat audit.
+                enlarged = json.loads(json.dumps(entry)) if flag_only else entry
+                known = {passage["passage_id"] for passage in enlarged["retrieval"]["candidates"]}
+                added = []
                 for passage, quote in located:
                     if passage["passage_id"] not in known:
                         known.add(passage["passage_id"])
-                        entry["retrieval"]["candidates"].append(passage)
-                    assessment["evidence"].append({"passage_id": passage["passage_id"], "page": passage["page"],
-                                                   "section": passage["section"] or "Unidentified section", "quote": quote,
-                                                   "extraction": passage["extraction"]})
+                        enlarged["retrieval"]["candidates"].append(passage)
+                    added.append({"passage_id": passage["passage_id"], "page": passage["page"],
+                                  "section": passage["section"] or "Unidentified section", "quote": quote,
+                                  "extraction": passage["extraction"]})
+                enlarged["mapping"]["assessment"]["evidence"].extend(added)
+                if flag_only:
+                    look["suggested_evidence"] = added
                 if before_call is not None:
                     before_call()
-                again, usage, _ = one_audit(entry, output_type, client, model, effort, on_usage)
+                again, usage, _ = one_audit(enlarged, output_type, client, model, effort, on_usage)
                 look["audit_again"] = {"usable": again is not None, "usage": usage, **({"entries": again["entries"]} if again else {})}
                 if again is not None:
                     found = again  # the status rests on the audit of the enlarged evidence
@@ -251,6 +270,8 @@ def audit_entry(entry, output_type, client, model, effort, on_usage=None, before
         record["flagged"], record["lowered"] = bool(found["missing"]), bool(found["missing"]) and not flag_only
         if found["missing"]:
             record["missing"] = [part["detail"] for part in found["missing"]]
+            # The lowered status says part of the label is specified. Here the audit found a passage for none of it.
+            record["all_details_missing"] = all(part["passage"] == 0 for part in found["entries"] if part["part_of"] == "details")
         if found["missing"] and not flag_only:
             item_missing = [part for part in found["missing"] if part["part_of"] == "item_parts"]
             claim_missing = [part for part in found["missing"] if part["part_of"] == "details"]
@@ -308,6 +329,7 @@ def main():
                   "without_a_usable_answer": sum(record["ran"] and not record["usable"] for record in records),
                   "flagged_for_the_reviewer": sum(bool(record.get("flagged")) for record in records),
                   "lowered_to_partially_supported": sum(bool(record.get("lowered")) for record in records),
+                  "objections_with_every_detail_missing": sum(bool(record.get("all_details_missing")) for record in records),
                   "second_looks": sum("second_look" in record for record in records),
                   "kept_supported_after_a_second_look": sum("second_look" in record and not record.get("lowered") for record in records),
                   "statuses": dict(Counter(entry["mapping"]["assessment"]["status"] for entry in audited)),

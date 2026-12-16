@@ -347,6 +347,8 @@ class Family:
                     left -= len(words)
                 views[f"in_{budget}_words"] = taken
             for view, selected in views.items():
+                # A plain substring match, the published rule of score_development_retrieval.coverage.
+                # benchmark/anchor_sensitivity.py has the whole-word form.
                 matched = {anchor["passage_id"] for anchor in anchors
                            if any(page == anchor["page"] and anchor["quote"] in text for page, text in selected)}
                 totals[f"found_{view}"] += len(matched)

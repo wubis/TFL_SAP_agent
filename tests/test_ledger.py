@@ -90,6 +90,49 @@ def test_a_quotation_that_is_not_on_its_page_does_not_count():
     assert settled["claim_finding"] == "not_established" and "is not on SAP page" in settled["open_questions"][0]
 
 
+def test_a_quotation_that_failed_the_check_is_kept_out_of_the_evidence_and_listed_in_the_record():
+    wrong = item("SE", "specified", METHOD[1], "standard errors will be omitted")
+    settled, record = settle(answer([LS_MEAN, wrong], "established"), SAP)
+    assert settled["claim_finding"] == "partly_established" and settled["evidence"] == [{"page": METHOD[1], "quote": METHOD_QUOTE}]
+    assert record["quotations_not_shown"] == [[METHOD[1], "standard errors will be omitted"]]
+    assert settle(answer([LS_MEAN], "established"), SAP)[1]["quotations_not_shown"] == []
+    # In model mode the ledger decides nothing, and the quotation is carried for the citation check as before.
+    carried, record = settle(answer([LS_MEAN, wrong], "established"), SAP, "model")
+    assert [piece["quote"] for piece in carried["evidence"]] == [METHOD_QUOTE, "standard errors will be omitted"]
+    assert record["quotations_not_shown"] == [[METHOD[1], "standard errors will be omitted"]] and record["lowered_by_quotation_only"] is False
+    # Through a run, the failed quotation is no evidence item and no citation, so the record shows no unverified link for it.
+    result = list(run_ledger(FAMILY, [COMPONENT], PAGES, RULES, Client(answer([LS_MEAN, wrong], "established")), "claude-opus-5-5", "medium"))[0]
+    assert [piece["quote"] for piece in result["mapping"]["assessment"]["evidence"]] == [METHOD_QUOTE]
+    assert [check["outcome"] for check in result["baseline"]["citations"]] == ["verified"]
+
+
+def test_a_finding_lowered_only_because_a_quotation_failed_is_marked():
+    wrong = item("LS mean", "specified", METHOD[1], "least squares means will be omitted")
+    # A lone wrong quotation ends as a statement that the SAP does not have it. The mark says the ledger named nothing as missing.
+    client = Client(answer([wrong], "established"))
+    result = list(run_ledger(FAMILY, [COMPONENT], PAGES, RULES, client, "claude-opus-5-5", "medium"))[0]
+    assert result["mapping"]["assessment"]["status"] == "not_found_in_supplied_sap"
+    assert result["ledger"]["lowered"] == ["claim_finding"] and result["ledger"]["lowered_by_quotation_only"] is True
+    # A detail the ledger itself calls not specified is the other case, alone or beside a failed quotation.
+    assert settle(answer([SE_MISSING], "established"), SAP)[1]["lowered_by_quotation_only"] is False
+    assert settle(answer([wrong, SE_MISSING], "established"), SAP)[1]["lowered_by_quotation_only"] is False
+    assert settle(answer([LS_MEAN, wrong], "established"), SAP)[1]["lowered_by_quotation_only"] is True
+    # Nothing lowered: no mark, though the quotation failed.
+    assert settle(answer([LS_MEAN, wrong], "partly_established", questions=["Is SE planned?"]), SAP)[1]["lowered_by_quotation_only"] is False
+    # The mark follows the finding that was lowered, here the item.
+    week = item("Week 12", "specified", METHOD[1], "at Week 13", kind="visit_or_window")
+    settled, record = settle(answer([LS_MEAN], "established", [week], "established"), SAP)
+    assert record["lowered"] == ["applies_to_finding"] and record["lowered_by_quotation_only"] is True
+
+
+def test_a_detail_the_ledger_leaves_out_is_not_caught():
+    # Known limit: code checks the entries the model wrote. The label also states SE, and this ledger does not list it.
+    settled, record = settle(answer([LS_MEAN], "established"), SAP)
+    assert settled["claim_finding"] == "established" and record["lowered"] == [] and settled["open_questions"] == []
+    # The same answer with the detail listed as not specified is lowered.
+    assert settle(answer([LS_MEAN, SE_MISSING], "established"), SAP)[0]["claim_finding"] == "partly_established"
+
+
 class Client:
     """Stands in for anthropic.Anthropic: the first call is the assessment, the second the conflict check."""
 

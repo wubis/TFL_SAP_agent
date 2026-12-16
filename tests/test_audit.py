@@ -3,11 +3,15 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from traceability.audit import FORMAT, INSTRUCTIONS, audit_entry, read, task
 from traceability.llm_baseline import run_baseline
 from traceability.rubric import RUBRIC
 
-from conftest import METHOD, entry, findings
+from traceability.sap_text import Sap
+
+from conftest import METHOD, OTHER_VISIT, SAP_ID, SAP_VERSION, entry, findings
 from test_agent import FAMILY, METHOD_QUOTE, PAGES, RULES
 
 COMPONENT = entry("ls-mean", "table_row", "Change from baseline, LS mean (SE)")["component"]
@@ -58,11 +62,10 @@ def test_the_auditor_is_shown_the_cited_passages_and_the_rule_and_not_the_sap():
 
 
 def test_a_detail_with_no_passage_lowers_the_status_and_becomes_an_open_question():
-    client = Client({"details": [part("LS mean", 1), part("SE", 0)], "item_parts": [part("Week 12", 7)], "verdict": "a_detail_is_not_specified"})
+    client = Client({"details": [part("LS mean", 1), part("SE", 0)], "item_parts": [part("Week 12", 0)], "verdict": "a_detail_is_not_specified"})
     after = audit_entry(recorded(), "table", client, "claude-opus-5-5", "medium")
     assessment = after["mapping"]["assessment"]
-    assert assessment["status"] == "partially_supported"
-    # A passage number that was not cited counts as no passage.
+    assert assessment["status"] == "partially_supported" and after["audit"]["all_details_missing"] is False
     assert assessment["open_questions"] == ["The cited passages do not specify: SE.", "The cited passages do not specify: Week 12."]
     assert after["audit"]["findings_after"] == {"claim_finding": "partly_established", "applies_to_finding": "not_established"}
     assert after["audit"]["status_before"] == "supported" and after["audit"]["usage"] == {"input_tokens": 700, "output_tokens": 90}
@@ -132,3 +135,72 @@ def test_with_flag_only_the_answer_stands_and_the_objection_is_kept_for_the_revi
     # Without it the same objection lowers the status, as before, and is counted as a flag too.
     lowered = audit_entry(recorded(), "table", Client(objection), "claude-opus-5-5", "medium")
     assert lowered["mapping"]["assessment"]["status"] == "partially_supported" and lowered["audit"]["flagged"] and lowered["audit"]["lowered"]
+
+
+OBJECTION = {"details": [part("LS mean", 1), part("SE", 0)], "item_parts": [], "verdict": "a_detail_is_not_specified"}
+SD_QUOTE = "will be summarized with means and standard deviations"
+LOOK = {"found": [{"detail": "SE", "specified": True, "page": OTHER_VISIT[1], "quote": SD_QUOTE, "why": "The rule names it."}]}
+CONTENT = {"details": [part("LS mean", 1), part("SE", 2)], "item_parts": [], "verdict": "every_detail_specified"}
+
+
+def whole_sap():
+    return Sap({"document_id": SAP_ID, "version": SAP_VERSION}, PAGES)
+
+
+@pytest.mark.parametrize("repeat", [CONTENT, OBJECTION])
+def test_with_flag_only_a_second_look_leaves_the_answer_alone_and_keeps_its_passages_as_a_suggestion(repeat):
+    sap, before = whole_sap(), recorded()
+    client = Client(OBJECTION, LOOK, repeat)
+    after = audit_entry(before, "table", client, "claude-opus-5-5", "medium", sap=sap, document=sap.document(), flag_only=True)
+    assert after["mapping"] == before["mapping"] and after["retrieval"] == before["retrieval"]
+    look = after["audit"]["second_look"]
+    assert [(item["page"], item["quote"]) for item in look["suggested_evidence"]] == [(OTHER_VISIT[1], SD_QUOTE)]
+    # The repeat audit still read the enlarged evidence, and its answer decides the flag.
+    assert len(json.loads(client.calls[2]["messages"][0]["content"])["cited_passages"]) == 2
+    assert after["audit"]["flagged"] is (repeat is OBJECTION) and after["audit"]["lowered"] is False
+    # Without flag_only the passages go into the answer, as before, and the record holds no suggestion.
+    changed = audit_entry(before, "table", Client(OBJECTION, LOOK, repeat), "claude-opus-5-5", "medium", sap=sap, document=sap.document())
+    assert len(changed["mapping"]["assessment"]["evidence"]) == 2 and "suggested_evidence" not in changed["audit"]["second_look"]
+
+
+@pytest.mark.parametrize("repeat, status", [(OBJECTION, "partially_supported"), (CONTENT, "supported")])
+def test_an_entry_that_already_had_a_second_look_is_returned_as_it_is_with_no_call(repeat, status):
+    sap = whole_sap()
+    first = audit_entry(recorded(), "table", Client(OBJECTION, LOOK, repeat), "claude-opus-5-5", "medium", sap=sap, document=sap.document())
+    assert first["mapping"]["assessment"]["status"] == status and "second_look" in first["audit"]
+    for extra in ({}, {"sap": sap, "document": sap.document()}):
+        client = Client()
+        assert audit_entry(first, "table", client, "claude-opus-5-5", "medium", **extra) == first and client.calls == []
+
+
+@pytest.mark.parametrize("passage", [2, -1, True, "1", 1.0, None])
+def test_a_passage_number_that_names_no_cited_passage_makes_the_audit_unusable(passage):
+    body = {"details": [part("LS mean", 1), {"detail": "SE", "passage": passage, "why": "As quoted."}], "item_parts": [],
+            "verdict": "every_detail_specified"}
+    assert read(reply(body), 1) is None
+    # The status is left alone. A slip in the audit's answer is no finding that the evidence is missing.
+    after = audit_entry(recorded(), "table", Client(body), "claude-opus-5-5", "medium")
+    assert after["mapping"]["assessment"]["status"] == "supported" and after["audit"]["usable"] is False
+    assert "flagged" not in after["audit"]
+    assert [entry["passage"] for entry in read(reply(OBJECTION), 1)["entries"]] == [1, 0]  # 0 and a cited number are the two valid answers
+
+
+def test_an_objection_with_no_detail_specified_still_lowers_to_partially_supported_and_is_marked():
+    nothing = {"details": [part("LS mean", 0), part("SE", 0)], "item_parts": [], "verdict": "a_detail_is_not_specified"}
+    after = audit_entry(recorded(), "table", Client(nothing), "claude-opus-5-5", "medium")
+    # The rule that produced the recorded audit rows is kept. The mark tells a reviewer that no part of the label had a passage.
+    assert after["mapping"]["assessment"]["status"] == "partially_supported"
+    assert after["audit"]["findings_after"]["claim_finding"] == "partly_established" and after["audit"]["all_details_missing"] is True
+    flagged = audit_entry(recorded(), "table", Client(nothing), "claude-opus-5-5", "medium", flag_only=True)
+    assert flagged["mapping"]["assessment"]["status"] == "supported" and flagged["audit"]["all_details_missing"] is True
+    # Only the item part is missing: the label's own details all have a passage.
+    item_only = {"details": [part("LS mean", 1)], "item_parts": [part("Week 12", 0)], "verdict": "a_detail_is_not_specified"}
+    assert audit_entry(recorded(), "table", Client(item_only), "claude-opus-5-5", "medium")["audit"]["all_details_missing"] is False
+    fine = {"details": [part("LS mean", 1)], "item_parts": [], "verdict": "every_detail_specified"}
+    assert "all_details_missing" not in audit_entry(recorded(), "table", Client(fine), "claude-opus-5-5", "medium")["audit"]
+
+
+def test_the_message_holds_the_first_readers_claim_finding_and_rationale():
+    sent = task(recorded(), "table")
+    assert set(sent["reviewer"]) == {"claim", "applies_to", "applies_to_finding", "rationale"}
+    assert sent["reviewer"]["rationale"] == "The SAP prescribes LS means and standard errors."

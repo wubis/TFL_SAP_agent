@@ -12,6 +12,8 @@ Status on November 30, 2026. A teammate's review of the pull request found two f
 
 Status on December 1, 2026. Richa Singh reviewed the reference answers, and the team confirmed them as the ground truth. Section 5.10 applies her development decisions and gives the current development numbers, from runs made after two proposed display conventions were taken out of force. Some held-out answers were exposed to development that day, and section 8 sets out how that is handled. Her held-out decisions are to be applied by a person who is not tuning the agent, as section 8 describes.
 
+Status on December 16, 2026. An outside review of December 16, 2026 was checked claim by claim against the committed reports. Section 8 gained a subsection on readings of the held-out result that the numbers do not support, and sections 3, 5.10, and 8 gained corrections. No score changed.
+
 ## 1. Question
 
 Can an agent link individual components of table, figure, and listing (TFL) shells to the statistical analysis plan (SAP) passages that support them, so reviewers can inspect the basis for each reporting specification?
@@ -69,7 +71,7 @@ Reference annotations were written and source-audited by AI annotators. ANB020-0
 | Hybrid retrieval | The same | BM25 and embedding rankings combined by reciprocal rank fusion, with a local embedding model. | Run on development with two models |
 | General-purpose LLM | One component, the whole paired SAP as text, display conventions | One model call. No tools, no quote check before the answer is accepted, no retry. Records the same two findings as the agent, and code derives the status. | Run on development, 3 runs |
 | Agent | One component, the whole paired SAP as cached text, first candidates from BM25 as pointers, display conventions | One model with three lookup tools and a submit tool. It records two findings and code derives the status. Code locates every quotation on its cited page. At most 6 lookups and 2 submissions per component, then needs review. A second call checks answers that found support for a conflict with the SAP. | Run on development, 3 runs |
-| Two-pass LLM | The same as the general-purpose LLM | The general-purpose LLM's one call, then the agent's conflict check on answers that found support. No tools, no lookups, and no second attempt at a rejected answer. It separates what the second call adds from what the agent's loop adds. | Run on development, 3 runs |
+| Two-pass LLM | The same as the general-purpose LLM | The general-purpose LLM's one call, then the agent's conflict check on answers that found support. No tools, no lookups, and no second attempt at a rejected answer. It separates what the second call adds from what the agent's loop adds. The agent also differs in where the SAP is placed, in being shown BM25 first candidates, in its instructions, and in answering through a tool, so the comparison measures that whole package and not lookups alone. | Run on development, 3 runs |
 | Assessor only | One component, the top candidates | One model call on retrieved candidates with a quote check and one retry. An ablation of the agent without lookups. | Written, not run |
 
 All three language-model systems use the same model at the same effort, which the team confirmed for a fair comparison. Each logs the model, full prompt, output, and token usage of every call, and every run file records its settings and a fingerprint of the code that produced it. The settings to freeze are in `benchmark/evaluation-config.draft.json`. The limits of 8 first candidates, 6 lookups, and 2 submissions were set as defaults before any model run and have not been tuned on any family. The instructions, the two-finding rubric, the whole-SAP context, and the conflict check were all developed on the development families after reading mistakes there, as section 5.6 describes.
@@ -478,8 +480,8 @@ A review of the benchmark revision then found that the two display conventions m
 | --- | --- | --- | --- | --- | --- | --- |
 | Keyword search (BM25, 10 candidates) | not applicable | 82/121 | not applicable | 37/66 | none cited | none |
 | General-purpose LLM | 74, 74, 73 of 82 | 106, 104, 104 of 121 | 83, 83, 85 | 55, 53, 54 of 66 | 0, 1, 0 | about $2.00 |
-| Two-pass LLM | 78, 77, 75 | 107, 108, 107 | 87, 87, 87 | 54, 55, 54 | 0, 0, 0 | about $3.20 |
-| Agent | 77, 77, 76 | 108, 109, 108 | 89, 89, 88 | 55, 56, 56 | 0, 0, 0 | about $4.70 |
+| Two-pass LLM | 78, 77, 75 | 107, 108, 107 | 87, 87, 87 | 54, 55, 54 | 0, 0, 0 | about $3.20 as a mean: $3.94 on the first run, which wrote the prompt cache, then $2.87 and $2.90 |
+| Agent | 77, 77, 76 | 108, 109, 108 | 89, 89, 88 | 55, 56, 56 | 0, 0, 0 | about $4.70 as a mean: $5.95 on the first run, then $4.04 and $4.02 |
 
 | Comparison | Difference, each run against each run | Only the first gets right, by majority of runs | Only the second | Sign test p |
 | --- | --- | ---: | ---: | ---: |
@@ -499,6 +501,12 @@ A review of the benchmark revision then found that the two display conventions m
 | ANB020-004 | 64 | 59, 59, 59 | 63, 63, 62 | 63, 63, 63 |
 | TARVA | 7 | 5, 5, 5 | 5, 5, 5 | 5, 5, 5 |
 | APRIL | 11 | 10, 10, 9 | 10, 9, 8 | 9, 9, 8 |
+
+Added December 16, 2026. Three notes on these tables, none of which changes a count.
+
+- Trial weight. ANB020-004 supplies 64 of the 82 components. Weighting the three trials equally gives 83.8%, 83.7%, and 82.9% for the general-purpose LLM, the two-pass LLM, and the agent, against 89.8%, 93.5%, and 93.5% pooled. The pooled figure remains the reported measure, and the equal-weight figure is a sensitivity measure. TARVA has seven components, so one of its components moves the equal-weight figure by almost five points.
+- Cost. The general-purpose LLM's three runs all read an existing prompt cache and wrote none. The first run of the two-pass LLM and of the agent wrote the cache (135,652 and 314,767 tokens), so the three means in the cost column are not on an equal footing. Section 8 gives the costs by run.
+- By reference answer. The generated report of this step, `results/development-2026-12-01-reviewed/report.md`, ends its paragraph on reference answers with "On the other three classes the three systems are within one component of each other." That holds for supported and not found. On partially supported the one-pass LLM has 21 of 22 in every run, and the two-pass LLM and the agent average 19.7, with single runs as low as 18. The table above has the counts. The generated file is left as it was written.
 
 The earlier runs scored against the same reviewed references, statuses correct of 82:
 
@@ -594,11 +602,80 @@ One run of each system on the 82 components of the three held-out trials, from t
 
 By what development saw of the answers: on the 18 components whose answers were exposed, the agent has 14, the two-pass LLM 15, and the general-purpose LLM 14. On the 64 others each has 59. TAPS-2, the one trial with no exposed answer, is the first trial column above.
 
-By reference answer, of 60 supported, 14 partially supported, 6 not found, and 2 needs review: every system has 59 of 60 supported and 8 of 14 partially supported. Not found is 4, 5, and 5 of 6 in the order of the table. Needs review is 2, 2, and 1 of 2. The partially supported class is the weak one for every system: four to six of those labels are called supported.
+By reference answer, of 60 supported, 14 partially supported, 6 not found, and 2 needs review: every system has 59 of 60 supported and 8 of 14 partially supported. Not found is 4, 5, and 5 of 6 in the order of the table. Needs review is 2, 2, and 1 of 2. The partially supported class is the weak one for every system: the agent calls six of those labels supported, the general-purpose LLM five and one not found, and the two-pass LLM four and two not found.
 
-What the run supports. The three systems are within one component of each other on status. On development the second call added about three correct statuses of 82. Here it adds one, on a needs-review component of E-SEE where the conflict check changed the status, and the agent adds none over one call. One run of a system on development differed from another by up to three components, so this run does not rank the systems. The agent cites more of the reference evidence than the other two, 102 passages against 97 and 96. No system produced a quotation that was not on its page.
+What the run supports. The three systems are within one component of each other on status. On development the second call added about three correct statuses of 82. Here it adds one, on a needs-review component of E-SEE where the conflict check changed the status, and the agent adds none over one call. One run of a system on development differed from another by up to three components, so this run does not rank the systems, and a difference of one component in one run does not show that they are equivalent. The agent cites more of the reference evidence than the other two, 102 passages against 97 and 96. It also proposes more links, 265 against 240 and 235, and a smaller share of them match a reference passage: 111 of 265 (42%) against 106 of 240 (44%) and 101 of 235 (43%). At the quotation level, where the quotation itself must overlap the reference anchor, complete evidence is 38, 32, and 32 of 76 in the order of the table. No system produced a quotation that was not on its page. The subsection below sets out what these figures do not support.
 
-Estimated API cost of the twelve runs: $16.12.
+Estimated API cost of the twelve runs: $16.12. By system, over the three trials: $6.98 for the agent, $5.70 for the two-pass LLM, and $3.44 for the general-purpose LLM.
+
+### Readings of the held-out result that the numbers do not support
+
+Added December 16, 2026, after an outside review of that date. Every figure below is in `results/held-out-2026-12-02/report.json`, the run summaries beside it, or the development report of section 5.10. No score changed. Systems are in the order of the table above.
+
+"The agent finds more evidence." It cites more, and about the same share of what it cites matches.
+
+| Held-out, all 82 components | Agent | Two-pass LLM | General-purpose LLM |
+| --- | ---: | ---: | ---: |
+| Quotations proposed | 265 | 240 | 235 |
+| In a reference passage (passage level) | 111 (42%) | 106 (44%) | 101 (43%) |
+| Overlapping no reference anchor (quotation level) | 171 (65%) | 152 (63%) | 150 (64%) |
+| On components whose reference has no evidence | 8 | 2 | 3 |
+| Reference passages found, of 147 | 102 | 97 | 96 |
+| Reference passages a quotation overlaps, of 147 | 93 | 87 | 85 |
+| Components with all evidence, of 76, passage level | 45 | 40 | 39 |
+| Components with all evidence, of 76, quotation level | 38 | 32 | 32 |
+
+Against the two-pass LLM the agent has 25 more quotations, 5 more reference passages, and 19 more quotations that overlap no anchor. Nobody has adjudicated those quotations, so they may be valid alternatives or beside the point. Verification says the words are on the cited page. It does not say they carry the claim. A measure that allows each system the same number of citations for a label would need the run files, which are no longer available. For the same reason no count of components with both the status and the evidence right can be given.
+
+"The lead comes from the agent's lookups." The lead sits mostly in one trial, and the agent made no lookup there.
+
+| Trial | Components | Reference passages found: agent, two-pass, general-purpose | All evidence, quotation level | Agent's searches | Agent's model calls |
+| --- | ---: | --- | --- | ---: | ---: |
+| MARCH-PFIC | 41 | 43, 42, 43 of 76 | 15, 13, 14 | 6 | 84 |
+| E-SEE | 33 | 52, 48, 47 of 60 | 21, 16, 16 | 0 | 66 |
+| TAPS-2 | 8 | 7, 7, 6 of 11 | 2, 3, 2 | 7 | 22 |
+| All | 82 | 102, 97, 96 of 147 | 38, 32, 32 | 13 | 172 |
+
+Of the agent's five extra reference passages over the two-pass LLM, four are on E-SEE, one is on MARCH-PFIC, and none is on TAPS-2. The agent made 13 searches over the 82 components and no other lookup, against 39 to 44 searches in each development run. On E-SEE it made none. So the lead there does not come from lookups. The agent also differs from the two-pass LLM in where the SAP is placed, in the BM25 first candidates it is shown, in its instructions, in answering through a tool, and in its second attempt, and one run cannot separate these from each other or from the variation between runs.
+
+"About 90% correct on every kind of label." The total is carried by the supported class.
+
+| Reference answer | Components | Agent | Two-pass LLM | General-purpose LLM |
+| --- | ---: | ---: | ---: | ---: |
+| supported | 60 | 59 | 59 | 59 |
+| partially supported | 14 | 8 | 8 | 8 |
+| not found in the supplied SAP | 6 | 4 | 5 | 5 |
+| needs review | 2 | 2 | 2 | 1 |
+| All | 82 | 73 | 74 | 73 |
+| Mean of the four class recalls, a sensitivity measure | | 81% | 85% | 72% |
+
+Answering supported for every component would score 60 of 82. The needs-review class has two components, so one component there moves the mean of class recalls by 12.5 points. Statuses correct of 82 remains the reported measure.
+
+"The result is from an independent held-out set." The report keeps three groups apart.
+
+| Group | Components | Agent | Two-pass LLM | General-purpose LLM |
+| --- | ---: | ---: | ---: | ---: |
+| Answers exposed to development | 18 | 14 | 15 | 14 |
+| Answers not directly exposed | 64 | 59 | 59 | 59 |
+| TAPS-2, the trial with no exposed answer (part of the 64) | 8 | 7 | 7 | 7 |
+
+The two-pass LLM's lead of one component is inside the 18 exposed components. Of the 64, 56 are in the two trials whose other answers were exposed, and share a SAP with them. The 64 are not an independent set, as the plan below says.
+
+"The systems are statistically tied." No test here shows a tie. The exact sign test in `benchmark/compare_runs.py` counts only the components that one system gets right and the other wrong. The 82 does not enter it. With none lost it needs six gained for p below 0.05 (six gives 0.031, five gives 0.0625), and more when some are lost (eight gained and one lost gives 0.039). It treats components as independent. A result inside that bar is a difference too small to detect on these trials. It is not a finding of equivalence, for which no margin was set.
+
+"82 components are 82 observations." They are three trials: 41, 33, and 8 components, each set sharing one SAP and its shells. Many components share a reference passage, and the 147 reference anchors are 42 distinct passages. Each system ran once. No interval is reported for these reasons (section 4).
+
+"The agent costs about 1.4 times the two-pass LLM." The ratio depends on which run wrote the prompt cache.
+
+| Estimated cost of one run of 82 components | General-purpose LLM | Two-pass LLM | Agent |
+| --- | ---: | ---: | ---: |
+| Held-out, the one run | $3.44 | $5.70 | $6.98 |
+| Held-out, model calls | 82 | 156 | 172 |
+| Development, first run | $1.98 | $3.94 | $5.95 |
+| Development, second and third runs | $1.99, $2.00 | $2.87, $2.90 | $4.04, $4.02 |
+| Development, cache tokens written in the first run | 0 | 135,652 | 314,767 |
+
+On held-out each system wrote its own cache, so those three figures are on one footing: the agent cost about twice the general-purpose LLM and about 1.2 times the two-pass LLM. On development the general-purpose LLM never paid for a cache write, and the first run of the other two did. These are estimates at list prices from the run summaries.
 
 ### How it was run, and where that departs from the plan below
 
@@ -607,6 +684,8 @@ Estimated API cost of the twelve runs: $16.12.
 - All 18 held-out entries of the reviewer's file were applied as written. One of them needed an open question the file did not give. It was written from the reviewer's own reason, is in `benchmark/held_out/review-2026-12-01-supplement.jsonl`, and affects no score. It had not been read by the reviewer when the test ran; Justin subsequently confirmed her approval during closeout.
 - The sign-off of the three held-out trials is recorded under Richa Singh's name with the date December 2, on Kareem Malhis's report. She did not run the command herself.
 - TAPS-2 fails the validator's check against its SAP file on two of its seven anchors. Its SAP is a typeset article whose text layer writes fi as one ligature character. One recorded span is five characters off. One quotation is spelled with plain letters, so no cited passage can contain it in the text the systems and the evaluation read. That is one of the 42 distinct held-out anchors, and it counts against every system alike. The records were left as reviewed, and no system file was changed to read ligatures.
+- The record gives the start of the run as 2026-12-03T03:30Z. That is the evening of December 2 in US time, which is the date this report uses.
+- The runner's guard against a second run is the record file in the checkout. As run on December 2, the check for the file and the writing of it were separate steps, and a SAP PDF that could not be read would have failed after the record was written and been recorded as a failure after the references were opened, though no reference had been read. Neither happened. The repository holds one recorded official evaluation, and nothing outside the checkout enforces that there was only one.
 - The freeze tag was initially present only in the checkout that made the run. Closeout published `evaluation-freeze-2026-12-02` at the original commit `105b3e5`.
 
 ### Presentation closeout
@@ -648,7 +727,7 @@ Before it opens any held-out reference, the runner checks that:
 - the protected files are unchanged since the freeze and the current commit is tagged. They are the agent package, the schema, every benchmark script and record including the reference annotations, the manifest, and the pinned dependencies;
 - every held-out family's annotations are signed off by someone other than the annotator;
 - runs were given for exactly the systems the frozen file names, one per held-out family, each covering exactly the components in the inventory. The draft configuration names four: keyword search, the general-purpose LLM, the two-pass LLM, and the agent;
-- each run file's recorded model, effort, limits, retrieval, OCR setting, and code fingerprint equal the frozen ones, and the frozen model served every call;
+- each run file's recorded model, effort, limits, retrieval, OCR setting, and code fingerprint equal the frozen ones, and no call is recorded as served by another model. As run on December 2, a record that named no served model was not refused, and coverage compared component IDs only, so a changed label under the same ID would have passed;
 - the SAP PDF was supplied for every family, so quotations and passage text are checked against the source and not against what a run file claims.
 
 It writes `benchmark/final-evaluation-record.json` before the references are opened and updates it with the full results. Whether the run completes or fails after that point, it will not run again while the record exists. The fingerprint depends only on the protected files, so runs made after the frozen file is committed still match. These checks guard against mistakes. They cannot stop someone who edits the checks themselves.

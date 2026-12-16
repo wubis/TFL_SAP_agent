@@ -28,10 +28,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from benchmark.score_development_mappings import evidence_facts, places, sap_sources, trusted_sources  # noqa: E402
+from benchmark.score_development_mappings import (development_references, evidence_facts, places,  # noqa: E402
+                                                  sap_sources, trusted_sources)
 from benchmark.score_development_retrieval import coverage, read_records  # noqa: E402
 from traceability.quotes import _inside, find_whole, too_short  # noqa: E402
-from traceability.review import load_run, read_jsonl  # noqa: E402
+from traceability.review import load_run  # noqa: E402
 
 
 def whole_places(needle, text):
@@ -153,9 +154,9 @@ def main():
         parser.error("Select a development family")
     if not args.run and not args.retrieval:
         parser.error("Give --run, --retrieval, or both")
-    path = ROOT / "benchmark" / "development" / args.family / "reference-annotations.jsonl"
     try:
-        references = {record["component_id"]: record for record in read_jsonl(path)}
+        # The references are opened by the scorer's own reader, which reads the development partition only.
+        references = development_references(args.family)
         if args.run:
             sap = sap_sources(family, args.pdf) if args.pdf else None
             print(json.dumps({"input": str(args.run), **run_sensitivity(load_run(args.run), references, sap)}))

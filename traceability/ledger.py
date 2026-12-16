@@ -142,6 +142,11 @@ def settle(answer, sap, mode="veto"):
     mode "model": the model's own two findings stand. mode "ledger": the findings follow from the entries
     alone, where there are entries. mode "veto": the model's findings stand unless the ledger does not
     bear them out, and then they are lowered. A conflict in the ledger counts in every mode but "model".
+
+    A quotation that was not found on its page is kept out of the evidence and listed in the record under
+    `quotations_not_shown`. In mode "model" the ledger decides nothing, so there every quotation is carried.
+    A finding can be lowered because a quotation failed the check while the ledger names no detail as missing.
+    The SAP may still specify the detail, so the record marks that case as `lowered_by_quotation_only`.
     """
     if mode not in MODES:
         raise ValueError(f"Unknown mode {mode!r}")
@@ -173,7 +178,8 @@ def settle(answer, sap, mode="veto"):
                     questions.append(f"The SAP prescribes something else for {entry['detail']!r}: {entry['sap_says']}")
     evidence, seen = [], set()
     if final["claim_finding"] != "not_established":
-        quoted = [(entry["page"], entry["quote"]) for entry in (*claim_entries, *item_entries) if entry["finding"] in ("specified", "differs")]
+        quoted = [(entry["page"], entry["quote"]) for entry in (*claim_entries, *item_entries)
+                  if (entry["finding"] if mode == "model" else entry["counts_as"]) in ("specified", "differs")]
         further = [(piece.get("page"), " ".join(str(piece.get("quote", "")).split())) for piece in answer.get("evidence") or []]
         for page, quote in (*quoted, *further):
             if quote and isinstance(page, int) and page > 0 and (page, quote) not in seen:
@@ -182,8 +188,13 @@ def settle(answer, sap, mode="veto"):
     settled = {"claim": answer["claim"], "claim_finding": final["claim_finding"], "applies_to": answer["applies_to"],
                "applies_to_finding": final["applies_to_finding"], "rationale": answer["rationale"], "evidence": evidence,
                "open_questions": list(dict.fromkeys(questions)), "convention_ids": answer["convention_ids"]}
+    counts = {key: {entry["counts_as"] for entry in entries}
+              for key, entries in (("claim_finding", claim_entries), ("applies_to_finding", item_entries))}
     record = {"mode": mode, "claim_entries": claim_entries, "applies_to_entries": item_entries, "model_findings": said,
-              "ledger_findings": ledger, "findings": final, "lowered": lowered}
+              "ledger_findings": ledger, "findings": final, "lowered": lowered,
+              "lowered_by_quotation_only": any("not_shown" in counts[key] and not counts[key] & {"not_specified", "differs"} for key in lowered),
+              "quotations_not_shown": [[entry["page"], entry["quote"]] for entry in (*claim_entries, *item_entries)
+                                       if entry["counts_as"] == "not_shown"]}
     return settled, record
 
 
@@ -301,7 +312,9 @@ def main():
     finally:
         # Calls already made are paid for whether or not the run finishes.
         lowered = Counter(key for entry in entries for key in (entry.get("ledger") or {}).get("lowered", []))
-        totals = {**summarize(entries, args.model, args.effort), "ledger": {"mode": args.mode, "findings_lowered": dict(lowered)},
+        slips = sum(bool((entry.get("ledger") or {}).get("lowered_by_quotation_only")) for entry in entries)
+        totals = {**summarize(entries, args.model, args.effort),
+                  "ledger": {"mode": args.mode, "findings_lowered": dict(lowered), "answers_lowered_by_quotation_only": slips},
                   **spend.report(), "components_not_run": len(components) - len(entries)}
         report = json.dumps(totals, indent=1)
         if args.summary:

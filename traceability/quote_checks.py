@@ -8,7 +8,7 @@ as separate measures. They change no status, no link, and no published figure.
 
 from traceability.quotes import _inside, find_whole
 
-SIGNS = "-−+.<>≤≥"  # a sign, a decimal point, or a comparison in front of a digit belongs to the number
+SIGNS = "-\u2212+.<>\u2264\u2265"  # a sign, a decimal point, or a comparison in front of a digit belongs to the number
 
 
 def strict_find(quote, text):

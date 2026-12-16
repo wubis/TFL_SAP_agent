@@ -1,4 +1,9 @@
-"""Score development citation and evidence-group coverage from saved retrieval results."""
+"""Score development citation and evidence-group coverage from saved retrieval results.
+
+An anchor is found when a candidate on the reference page contains it as a plain substring. Candidate
+text is taken from the results file and is not rebuilt from the SAP. benchmark/anchor_sensitivity.py
+gives the whole-word count, and benchmark/evidence_validation.py compares candidate text with the SAP PDF.
+"""
 
 import argparse
 import json

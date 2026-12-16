@@ -1,10 +1,11 @@
 import copy
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
 
-from conftest import METHOD, cited
+from conftest import METHOD, POPULATION, cited
 from test_score_mappings import references
 
 spec = importlib.util.spec_from_file_location(
@@ -103,3 +104,69 @@ def test_majority_needs_more_than_half_of_the_runs():
     right, wrong = {"a": {"status_correct": True}}, {"a": {"status_correct": False}}
     assert compare_runs.majority([right, right, wrong]) == {"a": True}
     assert compare_runs.majority([right, wrong]) == {"a": False}  # a tie is not a majority
+
+
+def development_folder(tmp_path, monkeypatch, families=("TEST", "TEST-2")):
+    """A fictional manifest and reference files for compare(), in a temporary folder."""
+    for family_id in families:
+        folder = tmp_path / "benchmark/development" / family_id
+        folder.mkdir(parents=True)
+        (folder / "reference-annotations.jsonl").write_text("".join(json.dumps(r) + "\n" for r in references().values()))
+    monkeypatch.setattr(compare_runs, "ROOT", tmp_path)
+    return {"families": [{"family_id": family_id, "partition": "development"} for family_id in families]}
+
+
+def test_the_same_label_and_family_twice_is_refused_whatever_the_order(entries, tmp_path, monkeypatch):
+    manifest = development_folder(tmp_path, monkeypatch)
+    wrong = copy.deepcopy(entries)
+    wrong[0]["mapping"]["assessment"] = {"status": "needs_review", "rationale": "x", "evidence": [], "convention_ids": [],
+                                         "open_questions": ["y"]}
+    good, bad = tmp_path / "good.jsonl", tmp_path / "bad.jsonl"
+    for path, items in ((good, entries), (bad, wrong)):
+        path.write_text("".join(json.dumps(item) + "\n" for item in items))
+    for order in ((good, bad), (bad, good)):
+        with pytest.raises(ValueError, match="Two runs were given for agent on TEST"):
+            compare_runs.compare(manifest, [("agent", "TEST", order[0]), ("agent", "TEST", order[1])])
+    # One label on two families, and two labels on one family, are what the comparison is for.
+    results = compare_runs.compare(manifest, [("agent", "TEST", good), ("agent", "TEST-2", good), ("other", "TEST", bad),
+                                              ("other", "TEST-2", bad)])
+    assert results["systems"]["agent"]["components"] == 3 and results["comparisons"]["other"]["broken"] == ["TEST-TABLE-1:ls-mean"]
+    assert "families_by_system" not in results and "did not run the same components" not in compare_runs.markdown(results)
+
+
+def test_systems_that_ran_different_components_are_compared_with_a_note(entries, tmp_path, monkeypatch):
+    manifest = development_folder(tmp_path, monkeypatch)
+    # The second family's components carry other IDs, as two real trials would.
+    other_ids = lambda text: text.replace("TEST-TABLE-1", "TEST-TABLE-2")
+    path = tmp_path / "benchmark/development/TEST-2/reference-annotations.jsonl"
+    path.write_text(other_ids(path.read_text()))
+    first, second = tmp_path / "first.jsonl", tmp_path / "second.jsonl"
+    first.write_text("".join(json.dumps(item) + "\n" for item in entries))
+    second.write_text(other_ids(first.read_text()))
+    results = compare_runs.compare(manifest, [("base", "TEST", first), ("base", "TEST-2", second), ("new", "TEST", first)])
+    assert (results["systems"]["base"]["components"], results["systems"]["new"]["components"]) == (6, 3)
+    assert results["comparisons"]["new"]["shared_components"] == 3
+    assert results["families_by_system"] == {"base": ["TEST", "TEST-2"], "new": ["TEST"]}
+    text = compare_runs.markdown(results)
+    assert "These systems did not run the same components" in text and "uses only the components both systems ran" in text
+
+
+def test_the_verified_quotation_column_is_named_for_the_passage_level_check_it_reports(entries):
+    """A link cites one passage and quotes another passage of the same page. The page holds the words. The cited passage does not."""
+    crossed = copy.deepcopy(entries)
+    crossed[0]["retrieval"]["candidates"].append(
+        {"passage_id": "TEST-SAP-v1:p9:2", "page": 9, "text": "Sensitivity analyses repeat the model on observed cases."})
+    crossed[0]["mapping"]["assessment"]["evidence"][1] = {"passage_id": METHOD[0], "page": 9, "section": "7.2",
+                                                          "quote": "repeat the model on observed cases"}
+    scores = compare_runs.component_scores(crossed, references())
+    assert (scores["TEST-TABLE-1:ls-mean"]["citations"], scores["TEST-TABLE-1:ls-mean"]["unverified"]) == (2, 1)
+    text = compare_runs.markdown({"systems": {"run": compare_runs.totals(scores)}, "comparisons": {}})
+    assert "| Quotations verified in the cited passage |" in text and "on the cited page |" not in text
+    assert "| 1/2 (50%) | 0 |" in text
+    assert "`benchmark/evaluate.py` reports the page-level check" in text
+    # The page-level check of evaluate.py accepts the same link, so the two counts are different measures.
+    spec = importlib.util.spec_from_file_location("evaluate", Path(__file__).resolve().parents[1] / "benchmark/evaluate.py")
+    evaluate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluate)
+    page_text = {4: POPULATION[3], 9: METHOD[3] + " Sensitivity analyses repeat the model on observed cases."}
+    assert evaluate.citation_counts(crossed, ({}, page_text)) == {"citations": 2, "verified_citations": 2}

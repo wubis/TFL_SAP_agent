@@ -54,7 +54,7 @@ def steps(result):
 
 def test_a_quotation_can_start_inside_a_signed_decimal_or_compared_number():
     """Known defect of frozen quotes.py: a sign, a leading decimal point, or a comparison is not part of the number."""
-    for text in ("-5 mg daily", ".5 mg daily", "<5 mg daily", "≥5 mg daily", "+5 mg daily", "change of −5 mg daily"):
+    for text in ("-5 mg daily", ".5 mg daily", "<5 mg daily", "\u22655 mg daily", "+5 mg daily", "change of \u22125 mg daily"):
         assert quotes.find_whole("5 mg daily", text) >= 0
         assert strict_find("5 mg daily", text) == -1  # the added check refuses it
     assert quotes.find_whole("0.05", "p<0.05") == 2 and strict_find("0.05", "p<0.05") == -1
@@ -197,7 +197,7 @@ def test_a_sentence_that_starts_with_a_number_and_a_capital_is_read_as_a_heading
     assert passages("10 Patients discontinued before Week 12.") == []  # with nothing after it there is no passage
     # It stays searchable through the section. It can be quoted from the page and not from the passage.
     index = SapIndex(SAP, one_page(page))
-    assert [found["passage_id"] for found in index.search("discontinued")] == [passage.passage_id]
+    assert [found["section"] for found in index.search("discontinued")] == [passage.section]
     assert quotes.find_whole("Patients discontinued", passage.text) == -1
     assert Sap(SAP, one_page(page)).check(1, "Patients discontinued")[0] == "verified"
 
@@ -219,7 +219,7 @@ def test_a_text_page_with_few_words_of_its_own_is_replaced_by_recognized_text(mo
     pages = list(retrieval._extract(pdf, 1, 3, True))
     assert [method for _, _, _, method in pages] == ["pdf_text", "ocr", "pdf_text"]
     assert pages[1][2] == "Zorblax doses: 0.025 mq, 1O mg, 20 mg."  # the text layer is not kept and not compared
-    assert next(retrieval.segment_pages("S", pages[1:2])).passage_id == "S:ocr:p1:1"
+    assert next(retrieval.segment_pages("S", pages[1:2])).passage_id == "S:p2:ocr:1"
 
 
 def test_only_keyword_retrieval_compares_the_shell_version():

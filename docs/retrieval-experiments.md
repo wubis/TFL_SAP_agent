@@ -2,7 +2,9 @@
 
 December 3, 2026. The systems rank SAP passages with BM25 over chunks of 90 words. This page reports what happened when other chunk sizes, hybrid search, a small cross-encoder reranker, and a language model reranker were tried against it. No system was changed.
 
-A language model that reads the first 50 BM25 passages and names the 12 most useful beats BM25 on both sets of trials. On the held-out trials BM25 puts 54 of 147 reference passages in the first 900 words it returns. With `claude-haiku-5-5` as the reranker the count is 99, and with `claude-opus-5-5` it is 111. Hybrid search and the cross-encoder rerankers did not beat BM25 on both sets. Chunks of 45 words did a little better than chunks of 90.
+A language model that reads the first BM25 passages and names the 12 most useful beats BM25 on both sets of trials. On the held-out trials BM25 puts 54 of 147 reference passages in the first 900 words it returns. With `claude-haiku-5-5` on the top 30, the setting the development rule chose, the count is 77. On the top 50, a sensitivity setting named before scoring, it is 99. `claude-opus-5-5` was run on the top 50 only and found 111. No hybrid or cross-encoder setting beat BM25 on the same chunks on both sets. The two 45-word hybrids beat the systems' 90-word BM25 on both sets (90 and 90 against 85 on development, 61 and 58 against 54 on held-out). They owe the held-out gain to the chunk size: BM25 alone on 45-word chunks finds 61. Chunks of 45 words did a little better than chunks of 90.
+
+The first paragraphs of this page were corrected on December 16, 2026 after an outside review of that date. No count in the tables changed.
 
 ## How it was measured
 
@@ -30,7 +32,7 @@ Configurations were chosen on the three development trials by one rule: most anc
 | `claude-haiku-5-5` names 24 of the BM25 top 100 | 45 words | 98 | 50 | 96 | 35 |
 | `claude-opus-5-5` names 12 of the BM25 top 50 | 90 words | 101 | 52 | 111 | 48 |
 
-Every configuration tried is in `results/retrieval-experiments-2026-12-03/`: 236 on development and 12 on held-out, with the baseline beside each.
+Every configuration tried is in `results/retrieval-experiments-2026-12-03/`: 235 on development and 12 on held-out, each beside the BM25 baseline on 90-word chunks.
 
 ## Chunk size
 
@@ -56,7 +58,7 @@ The row on 45-word chunks says nothing about the reranker. Twenty chunks of 45 w
 
 One model call for a label. The model is shown the label with its context and the candidate passages in BM25 order, and it returns the numbers of the most useful, best first. Those go to the front and every other passage keeps its place.
 
-BM25 holds most of the reference passages and ranks them too low. On held-out it has 46 of the 147 anchors in its first 10 chunks, 114 in its first 50, and 132 in its first 100. On development the counts are 82, 103, and 114 of 121. `claude-opus-5-5` found 111 on held-out where its 50 candidates hold 114. `claude-haiku-5-5` on the top 30 was limited by the pool, which holds 81.
+BM25 holds most of the reference passages and ranks them too low. On held-out it has 46 of the 147 anchors in its first 10 chunks, 114 in its first 50, and 132 in its first 100. On development the counts are 82, 103, and 114 of 121. `claude-opus-5-5` found 111 on held-out where its 50 candidates hold 114. `claude-haiku-5-5` on the top 30 was limited by the pool, which holds 81. Of these, only the counts in the first 10 chunks are in the committed reports. The pool-depth counts here, and the per-label and distinct-passage counts below, were computed when the study was run and are not in the committed reports.
 
 By trial on held-out, anchors in 900 words: BM25 finds 26 of 76 on MARCH-PFIC, 21 of 60 on E-SEE, and 7 of 11 on TAPS-2. `claude-haiku-5-5` on the top 50 finds 44, 48, and 7. `claude-opus-5-5` finds 48, 56, and 7.
 
@@ -67,7 +69,7 @@ A call on the top 50 reads about 9,500 tokens and writes about 40. For the 76 he
 ## What this does not show
 
 - These are counts of passages returned. No status was produced, so the effect on status accuracy is not measured.
-- The agent that was evaluated reads the whole SAP in cached context, so a different retriever does not change its reported results. Retrieval is in the path of three things: the agent's `--context retrieved` mode, which `--context auto` picks for a SAP of more than 600,000 characters, the keyword search baseline, and the search box on the review page. On development the agent on retrieved passages had 73 of 82 statuses correct in one run at $8.17, against 75 to 77 with the whole SAP at about $4.05 ([section 5.7 of the evaluation report](evaluation-report.md#57-after-the-rulings)). On December 8 the reranker was put in front of the agent's first candidates in a module of its own, with no change to a frozen file, and tested: see [the experiments after the evaluation](v2-experiments.md).
+- The agent that was evaluated reads the whole SAP in cached context, so a different retriever does not change its reported results. Retrieval is in the path of three things: the agent's `--context retrieved` mode, which `--context auto` picks for a SAP of more than 600,000 characters, the keyword search baseline, and the search box on the review page. On development the agent on retrieved passages had 73 of 82 statuses correct (69 of 82 against the reviewed references) in one run at $8.17, against 75 to 77 with the whole SAP at about $4.05 ([section 5.7 of the evaluation report](evaluation-report.md#57-after-the-rulings)). On December 8 the reranker was put in front of the agent's first candidates in a module of its own, with no change to a frozen file, and tested: see [the experiments after the evaluation](v2-experiments.md).
 - Many labels share a reference passage. The 121 development anchors are 35 distinct passages and the 147 held-out anchors are 42. On held-out BM25 finds 28 of the 42 for at least one label, `claude-haiku-5-5` on the top 50 finds 32, and `claude-opus-5-5` 33. Most of the gain is the same passages reaching more of the labels that need them.
 - Four of the 147 held-out anchors are in no chunk of either size, so no ranking can find them.
 - Each language model setting was run once. Its answers are stored, and a new run can differ.

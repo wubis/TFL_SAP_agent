@@ -46,6 +46,25 @@ def test_examples_come_from_other_trials_most_alike_first_with_both_sides_of_the
     assert INSTRUCTIONS.startswith(BASE) and "They say nothing about this SAP." in INSTRUCTIONS
 
 
+def test_when_the_most_alike_examples_have_neither_side_both_are_put_in_and_neither_replaces_the_other():
+    same = [example("OTHER", name, "table_row", "Visit", status) for name, status in
+            (("a", "needs_review"), ("b", "needs_review"), ("c", "supported"), ("d", "partially_supported"))]
+    visit = entry("visit", "table_row", "Visit")["component"]
+    # All four are equally alike, so the order is by ID. An outside review of December 16, 2026 found that the
+    # partially supported example used to take the place the supported one had just been given.
+    assert [item["component_id"] for item in select(same, visit, "TEST", count=2)] == ["OTHER:d", "OTHER:c"]
+    # The least alike of three is the only supported example. It keeps its place and the one before it gives way.
+    assert [item["component_id"] for item in select(same, visit, "TEST", count=3)] == ["OTHER:a", "OTHER:d", "OTHER:c"]
+    # One place: the first side gets it and stays.
+    assert [item["reviewed"]["status"] for item in select(same, visit, "TEST", count=1)] == ["supported"]
+    assert select(same, visit, "TEST", count=0) == []
+    # A side with no example anywhere costs no place.
+    assert [item["component_id"] for item in select(same[:3], visit, "TEST", count=2)] == ["OTHER:a", "OTHER:c"]
+    many = [example("OTHER", f"a{number}", "table_row", "Visit", "not_found_in_supplied_sap") for number in range(6)] + same[2:]
+    assert [item["reviewed"]["status"] for item in select(many, visit, "TEST")][4:] == ["partially_supported", "supported"]
+    assert select(same, visit, "TEST", count=4) == same  # both sides already shown: nothing is replaced
+
+
 class Client:
     def __init__(self, first):
         self.first, self.calls = first, []
