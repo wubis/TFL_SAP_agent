@@ -17,14 +17,14 @@ import anthropic
 from anthropic.types.beta import BetaMessage
 from jsonschema import Draft202012Validator
 
-from traceability import agent, budget
+from traceability import agent
+from traceability.hybrid_budget import HybridBudget, RERANKER
 from traceability.dev_shells import parse_family_shells
 from traceability.hybrid_experiment import BGE_REVISION, ExperimentalIndex, local_bge, promote, ranking_request
 from traceability.provenance import run_settings
 from traceability.retrieval import ROOT, extract_pages, read_components, select_family
 from traceability.review import load_conventions, load_schema
 
-RERANKER = "claude-haiku-5-5"
 POOL = 50
 SETTINGS = dict(system="hybrid_agent", retrieval="BM25 + label-only BGE, reciprocal rank fusion",
                 bge_revision=BGE_REVISION, depth=100, pool=POOL, reranker=RERANKER,
@@ -46,26 +46,6 @@ class AntClient:
         if result.returncode:
             raise ValueError("Anthropic CLI request failed. Check ant login, access and spending limits.")
         return BetaMessage.model_validate_json(result.stdout)
-
-
-class HybridBudget(budget.Budget):
-    """Include Haiku and assessment calls in the same soft limit."""
-
-    def __init__(self, model, max_usd, prices=None):
-        super().__init__(model, max_usd, prices)
-        self.rerank_usd = 0.0
-
-    def add_rerank(self, usage, model):
-        if model != RERANKER:
-            raise ValueError(f"Unexpected reranking model {model}")
-        call = budget.Budget(model, prices=(0.10, 0.50, 0.01))
-        call.add(usage)
-        with self.lock:
-            self.spent += call.spent
-            self.rerank_usd += call.spent
-
-    def report(self):
-        return {**super().report(), "reranking_usd": round(self.rerank_usd, 6)}
 
 
 @lru_cache(maxsize=1)

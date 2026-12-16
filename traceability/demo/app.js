@@ -295,7 +295,7 @@ async function start() {
 function renderMode() {
   const live = state.overview.live, node = $("#mode");
   node.className = "mode" + (live.enabled ? " live" : "");
-  node.textContent = live.enabled && STATIC ? `Hosted copy · live runs on · ${live.model}`
+  node.textContent = live.enabled && STATIC ? `Hosted copy · live runs on · ${live.hybrid ? "Hybrid + Haiku · " : ""}${live.model}`
     : live.enabled
     ? `Live runs on · ${live.hybrid ? "Hybrid + Haiku · " : ""}${live.model} · $${(live.estimated_usd || 0).toFixed(2)} of a $${live.max_usd.toFixed(2)} soft limit`
     : STATIC ? (state.overview.access === "restricted" ? "Restricted copy · read-only · do not share" : "Hosted copy · read-only") : "Replay only";
@@ -615,8 +615,11 @@ async function decide(action) {
 function stepNode(step, pending, record) {
   let cls = "", title, sub = null;
   switch (step.type) {
+    case "hybrid":
+      title = "Retrieving passages with BM25 and BGE for Haiku reranking";
+      break;
     case "started":
-      title = h("span", {}, "Keyword search ranked ", h("b", {}, `${step.candidates.length} candidate passages`));
+      title = h("span", {}, step.hybrid ? "Hybrid search ranked " : "Keyword search ranked ", h("b", {}, `${step.candidates.length} candidate passages`));
       sub = step.context === "full" ? "The whole SAP is in the model's context. The candidates are pointers." : "The model sees these passages and what its lookups return.";
       break;
     case "model_call":

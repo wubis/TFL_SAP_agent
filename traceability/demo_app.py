@@ -377,8 +377,14 @@ class Workbench:
             self.running.release()
 
     def _run(self, trial, component, on_event):
+        def relay(step):
+            if self.hybrid and step["type"] == "started":
+                step["hybrid"] = True
+            if on_event:
+                on_event(step)
+
         entry = live_entry(component, trial.shells[component["shell_id"]], trial.index, self.rules, self.client, self.model,
-                           self.effort, on_event=on_event, on_usage=self.budget.add, before_call=self.budget.check)
+                           self.effort, on_event=relay, on_usage=self.budget.add, before_call=self.budget.check)
         if self.hybrid:
             from traceability.hybrid_agent import SETTINGS
             entry["run_settings"].update(SETTINGS)

@@ -69,3 +69,9 @@ Use `python -m traceability.hybrid_experiment` for retrieval alone. It stays off
 ## Interpretation
 
 In one paired development run on 82 components, the retrieved-context BM25 agent matched 70 statuses and the hybrid agent matched 71. Both produced complete passage-level evidence for 51 of the 66 components with reference citations. Hybrid used 183 follow-up lookups and BM25 used 194. The run does not establish a reliable accuracy advantage. The December 2 evaluation remains the official frozen comparison.
+
+## Hosted demo
+
+Build the public copy with `python -m traceability.demo_export --live --hybrid --out site` in an environment with the hosted OCR dependencies. Check the export report for one fictional trial and `ocr_data: true`. Deploy only the exported folder. The host installs the extra pins from `requirements-hosted-hybrid.txt` and needs an Anthropic key with a provider spending cap.
+
+On first use each Python process downloads a pinned tokenizer and a 110 MB quantized BGE-base ONNX model from Hugging Face and verifies both SHA-256 digests. Embedding runs in the function. Only the model files are fetched from Hugging Face. Candidate passages and agent inputs go to Anthropic. Use only documents approved for that service. Quantization may change the ordering relative to the local encoder. Cold starts and long uploads can exceed the function timeout. The hosted run shares the per-instance and per-run spending checks across Haiku and Opus. These checks do not enforce a global spending limit.
