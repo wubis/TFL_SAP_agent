@@ -49,7 +49,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from traceability import demo_app, demo_live
+from traceability import demo_app, demo_live, upload_documents
 from traceability.demo_app import STATIC, Workbench
 from traceability.retrieval import ROOT
 from traceability.review import matrix_csv, matrix_json
@@ -202,7 +202,16 @@ def write_live(out, kept):
     for family_id, trial in kept.items():
         write_json(library / demo_live.BUNDLES / f"{safe(family_id)}.json", demo_live.bundle_for(trial))
     (out / "requirements.txt").write_text(pinned("anthropic", "jsonschema"), encoding="utf-8")
-    return modules
+    # The English data for OCR, when this computer has it. The wheel installs it outside site-packages, and a host
+    # that bundles only site-packages would leave it out. The function looks for this copy first.
+    try:
+        language = upload_documents.language_data() / upload_documents.LANGUAGE
+    except RuntimeError:
+        language = None
+    if language is not None:
+        (library / upload_documents.CARRIED.name).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(language, library / upload_documents.CARRIED.name / upload_documents.LANGUAGE)
+    return modules, language is not None
 
 
 def remove(path):
@@ -365,14 +374,14 @@ def write_site(bench, out, kept, left_out, page_images, access="public", live=Fa
                     (images / f"shell-{safe(shell_id)}.png").write_bytes(trial.image(shell_page))
                     counts["page_images"] += 1
     write_json(out / "data" / "overview.json", overview)
-    modules = write_live(out, kept) if live else []
+    modules, ocr_data = write_live(out, kept) if live else ([], False)
     megabytes = round(sum(path.stat().st_size for path in out.rglob("*") if path.is_file()) / 1e6, 1)
     (out / MARKER).write_text("Written by traceability.demo_export. A re-export replaces the export's own files in this folder.\n",
                               encoding="utf-8")
     whole = overview["results"] is not None and overview["results"].get("scope") != "summary"
     return {**counts, "access": access, "results_view": whole, "results_summary": overview["results"] is not None and not whole,
             "left_out_as_unverified": left_out, "megabytes": megabytes, "live_runs": bool(live),
-            "function_modules": modules}
+            "function_modules": modules, "ocr_data": ocr_data}
 
 
 def main():
@@ -413,6 +422,9 @@ def main():
         print("This copy can run the agent. Set ANTHROPIC_API_KEY in the host's environment before deploying. Anyone who "
               "can open the page can start a run and spend from that key, so set a spending limit on the key. "
               "LIVE_RUNS=off in the host's environment turns live runs off.")
+        if not report["ocr_data"]:
+            print("This computer has no English data for OCR, so the copy carries none. On a host that bundles only "
+                  "site-packages, the copy will not read scanned pages. Install requirements-hosted.txt and export again.")
     if report["access"] == "restricted":
         print("This is a restricted copy. Before sharing its address: set SITE_USER and SITE_PASSWORD in the Vercel project, "
               "deploy, open the site in a private window, and confirm it asks for the password. On any host other than "
