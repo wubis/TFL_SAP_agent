@@ -1,7 +1,7 @@
 // Checks a hosted copy of the demo that can run the agent (traceability.demo_export --live) in a real browser.
 // It starts one live run, which calls the model and costs a few cents on the fictional trial, then accepts that
 // result, corrects another proposal with a passage found by search, and exports the matrix. Last, it uploads the
-// fictional SAP as a file, writes three labels, runs the agent on one of them, and exports that matrix too. The
+// fictional SAP and its shell as a file, has the shell read into labels, keeps three, runs the agent on one of them, and exports that matrix too. The
 // Results view of that upload is then its own live runs: the check runs the two labels left from there.
 // It also reads the Results view and the method page of the copy: one account of the development scores, and
 // statements about sign-off and saved decisions that are true of this copy.
@@ -172,16 +172,48 @@ const { chromium } = require('playwright');
   await page.locator('#upload-file').setInputFiles(sapFile);
   await page.locator('#upload-first').fill('1');
   await page.locator('#upload-last').fill('4');
-  await page.locator('#upload-shell-title').fill('Change from Baseline in Pain Score at Week 12');
-  await page.locator('#upload-population').fill('Full Analysis Set');
-  await page.locator('#upload-labels .label-row input').first().fill('LS mean (SE)');
+  // The shells are in the same file, on the page after the SAP. The server reads the SAP and then the shell.
+  await page.locator('#upload-shell-first').fill('5');
+  await page.locator('#upload-shell-last').fill('5');
+  await page.locator('#upload-last').fill('5');
+  await page.locator('#upload-go').click();
+  await page.waitForFunction(() => document.querySelector('#upload-error').textContent.includes('non-overlapping'));
+  check(await page.locator('#upload-error').isVisible(), 'a shell page cannot be used as SAP evidence');
+  await page.locator('#upload-last').fill('4');
   await page.screenshot({ path: out + '/hosted-live-5-upload-form.png' });
+  await page.locator('#upload-go').click();
+  await page.waitForFunction(() => !document.getElementById('upload-check').hidden || !document.getElementById('upload-error').hidden, null, { timeout: 120000 });
+  const refusal = await page.locator('#upload-error').isVisible() ? await page.locator('#upload-error').textContent() : '';
+  check(!refusal && asked.includes('POST /api/run'), 'the server read the SAP and the shell file' + (refusal ? ': ' + refusal : ''));
+  const block = page.locator('#upload-outputs .output-block');
+  const labelsRead = await block.first().locator('.label-row input').evaluateAll(inputs => inputs.map(input => input.value));
+  check(await block.count() === 1 && await block.first().locator('.output-title').inputValue() === 'Change from Baseline in Pain Score at Week 12'
+    && await block.first().locator('.output-population').inputValue() === 'Full Analysis Set' && await block.first().locator('.output-type').inputValue() === 'table',
+    'the shell was read as one table with its title and its population');
+  check(['Low dose (N=XX)', 'Placebo (N=XX)', 'Mean (SD)', 'LS mean (SE)', '95% CI'].every(label => labelsRead.includes(label)) && labelsRead.some(label => label.startsWith('Missing pain scores')),
+    `its ${labelsRead.length} labels were listed: ` + labelsRead.slice(0, 6).join(' | '));
+  check((await page.locator('#upload-read').textContent()).includes('The model listed'), 'the page says the model listed the labels, and asks for them to be checked');
+  // The context the agent will be given with every label is on the page too, to be checked and corrected like the labels.
+  const endpointRead = await block.first().locator('.output-endpoint').inputValue(), groupsRead = await block.first().locator('.output-groups').inputValue();
+  check(await block.first().locator('.output-endpoint').isVisible() && await block.first().locator('.output-groups').isVisible()
+    && await block.first().locator('.output-visit').isVisible() && ['Low dose', 'Placebo'].every(group => groupsRead.includes(group))
+    && (await block.first().locator('.output-context-note').textContent()).includes('The agent is told'),
+    `the endpoint, visit, and treatment groups that were read are shown: "${endpointRead}" | "${groupsRead}"`);
+  await block.first().locator('.output-endpoint').fill('Pain score (0 to 10)');
+  await block.first().locator('.output-groups').fill('Low dose; Placebo; Low dose');
+  await page.screenshot({ path: out + '/hosted-live-5b-upload-labels.png', fullPage: true });
+  // The visitor edits the list before anything runs. Here every label but one is removed.
+  await page.evaluate(() => document.querySelectorAll('#upload-outputs .label-row').forEach(row => { if (row.querySelector('input').value !== 'LS mean (SE)') row.querySelector('button').click(); }));
+  check(await block.first().locator('.label-row').count() === 1, 'labels can be removed before the trial is made');
   await page.locator('#upload-go').click();
   await page.waitForFunction(() => document.getElementById('trial').value.startsWith('UPLOAD-'), null, { timeout: 60000 });
   await page.waitForSelector('#components li[data-id]');
   check(await page.locator('#components li[data-id]').count() === 3, 'the uploaded SAP is a trial with the three labels that were written');
   check((await page.locator('#progress').textContent()).includes('none run yet'), 'the list says no label has been run');
   await page.locator('#components li', { hasText: 'Full Analysis Set' }).click();
+  const told = await page.locator('#context').textContent();
+  check(told.includes('Pain score (0 to 10)') && told.includes('Low dose; Placebo') && !told.includes('High dose'),
+    'the label carries the endpoint and the treatment groups as the visitor corrected them');
   await page.locator('.pane.detail .tabs button', { hasText: 'Trace' }).click();
   await page.getByRole('button', { name: 'Run the agent now' }).click();
   await page.waitForFunction(() => document.getElementById('trace-kind').textContent.startsWith('Live run made at'), null, { timeout: 120000 });
@@ -269,6 +301,17 @@ const { chromium } = require('playwright');
     await resultsTab.click();
     check((await ownResults()).includes('These are development results') && !(await ownResults()).includes('Results for your SAP'), 'a trial of the copy shows the development results again');
   }
+
+  // The labels can still be written by hand: the SAP is read, and an empty output is offered to fill in.
+  await page.locator('.views button', { hasText: 'Workbench' }).click();
+  await page.locator('#upload-open').click();
+  await page.locator('#upload-file').setInputFiles(sapFile);
+  await page.locator('#upload-typed').click();
+  await page.waitForFunction(() => !document.getElementById('upload-check').hidden || !document.getElementById('upload-error').hidden, null, { timeout: 60000 });
+  check(await page.locator('#upload-outputs .output-block').count() === 1 && await page.locator('#upload-outputs .output-title').inputValue() === ''
+    && await page.locator('#upload-outputs .output-endpoint').inputValue() === '' && await page.locator('#upload-outputs .output-groups').inputValue() === ''
+    && (await page.locator('#upload-read').textContent()).includes('Write the title and the labels'), 'the labels and their context can be typed instead of read from a file');
+  await page.locator('#upload-cancel').click();
 
   check(failed.length === 0, 'no request failed: ' + JSON.stringify(failed.slice(0, 5)));
   check(errors.length === 0, 'no page errors: ' + JSON.stringify(errors.slice(0, 5)));

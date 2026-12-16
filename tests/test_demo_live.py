@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -82,7 +83,7 @@ def test_a_live_copy_holds_the_function_its_code_and_no_key_or_pdf(site, tmp_pat
     assert not [name for name in names if name.endswith(".pdf") or "reference" in name or "held_out" in name]
     text = "".join(path.read_text(errors="ignore") for path in out.rglob("*") if path.suffix in (".py", ".json", ".js", ".txt", ".html"))
     assert "sk-ant" not in text
-    assert (out / "requirements.txt").read_text().split() == ["jsonschema==4.26.0", "anthropic==2.8.0", "pypdf==6.17.0"]
+    assert (out / "requirements.txt").read_text().split() == demo_export.pinned("jsonschema", "anthropic").split()
     host = json.loads((out / "vercel.json").read_text())
     # The host's time for the function is the one a run is planned around, taken from one place.
     assert host["functions"] == {"api/run.py": {"maxDuration": demo_live.FUNCTION_SECONDS}}
@@ -328,7 +329,7 @@ def test_a_visitor_can_bring_a_sap_of_their_own(site):
     assert "not in the form of a component" in refusal({"component": {"label": "Full Analysis Set"}})
     assert "too long" in refusal({"component": written("x" * 601)})
     assert "table, a figure, or a listing" in refusal({"output_type": "poster"})
-    assert "not in the form this copy gave it" in refusal({"sap": {"pages": [[1, 1, "text", "ocr"]]}})
+    assert "not in the form this copy gave it" in refusal({"sap": {"pages": [[1, 1, "text", "unknown"]]}})
     assert "missing or has too many pages" in refusal({"sap": {"pages": []}})
     assert upload(app, b"")[1] == {"error": "The file is empty"}
     assert upload(app, bytes(range(256)) * 4)[1] == {"error": "Upload a PDF or a plain text file"}
@@ -519,3 +520,100 @@ def test_a_spending_limit_reached_at_the_provider_ends_a_run_with_a_plain_messag
     busy = refusing(RateLimitError("Error code: 429 - This request would exceed your organization's rate limit"))
     assert "busy right now" in call(demo_live.make_app(out / "_function", busy), run_query())[1][-1][1]["error"]
     assert len(busy.calls) == 2
+
+
+def shell_answer(*outputs):
+    """What the model returns for a shell: one JSON text block."""
+    return [SimpleNamespace(type="text", text=json.dumps({"outputs": list(outputs)}))]
+
+
+def listed(**changes):
+    return {"type": "table", "number": "14.2.1", "title": "Change from Baseline in Pain Score at Week 12", "page": 5,
+            "population": "Full Analysis Set", "endpoint": "Pain score", "visit": "Week 12",
+            "treatment_groups": ["Low dose", "High dose", "Placebo"],
+            "labels": [{"kind": "table_column", "label": "Low dose (N=XX)"}, {"kind": "table_row", "label": "LS mean (SE)"},
+                       {"kind": "table_row", "label": "LS mean (SE)"},  # given twice, kept once
+                       {"kind": "table_row", "label": "Median survival (months)"},  # not in the file
+                       {"kind": "footnote", "label": "Missing pain scores are imputed with the last observation carried forward."}],
+            **changes}
+
+
+def test_an_uploaded_shell_is_read_into_labels_the_file_really_has(site):
+    """One model call lists the outputs and labels of a shell file. Code keeps only what the file's text says."""
+    pytest.importorskip("pypdf")
+    from traceability import shell_upload
+
+    out, _, _ = site
+    pdf = (demo_family.FOLDER / "demo-001.pdf").read_bytes()
+    client = FakeClient(shell_answer(listed(), listed(type="figure", title="A Figure the File Does Not Hold", population="", labels=[])))
+    app = demo_live.make_app(out / "_function", client)
+    status, body = upload(app, pdf, "do=shell&first=5&last=5")
+    assert status == 200 and body["pages"] == 1 and body["unread_pages"] == []
+    assert body["run"]["effort"] == demo_live.SHELL_EFFORT and body["run"]["estimated_usd"] > 0
+    (table,) = body["outputs"]  # the invented figure had nothing the file says, so it is not an output
+    assert (table["type"], table["title"], table["population"], table["page"]) == ("table", "Change from Baseline in Pain Score at Week 12", "Full Analysis Set", 5)
+    assert table["labels"] == [{"kind": "table_column", "label": "Low dose (N=XX)"}, {"kind": "table_row", "label": "LS mean (SE)"},
+                               {"kind": "footnote", "label": "Missing pain scores are imputed with the last observation carried forward."}]
+    assert {(item["kind"], item["label"]) for item in body["dropped"]} == {("table_row", "Median survival (months)"), ("title", "A Figure the File Does Not Hold")}
+    # The context that goes to the agent with every label is held to the same rule: it is kept because the file says it.
+    assert (table["endpoint"], table["visit"], table["treatment_groups"]) == ("Pain score", "Week 12", ["Low dose", "High dose", "Placebo"])
+    invented = listed(endpoint="Overall survival", visit="Week 52", treatment_groups=["Low dose", "Active comparator", "Low dose"])
+    status, body = upload(demo_live.make_app(out / "_function", FakeClient(shell_answer(invented))), pdf, "do=shell&first=5&last=5")
+    (table,) = body["outputs"]
+    assert status == 200 and (table["endpoint"], table["visit"], table["treatment_groups"]) == ("", "", ["Low dose"])
+    assert {("endpoint", "Overall survival"), ("visit", "Week 52"), ("treatment_group", "Active comparator")} <= {
+        (item["kind"], item["label"]) for item in body["dropped"]}
+    # The model was sent the text of the pages asked for and nothing else, at the effort set for this reading.
+    sent = client.calls[0]
+    assert sent["messages"][0]["content"].startswith("[Page 5]") and "[Page 4]" not in sent["messages"][0]["content"]
+    assert sent["output_config"] == {"effort": demo_live.SHELL_EFFORT, "format": shell_upload.SHELL_FORMAT} and sent["timeout"] <= demo_live.RUN_SECONDS
+
+    # A label is kept when its words are in the file, also when a table cell was extracted out of line or a word was broken.
+    whole = shell_upload.squash("Low dose High dose\n(N=XX) (N=XX)\nBaseline (Pre- Bronchodilator)\nMean(SD)")
+    assert shell_upload.in_text("Low dose (N=XX)", whole) and shell_upload.in_text("Baseline (Pre-Bronchodilator)", whole)
+    assert shell_upload.in_text("Mean (SD)", whole) and shell_upload.in_text("low DOSE", whole)
+    assert not shell_upload.in_text("Placebo (N=XX)", whole) and not shell_upload.in_text("", whole)
+    # A word that is only part of a longer one does not count, and neither do words from different pages or from far apart
+    # on one page: a label put together from pieces of the file is not in the file.
+    assert not shell_upload.in_text("SD", "Amount in USD") and not shell_upload.in_text("mean", "The meaning of the score")
+    assert shell_upload.in_text("Week 12 Median", ["Week 12 Median"]) and not shell_upload.in_text("Week 12 Median", ["Week 12", "Median"])
+    far = "Week 12 " + "filler " * (shell_upload.REACH + 5) + "Median"
+    assert not shell_upload.in_text("Week 12 Median", far) and shell_upload.in_text("Week 12", far)
+
+    # What cannot be read is refused with a reason, and nothing is made up in its place.
+    fresh = lambda *turns, **settings: demo_live.make_app(out / "_function", FakeClient(*turns), **settings)
+    assert "No table, figure, or listing shell was found" in upload(fresh(shell_answer()), pdf, "do=shell&first=5&last=5")[1]["error"]
+    assert "No table, figure, or listing shell was found" in upload(fresh(shell_answer(listed(title="Invented", population="", labels=[]))), pdf, "do=shell&first=5&last=5")[1]["error"]
+    declined = demo_live.make_app(out / "_function", FakeClient(shell_answer(listed()), stop_reason="refusal"))
+    assert upload(declined, pdf, "do=shell&first=5&last=5")[1] == {"error": "The model declined to read this file"}
+    cut = demo_live.make_app(out / "_function", FakeClient(shell_answer(listed()), stop_reason="max_tokens"))
+    assert "Give fewer pages of the shell" in upload(cut, pdf, "do=shell&first=5&last=5")[1]["error"]
+    garbled = demo_live.make_app(out / "_function", FakeClient([SimpleNamespace(type="text", text="not JSON")]))
+    assert "could not be read" in upload(garbled, pdf, "do=shell&first=5&last=5")[1]["error"]
+    # More labels than one upload takes is said plainly, and no part of the list is passed on as if it were the whole.
+    words_on_the_page = ["Baseline", "n", "Mean", "(SD)", "LS", "mean", "(SE)", "95%", "CI", "Placebo", "Low", "dose", "High", "Geometric", "ratio"]
+    many = [{"kind": "table_row", "label": f"{first} {second}"} for first in words_on_the_page for second in words_on_the_page if first != second]
+    assert len(many) > shell_upload.MAX_SHELL_LABELS
+    assert "more than 20 outputs or 200 labels" in upload(fresh(shell_answer(listed(labels=many))), pdf, "do=shell&first=5&last=5")[1]["error"]
+    # A shell longer than one reading takes is turned away before any model call.
+    long_text = "Table 1 Title\nrow label\n\f" * 41
+    unused = FakeClient()
+    assert "More than 40 pages" in upload(demo_live.make_app(out / "_function", unused), long_text.encode(), "do=shell")[1]["error"]
+    assert "longer than 60,000 characters" in upload(demo_live.make_app(out / "_function", unused), ("x" * 61_000).encode(), "do=shell")[1]["error"]
+    assert unused.calls == []
+
+    # The same doors as a live run: the page's own origin, the passcode, the switches, and the limits of the instance.
+    assert call(app, "do=shell", "POST", [(b"sec-fetch-site", b"cross-site")], pdf)[0] == 403
+    locked = demo_live.make_app(out / "_function", FakeClient(shell_answer(listed())), environ={"LIVE_PASSCODE": "pain-score-12"})
+    assert upload(locked, pdf, "do=shell&first=5&last=5")[0] == 401
+    assert call(locked, "do=shell&first=5&last=5", "POST", [(b"x-live-passcode", b"pain-score-12")], pdf)[0] == 200
+    for switch in ({"LIVE_UPLOADS": "off"}, {"LIVE_RUNS": "off"}):
+        off = demo_live.make_app(out / "_function", FakeClient(shell_answer(listed())), environ=switch)
+        assert upload(off, pdf, "do=shell&first=5&last=5")[0] == 400
+    # Reading a shell is counted in the instance's spend, so a second one is refused once the limit is passed.
+    spent_out = demo_live.make_app(out / "_function", FakeClient(shell_answer(listed()), shell_answer(listed())), max_usd_per_instance=0.000001)
+    assert upload(spent_out, pdf, "do=shell&first=5&last=5")[0] == 200
+    assert "spending limit" in upload(spent_out, pdf, "do=shell&first=5&last=5")[1]["error"]
+    hourly = demo_live.make_app(out / "_function", FakeClient(shell_answer(listed()), shell_answer(listed())), runs_per_hour=1)
+    assert upload(hourly, pdf, "do=shell&first=5&last=5")[0] == 200
+    assert "limit of live runs for the hour" in upload(hourly, pdf, "do=shell&first=5&last=5")[1]["error"]
