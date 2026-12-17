@@ -98,6 +98,10 @@ Disagreement between the three systems is a second flag, and it costs nothing mo
 
 It was run on December 17, 2026 on three new two-pass runs of the development trials, by a plan committed before the run. It did not pass. The two-pass runs scored 77, 77, and 77 of 82, and the checked runs 71, 74, and 75. In each run the check fixed the same two labels, the only wrong supported answers, and lowered 8, 5, and 4 right ones. Most of those lost on a commitment about the item, such as the population of a listing, where the reference accepts a general rule. As a flag it caught 5 of the 6 wrong supported answers over the three runs, and 18 of its 23 flags were on right answers. The held-out trials were not touched. The report is `results/commitment-check-2026-12-17/report.md`.
 
+## Reading budget
+
+`traceability/fixed_passages.py` is a plain call for the case where the SAP is not sent whole: one call per component, no tools, reading a set of passages fixed by code. It was compared with the agent in retrieved context on the development trials on December 17, 2026, by a plan committed before the run, in two runs. The agent scored 69 and 67 of 82. A plain call that read as many keyword passages as the agent was shown scored 60 and 62, and found 18 fewer reference passages in each run. A plain call that read exactly the passages the agent was shown scored 71 and 70. So the agent's search finds better reading than keyword search does at the same amount, and one call judges that reading as well as the agent's loop. With the whole SAP in context the systems score 73 to 77, above every arm, and no development SAP is too long to send whole. A reranker or hybrid search as the fixed choice was not run. The held-out trials were not touched. The report is `results/reading-budget-2026-12-17/report.md`.
+
 ## Reviewed examples
 
 One run on each set of trials. On development each trial's labels saw examples from the other two development trials. On held-out every label could draw on all 82 development examples.

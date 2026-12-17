@@ -1,0 +1,45 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "components": 11,
+ "answers_rejected_by_record_rules": 0,
+ "citations": 24,
+ "citations_verified_on_cited_page": 23,
+ "citations_found_on_another_page": 0,
+ "citations_not_found": 1,
+ "citations_too_short_to_count": 0,
+ "citation_accuracy": 0.958,
+ "statuses": {
+  "supported": 4,
+  "partially_supported": 6,
+  "not_found_in_supplied_sap": 1
+ },
+ "model_calls": 11,
+ "conflict_checks": {
+  "ran": 0,
+  "without_a_usable_answer": 0,
+  "changed_the_status": 0,
+  "with_a_difference_not_verified": 0
+ },
+ "token_usage": {
+  "cache_creation_input_tokens": 49442,
+  "cache_read_input_tokens": 0,
+  "input_tokens": 2219,
+  "output_tokens": 8643
+ },
+ "fixed_passages": {
+  "selection": [
+   "first_passages"
+  ],
+  "passages_asked": 88,
+  "components_sent_fewer_than_asked": 0,
+  "passages_sent": 88,
+  "mean_passages_sent": 8.0,
+  "words_sent": 7210,
+  "mean_words_sent": 655.5,
+  "passages_not_whole_on_page": 4
+ },
+ "estimated_usd": 0.5773,
+ "max_usd": 3.0,
+ "components_not_run": 0
+}
