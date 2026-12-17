@@ -114,7 +114,7 @@ The top ten passages covered 7 of 11 anchors and every evidence group for 5 of 7
 For paid runs, provide `ANTHROPIC_API_KEY` through the environment and configure a provider spending limit. Never commit credentials. The full-plan workflow uses `claude-opus-5-5`. Hybrid retrieval also uses `claude-haiku-5-5` and a pinned BGE encoder. Only send documents approved for the provider. Source PDFs and generated run files stay in the ignored `sources/` and `runs/` directories.
 
 - **Full-plan agent and both baselines.** Use the [December 2 reproduction procedure](docs/build/05-evaluation-and-release.md#reproduce-the-december-2-evaluation) in a separate clone of the original Git tag. The evaluator on main protects the completed record.
-- **Hybrid workflow.** Follow [the hybrid walkthrough](docs/hybrid-agent.md) for model setup, shell parsing, review and export. The paired development comparison in Section 5.2 comes from a separate run summarized there. Its underlying predictions are unavailable.
+- **Hybrid workflow.** Follow [the hybrid walkthrough](docs/hybrid-agent.md) for model setup, shell parsing, review and export. Section 5.2 compares lookup counts and estimated costs for the four workflows on the same 82 test components.
 - **Retrieval and development analysis.** See [retrieval experiments](docs/retrieval-experiments.md), [development results by trial](results/review-2026-12-16/development-breakdown.md) and [experimental implementations](docs/v2-experiments.md).
 
 ## Data and Review
