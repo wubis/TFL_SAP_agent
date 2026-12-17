@@ -69,32 +69,66 @@ Give the adjudicator the items file only. They built none of the systems and do 
 
 `benchmark/reviewer_effort.py --run <run> --reviews <reviews>` summarizes a review session: decisions by action, corrections to proposals, status changes, links added and removed, and minutes per component, split by condition when a [crossover plan](04-reviewer-interface.md#review-with-and-without-proposals) was used. `benchmark/coverage_report.py` counts what the development records cover.
 
-### Freeze and run the held-out evaluation
+<a id="freeze-and-run-the-held-out-evaluation"></a>
 
-One person does this once.
+### Reproduce the December 2 Evaluation
 
-```sh
-python3 benchmark/freeze_config.py --date 2026-12-01
-git add benchmark/frozen-config-2026-12-01.json
-git commit -m "Freeze evaluation configuration"
-git tag evaluation-freeze-2026-12-01
+To verify the published summary without model calls, use the [README](../../README.md#rebuild-table-4-from-the-saved-evaluation) on main. The commands below instead generate fresh predictions in a separate clone. They may incur substantial API charges. Set a provider spending limit and use an authorized Anthropic account with access to `claude-opus-5-5`. Supply `ANTHROPIC_API_KEY` through the environment. Model service changes, sampling and PDF extraction differences may affect the scores.
+
+Use Bash, the Python environment from the README and a full Git clone. The evaluator checks Git history, the tag and protected file fingerprints. A source ZIP lacks this history. Leave the original record and tagged configuration untouched. From the parent directory of the project, run
+
+```bash
+git clone --branch evaluation-freeze-2026-12-02 https://github.com/wubis/TFL_SAP_agent.git tfl-reproduction
+cd tfl-reproduction
+python -m pip install -r requirements.txt
+mkdir -p sources runs
 ```
 
-Sign off every family's annotations before the freeze with `python3 benchmark/sign_off.py --family <id> --reviewer <name> --date <date>`. `--status` lists the families still open. The dates here are examples. The team sets the real ones.
+Download the complete SAP PDFs linked under each trial's `sap.url` in the [manifest](../../data/source-manifest.json). Save the original files as `sources/NCT03905330.pdf`, `sources/ISRCTN11079129.pdf` and `sources/NCT03975894.pdf`. Do not extract pages or reprint the PDFs. Check all three before starting any paid requests.
 
-The evaluation ran on December 2, 2026, and the runner refuses to run again while `benchmark/final-evaluation-record.json` exists. The command is kept as the record of how it was run.
-
-Produce one run per system for every held-out family from the tagged commit, using the frozen settings and the system names in the frozen file (`keyword_search`, `llm_baseline`, `llm_two_pass`, `agent`). Then pass every run and every held-out SAP PDF to the runner:
-
-```sh
-python3 benchmark/evaluate.py --partition held_out \
-  --frozen-config benchmark/frozen-config-2026-12-01.json \
-  --run agent:<family>:<run file> --run llm_baseline:<family>:<run file> \
-  --run llm_two_pass:<family>:<run file> \
-  --retrieval keyword_search:<family>:<results file> \
-  --pdf <family>:<SAP PDF> \
-  --out-json runs/held-out.json --out-md runs/held-out.md
+```bash
+python - <<'PY'
+from pathlib import Path
+import hashlib, json
+for trial in json.loads(Path("data/source-manifest.json").read_text())["families"]:
+    if trial["partition"] == "held_out":
+        path = Path("sources") / (trial["family_id"] + ".pdf")
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == trial["sap"]["source_pdf_sha256"], path
+        print(path, "verified")
+PY
 ```
+
+Run the next block once in that clone. Each system uses the same component inventory, original PDF and OCR setting. The logs and outputs may contain source text. Keep them local. If a system fails before scoring, resolve the error and resume only the missing runs before calling the evaluator.
+
+```bash
+(
+  set -euo pipefail
+  : "${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY in the environment}"
+  score=()
+  for id in NCT03905330 ISRCTN11079129 NCT03975894; do
+    pdf="sources/$id.pdf"
+    inputs=(--family "$id" --pdf "$pdf" --ocr --components "benchmark/held_out/$id/components.jsonl")
+    python -m traceability.retrieval "${inputs[@]}" --top-k 10 > "runs/search-$id.jsonl"
+    score+=(--pdf "$id:$pdf" --retrieval "keyword_search:$id:runs/search-$id.jsonl")
+    for system in agent llm_baseline llm_two_pass; do
+      case "$system" in
+        agent) command_args=(traceability.agent --context full) ;;
+        llm_baseline) command_args=(traceability.llm_baseline) ;;
+        llm_two_pass) command_args=(traceability.llm_baseline --conflict-check) ;;
+      esac
+      prefix="runs/$system-$id"
+      python -m "${command_args[@]}" "${inputs[@]}" --model claude-opus-5-5 --effort medium \
+        --summary "$prefix-summary.json" --log "$prefix-log.jsonl" > "$prefix.jsonl"
+      score+=(--run "$system:$id:$prefix.jsonl")
+    done
+  done
+  python benchmark/evaluate.py --partition held_out \
+    --frozen-config benchmark/frozen-config-2026-12-02.json "${score[@]}" \
+    --out-json runs/held-out.json --out-md runs/held-out.md
+)
+```
+
+The scorer writes a local completion record and refuses a second evaluation in the same checkout. Compare `runs/held-out.md` with the [published results on main](https://github.com/wubis/TFL_SAP_agent/blob/main/results/held-out-2026-12-02/report.md). Keep the two results distinct.
 
 Before any held-out reference is opened, the runner checks all of the following and lists every problem it finds:
 

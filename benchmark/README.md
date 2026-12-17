@@ -8,7 +8,11 @@ The development calibration family is **NCT03469934 (ANB020-004)**. The [compone
 
 The [calibration review](development/NCT03469934/calibration-review.jsonl) records a blind second AI annotation of the original 20 components. The two passes initially agreed on 16 statuses. Reconciliation changed four treatment header and legend labels to `needs_review` after the second pass found a scanned appendix prescribing dummy group names. The spirometry listing's population scope remains an unresolved SAP question. SAP pages in citations use the SAP's own numbering. The printed CSR page is one higher. [ANB020-004 statistical methods bundle](https://cdn.clinicaltrials.gov/large-docs/34/NCT03469934/SAP_001.pdf)
 
-The remaining records were reviewed against the published sources by AI annotators. Here `reviewed` records source audit or reconciliation. Team sign-off and any required independent human review remain separate from that status. A reviewed annotation can still classify a component as `needs_review` where the SAP and shell leave a substantive question open.
+## Human Review and Approval
+
+Richa Singh reviewed all 164 draft answers against the SAPs. She revised two development statuses and 18 held-out statuses. The [source manifest](../data/source-manifest.json) records her sign-off for the development families on December 1 and the test families on December 2, 2026. See the [approval record](../docs/closeout-2026-12-02.md) and [exposure history](exposure-record.json).
+
+The field `review_state` describes source review. The assessment status `needs_review` identifies an unresolved reporting question even after a human has approved that label. The current held-out review notes reflect final sign-off. The December 2 Git tag retains the original notes for reproducibility. Only review notes changed in those 64 records, leaving all labels, quotations and evidence groups intact.
 
 ## Development and held-out coverage
 
