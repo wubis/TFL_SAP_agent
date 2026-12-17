@@ -92,6 +92,10 @@ Between 6% and 9% of the supported answers are wrong on held-out. Of the support
 
 Disagreement between the three systems is a second flag, and it costs nothing more when all three have run. On held-out the three give the same status to 76 labels and the agent is right on 71 of them. They differ on 6, and the agent is right on 2.
 
+## Commitment check
+
+`traceability/commitments.py` is a second check of supported answers, built after the audit and not run yet, so no result is claimed for it. Most wrong supported answers on development are labels where the reader found support for the parts of the label and missed one thing the label commits to, such as which population a count counts, or that two things are shown as one. The audit asks a second reader about this, and that reader sees the first reader's claim and rationale and only the cited passages. The commitment check shows its readers nothing the first reader wrote. One call sees the component and the output type, with the rule and no SAP, and lists every commitment the label makes. A second call sees the whole SAP and those commitments, and gives a page and a quotation for each or says the SAP does not specify it. Code locates every quotation on its page. A status is lowered to partially supported only when some commitments are specified and some are not. When none is specified the two readers disagree outright, so the status stands and the answer is flagged for a person. A quotation that is not on its page, or an answer that cannot be parsed, changes nothing. With `--flag-only` no status changes. The quotations the second call finds stay in the record as suggested evidence and are never added to the answer, so the evidence scores of the run it reads do not move.
+
 ## Reviewed examples
 
 One run on each set of trials. On development each trial's labels saw examples from the other two development trials. On held-out every label could draw on all 82 development examples.
