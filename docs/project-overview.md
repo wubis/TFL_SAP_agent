@@ -59,4 +59,4 @@ Future work includes the deferred reviewer study and citation adjudication, an i
 
 Update this section at each milestone with the completed work, decisions that affect later steps, and the next action. Keep source and annotation details in their linked files.
 
-The project proposal defines requirements, and the planning slides capture the team's initial approach. [Project proposal](classdocs/03_TFL_Component_to_SAP_Traceability_Agent.docx) · [Planning slides](classdocs/TFL_SAP_Traceability_Agent_Planning_Present.pdf)
+[Final project package](../SUBMISSION.md) and [report](../TFL_SAP_Final_Report.pdf)

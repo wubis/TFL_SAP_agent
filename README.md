@@ -1,17 +1,37 @@
 # TFL to SAP Traceability Agent
 
-[Read the six-page report](TFL_SAP_Final_Report.pdf) · [Reviewed benchmark](benchmark/README.md) · [Source manifest](data/source-manifest.json) · [Evaluation results](results/held-out-2026-12-02/report.md)
-
 The agent checks individual rows, columns, titles and footnotes in clinical trial tables, figures and listings (TFLs) against the statistical analysis plan (SAP). It proposes a support status, explains the decision and highlights evidence for a reviewer. The reviewer can search the plan, correct the proposal and export a traceability matrix.
+
+## Final Submission
+
+| Deliverable | Open directly |
+| --- | --- |
+| 1. Report | [Seven-page paper](TFL_SAP_Final_Report.pdf) or [editable Word version](TFL_SAP_Final_Report.docx) |
+| 2. Data and reviewed labels | [Source manifest](data/source-manifest.json), [development cases](benchmark/development/) and [test cases](benchmark/held_out/) |
+| 3. Working agent | [Interactive demo](#try-the-demo-without-an-api-key), [source code](traceability/), [schema](schemas/traceability.schema.json) and [sample inputs and outputs](data/demonstration/) |
+| 4. Evaluation | [All 82 test cases](results/repeat-2026-12-17/components.csv), [system comparison](results/repeat-2026-12-17/comparison.md) and [worked examples](results/repeat-2026-12-17/analysis.md) |
+| 5. Installation and reproduction | [Setup](#try-the-demo-without-an-api-key), [tests](#test-the-installation) and [offline replay](#restore-and-rescore-the-new-runs) |
+
+Browse the [submission checklist](SUBMISSION.md) or clone the exact version cited in the paper. The [release](https://github.com/wubis/TFL_SAP_agent/releases/tag/final-submission-v1.0) also includes a ZIP with file checksums.
+
+```bash
+git clone --branch final-submission-v1.0 https://github.com/wubis/TFL_SAP_agent.git
+cd TFL_SAP_agent
+```
+
+## Evaluation Overview
+
+The [results guide](results/repeat-2026-12-17/README.md) covers the 246 model predictions from the frozen repeat, 82 exploratory hybrid predictions and 82 BM25 rankings. Each assessment includes a rationale and supporting evidence or a documented reason for abstention. The December 2 results are historical aggregates. The cloud environment that held those original predictions was replaced on December 15.
+
+The frozen repeat matched 73/82 statuses for the full-plan agent, 77/82 for one pass and 76/82 for two passes. Hybrid matched 73/82 on the same previously examined trials. On the 76 components with evidence, the full-plan agent paired a correct decision with complete quoted evidence in 34 cases and hybrid in 26. See the [analysis](results/repeat-2026-12-17/analysis.md) for incomplete ranking attempts, costs and examples.
 
 ## Try the Demo Without an API Key
 
-Use Python 3.13, Git, Ghostscript, Tesseract with English data, and Poppler. On macOS the system packages are available through `brew install python@3.13 git ghostscript tesseract poppler`. On Linux install the corresponding packages, including `poppler-utils` and `tesseract-ocr-eng`. Run these commands in a Bash terminal.
+Use Python 3.12 for hybrid inference and offline replay, or Python 3.13 for the core demo and tests. Install Git, Ghostscript, Tesseract with English data, and Poppler. On macOS the system packages are available through `brew install python@3.13 git ghostscript tesseract poppler`. On Linux install the corresponding packages, including `poppler-utils` and `tesseract-ocr-eng`. Run these commands in a Bash terminal.
 
 ```bash
-git clone https://github.com/wubis/TFL_SAP_agent.git
-cd TFL_SAP_agent
-python3.13 -m venv ../tfl-env
+# From the project root
+python3 -m venv ../tfl-env
 source ../tfl-env/bin/activate
 python -m pip install -r requirements.txt
 python -m traceability.demo_app
@@ -21,7 +41,7 @@ Open [the local demo](http://127.0.0.1:8770), choose the fictional trial and ins
 
 ## Test the Installation
 
-From the repository root with the environment active, install the additional test dependencies, including NumPy. The PDF fixtures assume A4 paper. The setting below applies only to this command.
+From the repository root with the environment active, install the additional test dependencies, including NumPy. The full suite was tested in a separate Python 3.13 environment with the core, experiments and hosted requirements. The PDF fixtures assume A4 paper. The setting below applies only to this command.
 
 ```bash
 python -m pip install -r requirements-experiments.txt -r requirements-hosted.txt
@@ -32,7 +52,21 @@ Allow local loopback connections for the demo and reviewer tests. Eight source-d
 
 ## Reproduce the Report
 
-### Rebuild Table 4 From the Saved Evaluation
+### Restore and Rescore the New Runs
+
+No API key, BGE weights or new model calls are required. Use the core environment above. Place the three checksum-matched SAP PDFs in `sources/` as described in the [results guide](results/repeat-2026-12-17/README.md). Keep the output private because it restores source passages.
+
+```bash
+python benchmark/replay_submission.py --sources sources --out runs/restored
+```
+
+The output directory must be new. This verifies raw file hashes, joins all component IDs, checks every quotation against its PDF, and rebuilds the submitted CSV and score JSON. See [case analysis](results/repeat-2026-12-17/analysis.md) and the [usage ledger](results/repeat-2026-12-17/meter.json). The [original summary](results/held-out-2026-12-02/report.md) and [frozen repeat](results/repeat-2026-12-17/repeat.md) are separate.
+
+<a id="rebuild-table-4-from-the-saved-evaluation"></a>
+
+### Verify the Original December 2 Aggregates
+
+This historical check covers only the December 2 aggregate results in the comparison table. For the updated paper use Tables 3 and 4 and the replay above.
 
 No model calls or downloads are needed after setup. This checks the saved results against the completed evaluation record, rebuilds the Markdown report in memory and prints the status and quotation coverage numerators. The denominators are 82 decisions and 76 components with reference evidence.
 
@@ -73,15 +107,15 @@ python benchmark/evaluate.py --partition development \
   --out-json runs/tarva-search.json --out-md runs/tarva-search.md
 ```
 
-The top ten passages covered 7 of 11 anchors and every evidence group for 5 of 7 components in our local check. This measures retrieval. Table 5 reports the hybrid agent’s decisions.
+The top ten passages covered 7 of 11 anchors and every evidence group for 5 of 7 components in our local check. This measures retrieval. The report uses TARVA as a development example.
 
 ### Run Live Assessments
 
 For paid runs, provide `ANTHROPIC_API_KEY` through the environment and configure a provider spending limit. Never commit credentials. The full-plan workflow uses `claude-opus-5-5`. Hybrid retrieval also uses `claude-haiku-5-5` and a pinned BGE encoder. Only send documents approved for the provider. Source PDFs and generated run files stay in the ignored `sources/` and `runs/` directories.
 
 - **Full-plan agent and both baselines.** Use the [December 2 reproduction procedure](docs/build/05-evaluation-and-release.md#reproduce-the-december-2-evaluation) in a separate clone of the original Git tag. The evaluator on main protects the completed record.
-- **Hybrid workflow and Table 5.** Follow [the hybrid walkthrough](docs/hybrid-agent.md) for model setup, shell parsing, review and export. The paired development comparison in Section 4.2 comes from a separate run summarized there. Its underlying predictions are unavailable.
-- **Table 3 and development analysis.** See [retrieval experiments](docs/retrieval-experiments.md), [development results by trial](results/review-2026-12-16/development-breakdown.md) and [experimental implementations](docs/v2-experiments.md).
+- **Hybrid workflow.** Follow [the hybrid walkthrough](docs/hybrid-agent.md) for model setup, shell parsing, review and export. The paired development comparison in Section 5.2 comes from a separate run summarized there. Its underlying predictions are unavailable.
+- **Retrieval and development analysis.** See [retrieval experiments](docs/retrieval-experiments.md), [development results by trial](results/review-2026-12-16/development-breakdown.md) and [experimental implementations](docs/v2-experiments.md).
 
 ## Data and Review
 

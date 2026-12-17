@@ -1,4 +1,6 @@
-# Evaluation Report (draft)
+# Evaluation Methods and Historical Results
+
+**Current evaluation status.** Richa Singh reviewed all 164 records. All six families have signed reference answers in the [source manifest](../data/source-manifest.json). The December 2 evaluation remains the historical result. The [reproducibility repeat and exploratory hybrid comparison](../results/repeat-2026-12-17/README.md) supply new component-level predictions. The original predictions were lost. Sections below preserve dated development decisions, including proposals superseded by the final review in sections 5.10 and 8.
 
 [Project overview](project-overview.md) · [Build guide for evaluation](build/05-evaluation-and-release.md) · [Known limitations](limitations.md)
 
@@ -10,7 +12,7 @@
 
 Status on November 30, 2026. A teammate's review of the pull request found two faults in the conflict check and asked for a stricter evidence measure, a different treatment of uncertainty, and a two-pass LLM baseline. Section 5.8 describes the changes and the results with the references as they are on main. Section 5.9 gives the same code with the benchmark revision of November 29, which is proposed in its own pull request and awaits a teammate's sign-off. The main finding is new: a general-purpose LLM that makes the agent's second call scores within one component of the agent.
 
-Status on December 1, 2026. Richa Singh reviewed the reference answers, and the team confirmed them as the ground truth. Section 5.10 applies her development decisions and gives the current development numbers, from runs made after two proposed display conventions were taken out of force. Some held-out answers were exposed to development that day, and section 8 sets out how that is handled. Her held-out decisions are to be applied by a person who is not tuning the agent, as section 8 describes.
+Status on December 1, 2026. Richa Singh reviewed the reference answers, and the team confirmed them as the ground truth. Section 5.10 applies her development decisions and gives the current development numbers, from runs made after two proposed display conventions were taken out of force. Some held-out answers were exposed to development that day, and section 8 sets out how that is handled. The team subsequently authorized the development session to apply her decisions under the waiver documented in section 8.
 
 Status on December 16, 2026. An outside review of December 16, 2026 was checked claim by claim against the committed reports. Section 8 gained a subsection on readings of the held-out result that the numbers do not support, and sections 3, 5.10, and 8 gained corrections. No score changed.
 
@@ -57,11 +59,11 @@ Each reference record can carry `challenge_cases` tags from the proposal's list.
 
 Also countable from the records: 37 components need more than one passage or claim, 9 have a needs-review reference status, and 6 have evidence on a scanned page. The review made the constructed FEV1 footnote a needs-review record and the ANB020-004 plot note the one unsupported footnote.
 
-Unsupported footnotes, convention-only components, and alternative valid passages have one record or none. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. None has been written yet. 75 development components come from authentic shells and 7 from the constructed shell. Whether that mix is acceptable has not been confirmed with the TA. Held-out coverage is not reported here because held-out records stay unread until the final evaluation.
+Unsupported footnotes, convention-only components, and alternative valid passages have one record or none. The team decided that constructed shells may be written for cases this thin, to a real SAP in a development family, before any agent output is looked at. The development set contains 75 components from authentic shells and seven from one constructed FEV1 table. Section 8 reports test coverage.
 
 Six families is the final count unless a new family fills a gap. A rule in the [source notes](../data/README.md#adding-a-family-after-the-freeze) fixes the partition of any added family before its documents are opened.
 
-Reference annotations were written and source-audited by AI annotators. ANB020-004 also had a blind second AI annotation, which agreed with the first on 16 of the original 20 statuses before reconciliation. The proposal asks for reviewed reference links. A second teammate who did not write the annotations signs off each family, a third person or the group settles disagreements, and names and dates are recorded in the manifest. No family is signed off yet, and the held-out evaluation will not run until every held-out family is.
+Reference annotations were written and source-audited by AI annotators. ANB020-004 also had a blind second AI annotation, which agreed with the first on 16 of the original 20 statuses before reconciliation. Richa Singh checked the drafts against the SAPs and approved all three development families on December 1 and all three held-out families on December 2. The manifest records the approvals. The group accepted her decisions, including 20 corrected statuses.
 
 ## 3. Systems
 

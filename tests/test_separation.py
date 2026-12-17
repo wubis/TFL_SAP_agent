@@ -23,7 +23,19 @@ def test_only_scoring_scripts_open_reference_annotations():
     # an experiment beside the systems. It reads no other partition, and none of the evaluated systems is shown its output.
     # development_breakdown.py counts development references by trial, kind, and pages of evidence. It reads the development
     # folder only, and none of the systems reads its output.
+    # replay_submission.py audits digest-verified saved predictions with the scoring code.
     assert readers == ["adjudication.py", "apply_review.py", "challenge_tags.py", "compare_runs.py", "coverage_report.py",
                        "development_breakdown.py", "development_report.py",
-                       "evaluate.py", "make_examples.py", "retrieval_experiments.py", "score_development_mappings.py",
+                       "evaluate.py", "make_examples.py", "replay_submission.py", "retrieval_experiments.py", "score_development_mappings.py",
                        "score_development_retrieval.py", "validate_calibration.py"]
+
+
+def test_replay_is_offline_and_outside_the_agent():
+    import ast
+    for path in (ROOT / "traceability").rglob("*.py"):
+        assert "replay_submission" not in path.read_text(encoding="utf-8")
+    tree = ast.parse((ROOT / "benchmark/replay_submission.py").read_text(encoding="utf-8"))
+    imports = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    imports.update(a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names)
+    assert imports <= {"argparse", "csv", "hashlib", "json", "collections", "pathlib",
+                       "evaluate", "predictions", "traceability.retrieval", "traceability.sap_text"}

@@ -1,0 +1,31 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "components": 41,
+ "handed_off_to_reviewer": 0,
+ "model_calls": 82,
+ "lookups": {
+  "search_sap": 4
+ },
+ "statuses": {
+  "supported": 34,
+  "partially_supported": 4,
+  "not_found_in_supplied_sap": 2,
+  "needs_review": 1
+ },
+ "conflict_checks": {
+  "ran": 38,
+  "without_a_usable_answer": 0,
+  "changed_the_status": 0,
+  "with_a_difference_not_verified": 0
+ },
+ "token_usage": {
+  "cache_creation_input_tokens": 265117,
+  "cache_read_input_tokens": 6648975,
+  "input_tokens": 24675,
+  "output_tokens": 63675
+ },
+ "estimated_usd": 4.8229,
+ "max_usd": null,
+ "components_not_run": 0
+}
