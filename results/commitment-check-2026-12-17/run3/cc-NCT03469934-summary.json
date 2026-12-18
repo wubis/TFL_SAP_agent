@@ -1,0 +1,23 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "flag_only": false,
+ "components": 64,
+ "written": 64,
+ "checked": 26,
+ "without_a_usable_answer": 0,
+ "with_an_unverified_quotation": 0,
+ "flagged_for_the_reviewer": 3,
+ "lowered_to_partially_supported": 3,
+ "all_missing": 0,
+ "statuses": {
+  "supported": 23,
+  "partially_supported": 20,
+  "needs_review": 6,
+  "not_found_in_supplied_sap": 15
+ },
+ "calls": 52,
+ "seconds": 83.8,
+ "estimated_usd": 2.0808,
+ "max_usd": 4.0
+}
