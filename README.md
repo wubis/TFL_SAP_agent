@@ -9,21 +9,29 @@ The agent checks individual rows, columns, titles and footnotes in clinical tria
 | 1. Report | [Seven-page paper](TFL_SAP_Final_Report.pdf) or [editable Word version](TFL_SAP_Final_Report.docx) |
 | 2. Data and reviewed labels | [Source manifest](data/source-manifest.json), [development cases](benchmark/development/) and [test cases](benchmark/held_out/) |
 | 3. Working agent | [Interactive demo](#try-the-demo-without-an-api-key), [source code](traceability/), [schema](schemas/traceability.schema.json) and [sample inputs and outputs](data/demonstration/) |
-| 4. Evaluation | [All 82 test cases](results/repeat-2026-12-17/components.csv), [system comparison](results/repeat-2026-12-17/comparison.md) and [worked examples](results/repeat-2026-12-17/analysis.md) |
+| 4. Evaluation | [Official evaluation](results/held-out-2026-12-02/report.md), [82 rerun cases](results/repeat-2026-12-17/components.csv), [system comparison](results/repeat-2026-12-17/comparison.md) and [worked examples](results/repeat-2026-12-17/analysis.md) |
 | 5. Installation and reproduction | [Setup](#try-the-demo-without-an-api-key), [tests](#test-the-installation) and [offline replay](#restore-and-rescore-the-new-runs) |
 
-Browse the [submission checklist](SUBMISSION.md) or clone the exact version cited in the paper. The [release](https://github.com/wubis/TFL_SAP_agent/releases/tag/final-submission-v1.0) also includes a ZIP with file checksums.
+Browse the [submission checklist](SUBMISSION.md) or clone the exact version cited in the paper. The [v1.1 submission tag](https://github.com/wubis/TFL_SAP_agent/tree/final-submission-v1.1) includes the revised paper and both evaluations.
 
 ```bash
-git clone --branch final-submission-v1.0 https://github.com/wubis/TFL_SAP_agent.git
+git clone --branch final-submission-v1.1 https://github.com/wubis/TFL_SAP_agent.git
 cd TFL_SAP_agent
 ```
 
 ## Evaluation Overview
 
-The [results guide](results/repeat-2026-12-17/README.md) covers the 246 model predictions from the frozen repeat, 82 exploratory hybrid predictions and 82 BM25 rankings. Each assessment includes a rationale and supporting evidence or a documented reason for abstention. The December 2 results are historical aggregates. The cloud environment that held those original predictions was replaced on December 15.
+The full-plan agent quoted every required piece of evidence for **38 of 76 components in both runs**, more than either baseline. The highest status score changed between runs. One repeat cannot establish a reliable ranking.
 
-The frozen repeat matched 73/82 statuses for the full-plan agent, 77/82 for one pass and 76/82 for two passes. Hybrid matched 73/82 on the same previously examined trials. On the 76 components with evidence, the full-plan agent paired a correct decision with complete quoted evidence in 34 cases and hybrid in 26. See the [analysis](results/repeat-2026-12-17/analysis.md) for incomplete ranking attempts, costs and examples.
+| System | Dec 2 official matches /82 | Dec 17 rerun matches /82 | Dec 2 complete quotes /76 | Dec 17 complete quotes /76 |
+| --- | ---: | ---: | ---: | ---: |
+| Full-plan agent | 73 | 73 | 38 | 38 |
+| One pass | 73 | 77 | 32 | 31 |
+| Two passes | 74 | 76 | 32 | 34 |
+
+Only [aggregate results](results/held-out-2026-12-02/report.md) remain from December 2. The [December 17 rerun](results/repeat-2026-12-17/README.md) used the same settings and cases. A separate exploratory hybrid run matched 73 decisions and supplied complete quotations in 29 cases. Development favored 30 candidates for Haiku, but the hybrid run used up to 50 based on [December 3 results on the test trials](docs/retrieval-experiments.md).
+
+The [case analysis](results/repeat-2026-12-17/analysis.md) uses December 17 predictions. The full-plan agent paired a correct decision with complete quotations in 34 cases, compared with 30 for one pass, 32 for two passes and 26 for hybrid.
 
 ## Try the Demo Without an API Key
 
@@ -66,7 +74,7 @@ The output directory must be new. This verifies raw file hashes, joins all compo
 
 ### Verify the Original December 2 Aggregates
 
-This historical check covers only the December 2 aggregate results in the comparison table. For the updated paper use Tables 3 and 4 and the replay above.
+This check verifies the December 2 rows of Table 3. The offline replay above covers the December 17 rows and Table 4.
 
 No model calls or downloads are needed after setup. This checks the saved results against the completed evaluation record, rebuilds the Markdown report in memory and prints the status and quotation coverage numerators. The denominators are 82 decisions and 76 components with reference evidence.
 
