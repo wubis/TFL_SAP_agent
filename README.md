@@ -6,6 +6,8 @@ The agent checks individual rows, columns, titles and footnotes in clinical tria
 
 ## Final Submission
 
+**[Download the streamlined v1.2 course submission ZIP](https://github.com/wubis/TFL_SAP_agent/releases/download/final-submission-v1.2/TFL_SAP_Submission-v1.2.zip)**. This is the package for grading. Extract it and follow the enclosed README to run the agent, test the installation and reproduce the December 17 results. The ZIP includes the seven-page PDF, reviewed data, code, tests, results and file checksums.
+
 | Deliverable | Open directly |
 | --- | --- |
 | 1. Report | [Seven-page paper](TFL_SAP_Final_Report.pdf) or [editable Word version](TFL_SAP_Final_Report.docx) |
@@ -14,7 +16,7 @@ The agent checks individual rows, columns, titles and footnotes in clinical tria
 | 4. Evaluation | [Official evaluation](results/held-out-2026-12-02/report.md), [82 rerun cases](results/repeat-2026-12-17/components.csv), [system comparison](results/repeat-2026-12-17/comparison.md) and [worked examples](results/repeat-2026-12-17/analysis.md) |
 | 5. Installation and reproduction | [Setup](#try-the-demo-without-an-api-key), [tests](#test-the-installation) and [offline replay](#restore-and-rescore-the-new-runs) |
 
-[Download the v1.2 submission ZIP](https://github.com/wubis/TFL_SAP_agent/releases/download/final-submission-v1.2/TFL_SAP_Submission-v1.2.zip) for the report, code, reviewed data, evaluation results and file checksums. See the [submission checklist](SUBMISSION.md) or clone the version cited in the paper.
+The [submission checklist](SUBMISSION.md) maps the requirements to the repository. For the editable report, additional experiments and full test suite, clone the source snapshot cited in the paper.
 
 ```bash
 git clone --branch final-submission-v1.2 https://github.com/wubis/TFL_SAP_agent.git
@@ -31,7 +33,11 @@ The full-plan agent quoted every required piece of evidence for **38 of 76 compo
 | One pass | 73 | 77 | 32 | 31 |
 | Two passes | 74 | 76 | 32 | 34 |
 
-Only [aggregate results](results/held-out-2026-12-02/report.md) remain from December 2. The [December 17 rerun](results/repeat-2026-12-17/README.md) used the same settings and cases. A separate exploratory hybrid run matched 73 decisions and supplied complete quotations in 29 cases. Development favored 30 candidates for Haiku, but the hybrid run used up to 50 based on [December 3 results on the test trials](docs/retrieval-experiments.md).
+**December 2 (official evaluation).** The [aggregate scores](results/held-out-2026-12-02/report.md) can be verified against the completed evaluation record. The original individual predictions are unavailable, so we cannot rescore that run or identify which decisions changed.
+
+**December 17 (rerun and exploratory hybrid evaluation).** The [case file](results/repeat-2026-12-17/components.csv) covers all 82 test cases. The [offline replay](results/repeat-2026-12-17/README.md) restores 328 model predictions and 82 keyword rankings. The full-plan agent and both baselines used the original settings and cases.
+
+The separate exploratory hybrid run matched 73 decisions and supplied complete quotations in 29 cases. Development favored 30 candidates for Haiku, but the hybrid run used up to 50 based on [December 3 results on the test trials](docs/retrieval-experiments.md).
 
 The [case analysis](results/repeat-2026-12-17/analysis.md) uses December 17 predictions. The full-plan agent paired a correct decision with complete quotations in 34 cases, compared with 30 for one pass, 32 for two passes and 26 for hybrid.
 
