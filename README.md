@@ -2,20 +2,22 @@
 
 The agent checks individual rows, columns, titles and footnotes in clinical trial tables, figures and listings (TFLs) against the statistical analysis plan (SAP). It proposes a support status, explains the decision and highlights evidence for a reviewer. The reviewer can search the plan, correct the proposal and export a traceability matrix.
 
+[Open the live demo](https://tfl-sap-traceability-demo.vercel.app/) to explore the fictional trial or select **Use your own SAP** to upload a plan and its table, figure and listing shells. Use only nonconfidential documents. The hosted service sends content to the model provider and clears your session when you reload the page.
+
 ## Final Submission
 
 | Deliverable | Open directly |
 | --- | --- |
 | 1. Report | [Seven-page paper](TFL_SAP_Final_Report.pdf) or [editable Word version](TFL_SAP_Final_Report.docx) |
 | 2. Data and reviewed labels | [Source manifest](data/source-manifest.json), [development cases](benchmark/development/) and [test cases](benchmark/held_out/) |
-| 3. Working agent | [Interactive demo](#try-the-demo-without-an-api-key), [source code](traceability/), [schema](schemas/traceability.schema.json) and [sample inputs and outputs](data/demonstration/) |
+| 3. Working agent | [Live demo](https://tfl-sap-traceability-demo.vercel.app/), [local demo](#try-the-demo-without-an-api-key), [source code](traceability/), [schema](schemas/traceability.schema.json) and [sample inputs and outputs](data/demonstration/) |
 | 4. Evaluation | [Official evaluation](results/held-out-2026-12-02/report.md), [82 rerun cases](results/repeat-2026-12-17/components.csv), [system comparison](results/repeat-2026-12-17/comparison.md) and [worked examples](results/repeat-2026-12-17/analysis.md) |
 | 5. Installation and reproduction | [Setup](#try-the-demo-without-an-api-key), [tests](#test-the-installation) and [offline replay](#restore-and-rescore-the-new-runs) |
 
-Browse the [submission checklist](SUBMISSION.md) or clone the exact version cited in the paper. The [v1.1 submission tag](https://github.com/wubis/TFL_SAP_agent/tree/final-submission-v1.1) includes the revised paper and both evaluations.
+[Download the v1.2 submission ZIP](https://github.com/wubis/TFL_SAP_agent/releases/download/final-submission-v1.2/TFL_SAP_Submission-v1.2.zip) for the report, code, reviewed data, evaluation results and file checksums. See the [submission checklist](SUBMISSION.md) or clone the version cited in the paper.
 
 ```bash
-git clone --branch final-submission-v1.1 https://github.com/wubis/TFL_SAP_agent.git
+git clone --branch final-submission-v1.2 https://github.com/wubis/TFL_SAP_agent.git
 cd TFL_SAP_agent
 ```
 
